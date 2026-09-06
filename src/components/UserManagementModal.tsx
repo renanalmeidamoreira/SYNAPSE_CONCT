@@ -30,10 +30,11 @@ interface UserManagementModalProps {
 }
 
 export const UserManagementModal: React.FC<UserManagementModalProps> = ({ onClose }) => {
-  const { userEmail } = useAuth();
+  const { userEmail, isSuperAdmin, role } = useAuth();
+  const isAdmin = isSuperAdmin || role === 'admin' || isSuperAdminEmail(userEmail);
 
-  // Apenas o Super User r.fabulous.30@gmail.com possui acesso a este modal
-  if (!isSuperAdminEmail(userEmail)) {
+  // Apenas Administradores possuem acesso a este modal de gerenciamento
+  if (!isAdmin) {
     return null;
   }
 

@@ -164,17 +164,9 @@ export const LoginScreen: React.FC = () => {
               <span>Entrar com Gmail / Google</span>
             </button>
 
-            <button
-              onClick={handleGuestLogin}
-              className="w-full py-2.5 px-4 bg-slate-800/80 hover:bg-slate-800 text-slate-300 hover:text-white font-medium text-xs rounded-2xl transition-all border border-slate-700/60 flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <UserCheck className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Acessar Modo Demonstração / Convidado</span>
-            </button>
-
             <div className="pt-2 text-center">
               <p className="text-[11px] text-slate-500">
-                Prioridade de autenticação via Google Workspace & Gmail.
+                Acesso seguro e restrito a usuários autorizados pelo administrador.
               </p>
             </div>
           </div>

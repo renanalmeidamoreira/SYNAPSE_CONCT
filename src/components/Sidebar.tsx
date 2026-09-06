@@ -59,8 +59,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onLoadUnifiedModel,
   activeCourse,
 }) => {
-  const { user, isSuperAdmin } = useAuth();
+  const { user, isSuperAdmin, role } = useAuth();
   const isSuperUser = isSuperAdmin && isSuperAdminEmail(user?.email);
+  const isAdmin = isSuperUser || role === 'admin' || isSuperAdminEmail(user?.email);
   const { theme } = useTheme();
   const [coursesExpanded, setCoursesExpanded] = useState(true);
   const [modelsExpanded, setModelsExpanded] = useState(true);
@@ -490,8 +491,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {!isCollapsed && <span>Central de Conexões</span>}
               </button>
 
-              {/* Gestão de Acesso (Whitelist) - Exclusivo Super User */}
-              {isSuperUser && onOpenUserManagement && (
+              {/* Gestão de Acesso (Whitelist) - Exclusivo Administradores */}
+              {isAdmin && onOpenUserManagement && (
                 <button
                   onClick={onOpenUserManagement}
                   className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-left ${
@@ -547,21 +548,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {!isCollapsed && <span>Exportar Backup (JSON)</span>}
               </button>
 
-              <a
-                href="/SYNAPSE_CODIGO_COMPLETO.txt"
-                download="SYNAPSE_CODIGO_COMPLETO.txt"
-                className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs transition-colors cursor-pointer text-left ${
-                  isSwat
-                    ? 'text-slate-300 hover:bg-cyan-950/50 hover:text-cyan-200'
-                    : isPink
-                    ? 'text-rose-200/90 hover:bg-rose-950/50 hover:text-rose-100'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-                }`}
-                title="Baixar Código-Fonte Completo (.txt)"
-              >
-                <FileCode className={`w-3.5 h-3.5 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-indigo-400'}`} />
-                {!isCollapsed && <span>Código Completo (.txt)</span>}
-              </a>
+              {isAdmin && (
+                <a
+                  href="/SYNAPSE_CODIGO_COMPLETO.txt"
+                  download="SYNAPSE_CODIGO_COMPLETO.txt"
+                  className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs transition-colors cursor-pointer text-left ${
+                    isSwat
+                      ? 'text-slate-300 hover:bg-cyan-950/50 hover:text-cyan-200'
+                      : isPink
+                      ? 'text-rose-200/90 hover:bg-rose-950/50 hover:text-rose-100'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
+                  }`}
+                  title="Baixar Código-Fonte Completo (.txt)"
+                >
+                  <FileCode className={`w-3.5 h-3.5 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-indigo-400'}`} />
+                  {!isCollapsed && <span>Código Completo (.txt)</span>}
+                </a>
+              )}
             </div>
           )}
         </div>

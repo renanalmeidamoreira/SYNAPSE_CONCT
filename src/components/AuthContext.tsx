@@ -81,26 +81,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const verifyUserAccess = async (currentUser: User | null) => {
     if (!currentUser) {
-      // Verifica se há sessão de convidado salva
-      try {
-        const isGuest = localStorage.getItem(GUEST_STORAGE_KEY);
-        if (isGuest === 'true') {
-          setUser({
-            uid: 'guest_synapse_user',
-            email: 'visitante@synapse.edu.br',
-            displayName: 'Estudante Convidado',
-            photoURL: '',
-            emailVerified: true,
-            isAnonymous: true,
-          } as unknown as User);
-          setIsAuthorized(true);
-          setIsSuperAdmin(false);
-          setRole('student');
-          setLoading(false);
-          return;
-        }
-      } catch (e) {}
-
       setUser(null);
       setIsAuthorized(false);
       setIsSuperAdmin(false);
@@ -116,9 +96,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const authResult = await checkEmailAuthorization(email);
+      const isUserAuthorized = superAdmin || Boolean(authResult.authorized);
       const userRole = superAdmin ? 'admin' : (authResult.role || 'student');
       
-      setIsAuthorized(true);
+      setIsAuthorized(isUserAuthorized);
       setRole(userRole);
 
       // Salva perfil no Firestore se for a primeira vez
@@ -147,8 +128,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (err) {
       console.warn('Erro ao verificar lista de autorizados:', err);
-      setIsAuthorized(true);
-      setRole(superAdmin ? 'admin' : 'student');
+      setIsAuthorized(superAdmin);
+      setRole(superAdmin ? 'admin' : 'guest');
     } finally {
       setLoading(false);
     }
@@ -241,21 +222,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const loginAsGuestHandler = () => {
-    try {
-      localStorage.setItem(GUEST_STORAGE_KEY, 'true');
-    } catch (e) {}
+  const loginAsGuestHandler = async () => {
+    setLoading(true);
+    const guestEmail = 'visitante@synapse.edu.br';
+    const authResult = await checkEmailAuthorization(guestEmail);
     setUser({
       uid: 'guest_synapse_user',
-      email: 'visitante@synapse.edu.br',
+      email: guestEmail,
       displayName: 'Estudante Convidado',
       photoURL: '',
       emailVerified: true,
       isAnonymous: true,
     } as unknown as User);
-    setIsAuthorized(true);
+    setIsAuthorized(Boolean(authResult.authorized));
     setIsSuperAdmin(false);
-    setRole('student');
+    setRole(authResult.authorized ? (authResult.role || 'student') : 'guest');
     setLoading(false);
   };
 

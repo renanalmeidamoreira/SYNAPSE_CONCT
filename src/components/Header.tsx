@@ -66,6 +66,7 @@ export const Header: React.FC<HeaderProps> = ({
   const isSwat = theme === 'swat';
   const isPink = theme === 'pink';
   const isSuperUser = isSuperAdmin && isSuperAdminEmail(user?.email);
+  const isAdmin = isSuperUser || role === 'admin' || isSuperAdminEmail(user?.email);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
   const toolsMenuRef = useRef<HTMLDivElement>(null);
 
@@ -324,8 +325,8 @@ export const Header: React.FC<HeaderProps> = ({
                   </button>
                 )}
 
-                {/* Gestão de Usuários & Whitelist (Exclusivo Super User r.fabulous.30@gmail.com) */}
-                {isSuperUser && onOpenUserManagement && (
+                {/* Gestão de Usuários & Whitelist (Exclusivo Administradores) */}
+                {isAdmin && onOpenUserManagement && (
                   <button
                     onClick={() => {
                       onOpenUserManagement();
@@ -423,22 +424,24 @@ export const Header: React.FC<HeaderProps> = ({
                   />
                 </label>
 
-                {/* Export Source Code TXT */}
-                <a
-                  href="/SYNAPSE_CODIGO_COMPLETO.txt"
-                  download="SYNAPSE_CODIGO_COMPLETO.txt"
-                  onClick={() => setShowToolsMenu(false)}
-                  className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-xl transition-colors text-left cursor-pointer"
-                  title="Baixar todo o código-fonte do SYNAPSE em arquivo de texto único separado por blocos comentados"
-                >
-                  <div className="flex items-center gap-2">
-                    <FileCode className="w-4 h-4 text-indigo-500" />
-                    <span>Baixar Código Completo (.txt)</span>
-                  </div>
-                  <span className="text-[9px] bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-mono px-1.5 py-0.5 rounded-md">
-                    .TXT
-                  </span>
-                </a>
+                {/* Export Source Code TXT (Exclusivo Administradores) */}
+                {isAdmin && (
+                  <a
+                    href="/SYNAPSE_CODIGO_COMPLETO.txt"
+                    download="SYNAPSE_CODIGO_COMPLETO.txt"
+                    onClick={() => setShowToolsMenu(false)}
+                    className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-xl transition-colors text-left cursor-pointer"
+                    title="Baixar todo o código-fonte do SYNAPSE em arquivo de texto único separado por blocos comentados"
+                  >
+                    <div className="flex items-center gap-2">
+                      <FileCode className="w-4 h-4 text-indigo-500" />
+                      <span>Baixar Código Completo (.txt)</span>
+                    </div>
+                    <span className="text-[9px] bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-mono px-1.5 py-0.5 rounded-md">
+                      .TXT
+                    </span>
+                  </a>
+                )}
 
                 {/* Settings toggle */}
                 <button

@@ -296,6 +296,7 @@ export const MusicWidget: React.FC = () => {
   const [volume, setVolume] = useState<number>(80);
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [playerReady, setPlayerReady] = useState<boolean>(false);
+  const [embedPlaybackError, setEmbedPlaybackError] = useState<boolean>(false);
 
   // Timeline / Seek state
   const [currentTime, setCurrentTime] = useState<number>(0);
@@ -412,8 +413,11 @@ export const MusicWidget: React.FC = () => {
               }
             }
           },
-          onError: () => {
+          onError: (errEvent: any) => {
+            console.warn('[MusicWidget] YouTube embed error:', errEvent?.data);
             setIsPlaying(false);
+            setEmbedPlaybackError(true);
+            setErrorToast('Vídeo ou playlist restrito pelo YouTube. Você pode ouvir externamente no botão abaixo.');
             const nextIdx = (currentIndexRef.current + 1) % queueRef.current.length;
             const nextItem = queueRef.current[nextIdx] || { videoId: 'WPni755-Krg', title: 'Lofi Study Beats & Relax' };
             setCurrentIndex(nextIdx);
@@ -425,7 +429,7 @@ export const MusicWidget: React.FC = () => {
             setTimeout(() => {
               safeCall('loadVideoById', nextItem.videoId);
               setIsPlaying(true);
-            }, 300);
+            }, 500);
           },
         },
       });
@@ -1307,6 +1311,72 @@ export const MusicWidget: React.FC = () => {
 
           {/* Expanded View */}
           <div className={`p-4 space-y-3 select-text cursor-default ${isMinimized ? 'hidden' : 'block'}`}>
+            {/* Única Opção Estratégica de Conexão / Login no Player */}
+            <div className="flex items-center justify-between px-3 py-2 bg-slate-950/90 border border-slate-800 rounded-2xl text-xs shadow-sm">
+              {isConnected ? (
+                <>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                    <div className="truncate">
+                      <span className="text-[11px] font-semibold text-slate-200 truncate block">
+                        {connectedUserEmail || 'Conta Google / YouTube'}
+                      </span>
+                      <span className="text-[9px] text-emerald-400 font-medium flex items-center gap-1">
+                        YouTube Music Conectado
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => fetchUserPlaylists()}
+                      disabled={loadingPlaylists}
+                      className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-medium rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                      title="Sincronizar playlists da sua biblioteca do YouTube Music"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${loadingPlaylists ? 'animate-spin' : ''}`} />
+                      <span>Sincronizar</span>
+                    </button>
+                    <button
+                      onClick={handleDisconnectYouTube}
+                      className="px-2 py-1 bg-red-950/40 hover:bg-red-900/50 border border-red-800/40 text-red-300 text-[10px] font-medium rounded-lg transition-colors cursor-pointer"
+                      title="Desconectar do YouTube"
+                    >
+                      Sair
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-7 h-7 rounded-xl bg-indigo-950/80 border border-indigo-800/60 flex items-center justify-center text-indigo-400 shrink-0">
+                      <FolderHeart className="w-3.5 h-3.5" />
+                    </div>
+                    <div className="truncate">
+                      <span className="text-[11px] font-semibold text-white block truncate">
+                        YouTube Music
+                      </span>
+                      <span className="text-[9px] text-slate-400 block truncate">
+                        Conecte sua conta para carregar suas playlists
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleConnectYouTube}
+                    disabled={loadingPlaylists}
+                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-600/20 flex items-center gap-1.5 cursor-pointer shrink-0"
+                    title="Conectar sua conta Google para sincronizar suas playlists do YouTube Music"
+                  >
+                    {loadingPlaylists ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <LogIn className="w-3.5 h-3.5" />
+                    )}
+                    <span>Conectar YouTube</span>
+                  </button>
+                </>
+              )}
+            </div>
+
             {/* Navigation Tabs */}
             <div className="flex items-center bg-slate-950 p-1 rounded-2xl border border-slate-800 text-[11px] font-bold">
               <button
@@ -1518,6 +1588,46 @@ export const MusicWidget: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Fallback de Acesso Externo ao YouTube Music */}
+                <div className="space-y-2">
+                  {embedPlaybackError && (
+                    <div className="p-2.5 bg-amber-950/70 border border-amber-800/80 rounded-xl text-amber-200 text-xs flex items-center justify-between gap-2 animate-in fade-in">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span className="text-[11px] leading-tight">Reprodução incorporada restrita pelo YouTube.</span>
+                      </div>
+                      <a
+                        href={
+                          currentItem.type === 'playlist'
+                            ? `https://music.youtube.com/playlist?list=${currentItem.listId || currentItem.id}`
+                            : `https://music.youtube.com/watch?v=${currentItem.id}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-[10px] flex items-center gap-1 shrink-0"
+                      >
+                        <span>Abrir Externo</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  )}
+
+                  <a
+                    href={
+                      currentItem.type === 'playlist'
+                        ? `https://music.youtube.com/playlist?list=${currentItem.listId || currentItem.id}`
+                        : `https://music.youtube.com/watch?v=${currentItem.id}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2 px-3 bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-cyan-500/40 rounded-xl text-[11px] font-medium text-cyan-300 hover:text-cyan-200 flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                    title="Ouvir playlist/música diretamente no YouTube Music externo caso o player incorporado não funcione"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Ouvir no YouTube Music Externo (Nova Aba)</span>
+                  </a>
+                </div>
+
                 {/* Listing the Tracks of the Playlist (Faixas da Playlist) */}
                 <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between">
@@ -1699,15 +1809,44 @@ export const MusicWidget: React.FC = () => {
                       </button>
                     </div>
                   ) : (
-                    <div className="p-3 bg-slate-950/40 border border-slate-800 rounded-xl text-center space-y-1.5">
-                      <p className="text-[11px] text-slate-400">Conecte sua conta para carregar suas músicas curtidas e playlists reais.</p>
-                      <button
-                        onClick={() => setActiveTab('playlists')}
-                        className="px-3 py-1 bg-indigo-600/90 hover:bg-indigo-600 text-white rounded-lg text-[10px] font-bold cursor-pointer transition-colors inline-flex items-center gap-1"
-                      >
-                        <LogIn className="w-3 h-3" />
-                        <span>Conectar YouTube Music</span>
-                      </button>
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] text-slate-400 font-medium px-1">Playlists de Foco Rápidas (Toque ou abra externo):</p>
+                      <div className="grid grid-cols-1 gap-1.5 max-h-36 overflow-y-auto pr-1 custom-scrollbar">
+                        {savedPlaylists.slice(0, 3).map((pl) => (
+                          <div
+                            key={pl.id}
+                            className="p-2 rounded-xl border border-slate-800 bg-slate-950/40 hover:border-slate-700 text-slate-300 text-xs transition-all flex items-center justify-between"
+                          >
+                            <button
+                              onClick={() => handlePlaySavedPlaylist(pl)}
+                              className="flex items-center gap-2 truncate min-w-0 flex-1 text-left cursor-pointer"
+                            >
+                              <div className="w-6 h-6 rounded-lg bg-emerald-900/30 border border-emerald-700/30 flex items-center justify-center text-emerald-400 shrink-0">
+                                <Music2 className="w-3.5 h-3.5" />
+                              </div>
+                              <p className="font-semibold truncate text-[11px] text-slate-200">{pl.title}</p>
+                            </button>
+                            <div className="flex items-center gap-1 shrink-0 ml-2">
+                              <a
+                                href={`https://music.youtube.com/playlist?list=${pl.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1.5 text-slate-400 hover:text-cyan-300 rounded-lg transition-colors"
+                                title="Ouvir no YouTube Music Externo (Nova Aba)"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
+                              <button
+                                onClick={() => handlePlaySavedPlaylist(pl)}
+                                className="p-1.5 bg-emerald-600/80 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer"
+                                title="Tocar Playlist"
+                              >
+                                <Play className="w-3 h-3 fill-white" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1900,113 +2039,6 @@ export const MusicWidget: React.FC = () => {
                   )}
                 </div>
 
-                {/* Account Status / Auth Guidance Banner */}
-                {isConnected ? (
-                  <div className="bg-indigo-950/40 border border-indigo-500/40 p-3 rounded-2xl flex items-center justify-between gap-2 shadow-sm">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-sm">
-                        {connectedUserEmail ? connectedUserEmail[0].toUpperCase() : 'Y'}
-                      </div>
-                      <div className="truncate text-xs">
-                        <p className="font-semibold text-slate-200 truncate">{connectedUserEmail || 'Conta Conectada'}</p>
-                        <p className="text-[10px] text-emerald-400 font-medium flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                          YouTube Music Conectado
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        onClick={() => fetchUserPlaylists()}
-                        disabled={loadingPlaylists}
-                        className="text-[10px] bg-slate-800/80 hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                        title="Buscar playlists do seu canal"
-                      >
-                        <RefreshCw className={`w-3 h-3 ${loadingPlaylists ? 'animate-spin' : ''}`} />
-                        <span className="hidden sm:inline">Sincronizar</span>
-                      </button>
-                      <button
-                        onClick={handleDisconnectYouTube}
-                        className="text-[10px] bg-red-950/40 hover:bg-red-900/50 border border-red-800/40 text-red-300 hover:text-red-200 px-2 py-1 rounded-lg transition-colors cursor-pointer"
-                        title="Desconectar do YouTube"
-                      >
-                        Sair
-                      </button>
-                    </div>
-                  </div>
-                ) : user?.email ? (
-                  /* User logged in to app with Google, but needs YouTube scope confirmation */
-                  <div className="bg-gradient-to-r from-indigo-950/60 to-purple-950/50 border border-indigo-500/40 p-3 rounded-2xl space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                        <span className="text-xs font-bold text-white">Sincronizar Playlists do YouTube</span>
-                      </div>
-                      <span className="text-[10px] text-indigo-300 bg-indigo-900/60 px-2 py-0.5 rounded-md truncate max-w-[150px]">
-                        {user.email}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">
-                      Conectado como <strong className="text-white">{user.email}</strong>. Autorize a leitura da sua biblioteca para puxar suas playlists existentes e curtidas.
-                    </p>
-                    <button
-                      onClick={handleConnectYouTube}
-                      disabled={loadingPlaylists}
-                      className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold py-2 px-3 rounded-xl transition-all shadow-md shadow-indigo-600/20 flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      {loadingPlaylists ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <FolderHeart className="w-4 h-4" />
-                      )}
-                      <span>Puxar Minhas Playlists do YouTube</span>
-                    </button>
-                  </div>
-                ) : (
-                  /* Clean login card for unauthenticated users */
-                  <div className="bg-slate-950/80 border border-slate-800/90 p-4 rounded-2xl text-center space-y-3">
-                    <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-600/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
-                      <FolderHeart className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold text-white mb-1">
-                        Sincronizar Playlists do YouTube Music
-                      </h4>
-                      <p className="text-[11px] text-slate-400 leading-relaxed max-w-xs mx-auto">
-                        Conecte sua conta do Google para puxar automaticamente suas playlists existentes para o seu momento de foco.
-                      </p>
-                    </div>
-                    <button
-                      onClick={handleConnectYouTube}
-                      disabled={loadingPlaylists}
-                      className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold py-2.5 px-4 rounded-xl transition-all shadow-md shadow-indigo-600/20 flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      {loadingPlaylists ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <LogIn className="w-4 h-4" />
-                      )}
-                      <span>Conectar Conta YouTube / Google</span>
-                    </button>
-                  </div>
-                )}
-
-                {/* Playlist Auth Alert if expired/needs grant */}
-                {playlistAuthError && (
-                  <div className="bg-amber-950/40 border border-amber-800/80 text-amber-200 p-2.5 rounded-2xl text-[11px] flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span className="truncate">Sessão do YouTube precisa de confirmação.</span>
-                    </div>
-                    <button
-                      onClick={handleConnectYouTube}
-                      className="px-2 py-1 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg transition-colors cursor-pointer text-[10px] shrink-0"
-                    >
-                      Reconectar
-                    </button>
-                  </div>
-                )}
-
                 {/* Direct Playlist Link Importer & Quick Saver */}
                 <div className="bg-slate-950/70 border border-slate-800 p-3 rounded-2xl space-y-2">
                   <div className="flex items-center justify-between">
@@ -2058,6 +2090,23 @@ export const MusicWidget: React.FC = () => {
                         <BookmarkPlus className="w-3.5 h-3.5" />
                         <span className="hidden sm:inline">Salvar</span>
                       </button>
+
+                      {playlistLinkInput.trim() && (
+                        <a
+                          href={
+                            playlistLinkInput.trim().startsWith('http')
+                              ? playlistLinkInput.trim()
+                              : `https://music.youtube.com/playlist?list=${playlistLinkInput.trim()}`
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold text-xs py-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1"
+                          title="Abrir no YouTube Music Externo (Nova Aba)"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Abrir Externo</span>
+                        </a>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2138,20 +2187,14 @@ export const MusicWidget: React.FC = () => {
                     ) : !isConnected ? (
                       <div className="text-center py-6 text-slate-400 space-y-2.5 bg-slate-950/40 rounded-2xl border border-slate-800 p-4">
                         <FolderHeart className="w-8 h-8 mx-auto opacity-40 text-indigo-400" />
-                        <p className="text-xs font-semibold text-slate-200">Biblioteca do YouTube não conectada</p>
+                        <p className="text-xs font-semibold text-slate-200">Biblioteca do YouTube não sincronizada</p>
                         <p className="text-[11px] text-slate-400 max-w-xs mx-auto leading-relaxed">
-                          Conecte sua conta ou toque diretamente as playlists de foco na aba <strong>Salvas</strong>.
+                          Utilize a opção de <strong>Conectar YouTube</strong> no topo do player para sincronizar sua biblioteca, ou ouça as playlists na aba <strong>Salvas</strong>.
                         </p>
                         <div className="flex gap-2 justify-center">
                           <button
-                            onClick={handleConnectYouTube}
-                            className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all cursor-pointer"
-                          >
-                            Conectar Agora
-                          </button>
-                          <button
                             onClick={() => setLibrarySubTab('saved')}
-                            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold transition-all cursor-pointer"
+                            className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all cursor-pointer"
                           >
                             Ver Salvas de Estudo
                           </button>
@@ -2338,6 +2381,15 @@ export const MusicWidget: React.FC = () => {
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               )}
+                              <a
+                                href={`https://music.youtube.com/playlist?list=${pl.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-2 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-cyan-400 rounded-xl transition-all border border-slate-800"
+                                title="Abrir no YouTube Music Externo (Nova Aba)"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
                               <button
                                 onClick={() => handlePlaySavedPlaylist(pl)}
                                 className="p-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1 shadow-sm cursor-pointer"

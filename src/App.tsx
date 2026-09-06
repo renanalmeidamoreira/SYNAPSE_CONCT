@@ -54,8 +54,8 @@ interface ToastMessage {
 }
 
 export default function App() {
-  const { user, loading, isAuthorized } = useAuth();
-  const isSuperUser = isSuperAdminEmail(user?.email);
+  const { user, loading, isAuthorized, isSuperAdmin, role } = useAuth();
+  const isAdmin = (isSuperAdmin && isSuperAdminEmail(user?.email)) || role === 'admin' || isSuperAdminEmail(user?.email);
   const [courses, setCourses] = useState<CourseData[]>(() => getCoursesFromStorage());
   const [activeCourseId, setActiveCourseIdState] = useState<string | null>(() => getActiveCourseId());
 
@@ -606,8 +606,8 @@ export default function App() {
       {/* SYNAPSE-Branded NotebookLM Ecosystem Bridge */}
       <NotebookLMSynapseBridge />
 
-      {/* User Management & Whitelist Modal (Exclusivo Super User r.fabulous.30@gmail.com) */}
-      {showUserManagementModal && isSuperUser && (
+      {/* User Management & Whitelist Modal (Exclusivo Administradores) */}
+      {showUserManagementModal && isAdmin && (
         <UserManagementModal onClose={() => setShowUserManagementModal(false)} />
       )}
 
