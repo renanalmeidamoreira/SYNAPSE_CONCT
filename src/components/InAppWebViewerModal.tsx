@@ -20,6 +20,7 @@ import {
   Minimize2,
 } from 'lucide-react';
 import { callGeminiAPI } from '../utils/gemini';
+import { openCoupledWindow } from '../utils/media';
 
 interface InAppWebViewerModalProps {
   url: string;
@@ -85,20 +86,10 @@ function formatEmbeddableUrl(rawUrl: string): { formattedUrl: string; isDirectly
     }
   }
 
-  // 3. Known services that support iframe
-  const embeddableDomains = [
-    'wikipedia.org',
-    'wikimedia.org',
-    'archive.org',
-  ];
-
-  const isDirectlyEmbeddable = embeddableDomains.some(
-    (d) => domainName === d || domainName.endsWith('.' + d)
-  );
-
+  // 3. Permite navegação direta dentro do SYNAPSE para todos os sites e portais de concurso
   return {
     formattedUrl: urlStr,
-    isDirectlyEmbeddable,
+    isDirectlyEmbeddable: true,
     domainName,
   };
 }
@@ -244,11 +235,28 @@ export const InAppWebViewerModal: React.FC<InAppWebViewerModalProps> = ({
             {hasCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
           </button>
 
+          {/* Coupled Window Option */}
+          <button
+            onClick={() => {
+              if (currentUrl) {
+                const ok = openCoupledWindow(currentUrl);
+                if (!ok) {
+                  window.open(currentUrl, '_blank', 'noopener,noreferrer');
+                }
+              }
+            }}
+            className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-semibold border border-slate-800 transition-colors cursor-pointer"
+            title="Abrir em Janela Acoplada (posicionada ao lado do SYNAPSE)"
+          >
+            <span className="hidden md:inline">Janela Acoplada</span>
+            <ExternalLink className="w-3.5 h-3.5 text-cyan-400" />
+          </button>
+
           {/* Open Official Portal */}
           <button
             onClick={handleOpenExternal}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-sm shadow-indigo-600/30 cursor-pointer"
-            title="Abrir no portal oficial"
+            title="Abrir no portal oficial em nova aba"
           >
             <span className="hidden sm:inline">Portal Oficial</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -297,7 +305,9 @@ export const InAppWebViewerModal: React.FC<InAppWebViewerModalProps> = ({
               src={formattedUrl}
               className="w-full h-full border-none bg-white"
               title={pageTitle}
-              sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-downloads"
+              referrerPolicy="no-referrer-when-downgrade"
+              allow="clipboard-read; clipboard-write; autoplay; encrypted-media; fullscreen; picture-in-picture; publickey-credentials-get *; identity-credentials-get *; camera; microphone; storage-access *"
+              allowFullScreen
             />
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-slate-200 overflow-y-auto">

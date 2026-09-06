@@ -155,10 +155,11 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
           ) : (
             <iframe
               src={embedUrl || rawUrl}
-              allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+              referrerPolicy="no-referrer-when-downgrade"
+              allow="clipboard-read; clipboard-write; autoplay; fullscreen; encrypted-media; picture-in-picture; publickey-credentials-get *; identity-credentials-get *; camera; microphone; storage-access *"
+              allowFullScreen
               className="w-full h-full border-0 absolute inset-0 bg-white"
               title={material.title}
-              sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-presentation"
             />
           )}
         </div>
