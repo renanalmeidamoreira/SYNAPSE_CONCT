@@ -1,6 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { MaterialItem } from '../types';
-import { extractEmbedUrl, openCoupledWindow, redockCoupledWindow } from '../utils/media';
+import {
+  extractEmbedUrl,
+  openCoupledWindow,
+  openFloatingNotebookWindow,
+  supportsDocumentPiP,
+  isKnownFrameBlockedUrl,
+} from '../utils/media';
+import { FloatingNotebook } from './FloatingNotebook';
+import { WindowSnapAnimation } from './WindowSnapAnimation';
 import { getProviderBranding } from '../utils/providerBranding';
 import {
   X,
@@ -15,7 +23,10 @@ import {
   GraduationCap,
   ShieldCheck,
   Lock,
-  MoveHorizontal,
+  Pin,
+  RotateCcw,
+  Layers,
+  Info,
 } from 'lucide-react';
 
 interface MediaPanelProps {
@@ -33,10 +44,24 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
 }) => {
   const [localNotes, setLocalNotes] = useState(courseNotes);
   const [saveToast, setSaveToast] = useState(false);
+  const [floatingWin, setFloatingWin] = useState<Window | null>(null);
+  const [isPiP, setIsPiP] = useState(false);
+  const [showSnapHelp, setShowSnapHelp] = useState(false);
 
   useEffect(() => {
     setLocalNotes(courseNotes);
   }, [courseNotes]);
+
+  // Clean up floating window on unmount if open
+  useEffect(() => {
+    return () => {
+      if (floatingWin && !floatingWin.closed) {
+        try {
+          floatingWin.close();
+        } catch {}
+      }
+    };
+  }, [floatingWin]);
 
   const rawUrl =
     material.url ||
@@ -48,11 +73,12 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
 
   const embedUrl = extractEmbedUrl(rawUrl, material.partnerId || '2608811');
 
-  const handleSaveNotes = () => {
-    onSaveNotes(localNotes);
+  const handleSaveNotes = (textToSave?: string) => {
+    const text = textToSave !== undefined ? textToSave : localNotes;
+    setLocalNotes(text);
+    onSaveNotes(text);
     if (typeof (window as any).saveCourseNotes === 'function') {
-      // Also execute global handler if defined
-      (window as any).saveCourseNotes();
+      (window as any).saveCourseNotes(text);
     }
     setSaveToast(true);
     setTimeout(() => setSaveToast(false), 2500);
@@ -67,19 +93,61 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
     }
   };
 
-  const handleRedock = () => {
-    const ok = redockCoupledWindow();
-    if (!ok && rawUrl) {
-      handleCoupledOpen();
-    } else if (ok && (window as any).showToast) {
-      (window as any).showToast('Janela acoplada realinhada!', 'info');
+  const handleOpenFloatingNotebook = async () => {
+    try {
+      const res = await openFloatingNotebookWindow({
+        title: material.title,
+        width: 450,
+        height: 620,
+      });
+      if (res && res.win) {
+        setFloatingWin(res.win);
+        setIsPiP(res.isPiP);
+
+        // Listen for user closing the floating window to restore sidebar view
+        const cleanupListener = () => {
+          setFloatingWin(null);
+          setIsPiP(false);
+        };
+        res.win.addEventListener('pagehide', cleanupListener);
+        res.win.addEventListener('beforeunload', cleanupListener);
+
+        if ((window as any).showToast) {
+          (window as any).showToast(
+            res.isPiP
+              ? '📌 Caderno fixado sempre no topo!'
+              : 'Caderno aberto em janela flutuante.',
+            'success'
+          );
+        }
+      }
+    } catch (err) {
+      console.error('Erro ao abrir caderno flutuante:', err);
     }
+  };
+
+  const handleCloseFloatingNotebook = () => {
+    if (floatingWin && !floatingWin.closed) {
+      try {
+        floatingWin.close();
+      } catch {}
+    }
+    setFloatingWin(null);
+    setIsPiP(false);
+  };
+
+  // Abre tanto a janela da aula quanto o caderno fixado no topo em um clique!
+  const handleOpenAulaWithFloatingNotes = async () => {
+    handleCoupledOpen();
+    setTimeout(() => {
+      handleOpenFloatingNotebook();
+    }, 300);
   };
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-50 dark:bg-slate-950/95 backdrop-blur-md animate-in fade-in duration-200">
       {/* Media Top Navigation Bar */}
-      <div className="flex items-center justify-between px-4 py-3 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-slate-800 dark:text-white shrink-0">
+      <div className="flex items-center justify-between px-3 sm:px-4 py-2.5 sm:py-3 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-slate-800 dark:text-white shrink-0">
         <div className="flex items-center gap-3 overflow-hidden">
           <div className="w-8 h-8 rounded-lg bg-indigo-900/80 border border-indigo-700/60 flex items-center justify-center shrink-0">
             {material.type === 'focus' || material.type === 'link' ? (
@@ -96,38 +164,66 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {rawUrl && (
             <>
+              {/* Botão Conjugado: Aula + Caderno Flutuante Sempre no Topo */}
+              <button
+                onClick={handleOpenAulaWithFloatingNotes}
+                className="flex items-center gap-1.5 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white border border-indigo-400/40 text-xs font-bold px-3 py-1.5 rounded-xl shadow-md shadow-indigo-600/25 transition-all cursor-pointer"
+                title="Abre a aula na Janela Acoplada e o Caderno flutuando fixado no topo (não some ao clicar!)"
+              >
+                <Pin className="w-3.5 h-3.5 text-amber-300" />
+                <span className="hidden md:inline">Aula + Caderno Flutuante</span>
+                <span className="md:hidden">Aula + Caderno</span>
+              </button>
+
               <button
                 onClick={handleCoupledOpen}
-                className="hidden sm:flex items-center gap-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-indigo-600 dark:hover:bg-indigo-600 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-xl transition-all"
+                className="flex items-center gap-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-indigo-600 dark:hover:bg-indigo-600 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold px-2.5 py-1.5 rounded-xl transition-all cursor-pointer"
                 title="Abrir conteúdo em janela suspensa acoplada (Atalho: Ctrl+Shift+F)"
               >
                 <ExternalLink className="w-3.5 h-3.5 text-cyan-400" />
                 <span>Janela Acoplada</span>
               </button>
-
-              <button
-                onClick={handleRedock}
-                className="hidden sm:flex items-center gap-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold px-2.5 py-1.5 rounded-xl transition-all"
-                title="Re-encaixar/Re-alinhar janela acoplada ao lado do SYNAPSE"
-              >
-                <MoveHorizontal className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Redockar</span>
-              </button>
             </>
           )}
 
           <button
+            onClick={() => setShowSnapHelp((prev) => !prev)}
+            className="p-1.5 text-slate-500 hover:text-slate-200 hover:bg-slate-800 rounded-xl transition-colors cursor-pointer hidden sm:block"
+            title="Dica de organização de janelas (Win + Setas)"
+          >
+            <Info className="w-4 h-4 text-cyan-400" />
+          </button>
+
+          <button
             onClick={onClose}
-            className="p-2 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white hover:bg-slate-200 dark:bg-slate-800 rounded-xl transition-colors"
+            className="p-2 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white hover:bg-slate-200 dark:bg-slate-800 rounded-xl transition-colors cursor-pointer"
             title="Fechar leitor"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
       </div>
+
+      {/* Snap / Split Screen Helper Banner (Dismissible) */}
+      {showSnapHelp && (
+        <div className="bg-indigo-950/90 border-b border-indigo-700/50 px-4 py-2 flex items-center justify-between text-xs text-indigo-200 animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-amber-300">💡 Dica de Tela Dividida 50/50:</span>
+            <span>
+              Pressione <kbd className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[11px] text-white">Win</kbd> + <kbd className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[11px] text-white">⬅</kbd> no SYNAPSE e <kbd className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[11px] text-white">Win</kbd> + <kbd className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[11px] text-white">➡</kbd> na janela da aula para encaixar as duas telas perfeitamente lado a lado sem sobreposição!
+            </span>
+          </div>
+          <button
+            onClick={() => setShowSnapHelp(false)}
+            className="text-slate-400 hover:text-white text-xs px-2 py-0.5 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Main Split Layout: Media Viewer Left (2/3 or full), Notes Right (1/3) */}
       <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
@@ -152,6 +248,14 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
               className="w-full h-full border-0 absolute inset-0"
               title={material.title}
             />
+          ) : isKnownFrameBlockedUrl(rawUrl) ? (
+            <WindowSnapAnimation
+              url={rawUrl}
+              title={material.title}
+              category={material.category}
+              onOpenCoupled={handleCoupledOpen}
+              onOpenExternal={() => window.open(rawUrl, '_blank', 'noopener,noreferrer')}
+            />
           ) : (
             <iframe
               src={embedUrl || rawUrl}
@@ -166,41 +270,105 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
 
         {/* Right Sidebar: Caderno de Anotações (#cv-notes) */}
         <div className="w-full lg:w-96 bg-slate-100 dark:bg-slate-900 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 flex flex-col h-64 lg:h-full shrink-0">
-          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-100 dark:bg-slate-900/90">
-            <div className="flex items-center gap-2 text-indigo-300 font-bold text-xs uppercase tracking-wider">
+          <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-100 dark:bg-slate-900/90">
+            <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300 font-bold text-xs uppercase tracking-wider">
               <BookOpen className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>Caderno de Notas</span>
             </div>
-            {saveToast && (
-              <span className="text-xs font-semibold text-emerald-400 animate-in fade-in">
-                Salvo!
-              </span>
-            )}
-          </div>
 
-          <div className="flex-1 p-3 flex flex-col">
-            <textarea
-              id="cv-notes"
-              value={localNotes}
-              onChange={(e) => setLocalNotes(e.target.value)}
-              placeholder="Digite aqui suas anotações, mapas mentais ou pontos importantes deste material..."
-              className="w-full flex-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 text-xs md:text-sm text-slate-800 dark:text-slate-200 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-500 resize-none font-mono"
-            />
-            <div className="mt-3 flex items-center justify-between">
-              <span className="text-[11px] text-slate-500 dark:text-slate-500">
-                {localNotes.length} caracteres
-              </span>
-              <button
-                onClick={handleSaveNotes}
-                className="flex items-center gap-1.5 bg-indigo-600 dark:bg-indigo-600 hover:bg-indigo-500 dark:hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-xl transition-all"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>Salvar Caderno</span>
-              </button>
+            <div className="flex items-center gap-1.5">
+              {saveToast && (
+                <span className="text-xs font-semibold text-emerald-400 animate-in fade-in mr-1">
+                  Salvo!
+                </span>
+              )}
+
+              {/* Botão Fixar no Topo (Always On Top PiP) */}
+              {!floatingWin ? (
+                <button
+                  onClick={handleOpenFloatingNotebook}
+                  className="flex items-center gap-1 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[11px] font-bold px-2 py-1 rounded-lg transition-all cursor-pointer"
+                  title="Fixar o caderno em uma janela flutuante sempre no topo sobre a aula (não some ao clicar!)"
+                >
+                  <Pin className="w-3 h-3 text-amber-400" />
+                  <span>Fixar no Topo</span>
+                </button>
+              ) : (
+                <button
+                  onClick={handleCloseFloatingNotebook}
+                  className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[11px] font-semibold px-2 py-1 rounded-lg transition-all cursor-pointer"
+                  title="Trazer o caderno de volta para esta barra lateral"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Retornar</span>
+                </button>
+              )}
             </div>
           </div>
+
+          {/* If floating is active, show docked feedback state */}
+          {floatingWin && !floatingWin.closed ? (
+            <div className="flex-1 p-6 flex flex-col items-center justify-center text-center space-y-4 bg-slate-900/40">
+              <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shadow-inner">
+                <Pin className="w-7 h-7 animate-bounce text-amber-400" />
+              </div>
+              <div className="space-y-1 max-w-[260px]">
+                <h4 className="text-sm font-bold text-white">Caderno Flutuando no Topo</h4>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  O caderno está ativo na janela suspensa. Você pode clicar na aula do Focus à vontade: o caderno não sumirá!
+                </p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] text-slate-300 max-w-[260px] text-left">
+                ✨ <strong>Salvamento Ativo:</strong> Cada palavra digitada na janela flutuante é gravada diretamente no seu curso.
+              </div>
+              <button
+                onClick={handleCloseFloatingNotebook}
+                className="bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-semibold px-4 py-2 rounded-xl border border-slate-700 flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Trazer Caderno de Volta</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex-1 p-3 flex flex-col">
+              <textarea
+                id="cv-notes"
+                value={localNotes}
+                onChange={(e) => setLocalNotes(e.target.value)}
+                placeholder="Digite aqui suas anotações, mapas mentais ou pontos importantes deste material..."
+                className="w-full flex-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 text-xs md:text-sm text-slate-800 dark:text-slate-200 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-500 resize-none font-mono"
+              />
+              <div className="mt-3 flex items-center justify-between">
+                <span className="text-[11px] text-slate-500 dark:text-slate-500">
+                  {localNotes.length} caracteres
+                </span>
+                <button
+                  onClick={() => handleSaveNotes()}
+                  className="flex items-center gap-1.5 bg-indigo-600 dark:bg-indigo-600 hover:bg-indigo-500 dark:hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-xl transition-all cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Salvar Caderno</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Floating Notebook Portal Window */}
+      {floatingWin && (
+        <FloatingNotebook
+          targetWindow={floatingWin}
+          isPiP={isPiP}
+          title={material.title}
+          category={material.category}
+          notes={localNotes}
+          onChange={(text) => setLocalNotes(text)}
+          onSave={(text) => handleSaveNotes(text)}
+          onClose={handleCloseFloatingNotebook}
+        />
+      )}
     </div>
   );
 };
+

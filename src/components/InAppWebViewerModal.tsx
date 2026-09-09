@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, memo } from 'react';
 import {
   Globe,
   X,
@@ -14,13 +14,17 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Loader2,
-  Building2,
   BookOpen,
   Maximize2,
   Minimize2,
+  AlertTriangle,
+  Pin,
+  RotateCcw,
 } from 'lucide-react';
 import { callGeminiAPI } from '../utils/gemini';
-import { openCoupledWindow } from '../utils/media';
+import { openCoupledWindow, openFloatingNotebookWindow, formatEmbeddableUrl } from '../utils/media';
+import { FloatingNotebook } from './FloatingNotebook';
+import { WindowSnapAnimation } from './WindowSnapAnimation';
 
 interface InAppWebViewerModalProps {
   url: string;
@@ -30,71 +34,7 @@ interface InAppWebViewerModalProps {
   onClose: () => void;
 }
 
-/**
- * Formata URLs para versões que aceitam IFrame (Google Drive preview, YouTube embed, etc)
- */
-function formatEmbeddableUrl(rawUrl: string): { formattedUrl: string; isDirectlyEmbeddable: boolean; domainName: string } {
-  let urlStr = (rawUrl || '').trim();
-  if (!urlStr.startsWith('http://') && !urlStr.startsWith('https://')) {
-    urlStr = `https://${urlStr}`;
-  }
-
-  let domainName = '';
-  try {
-    domainName = new URL(urlStr).hostname.toLowerCase();
-  } catch {
-    domainName = urlStr;
-  }
-
-  // 1. Google Drive PDF / Document -> Convert to /preview
-  if (urlStr.includes('drive.google.com/file/d/')) {
-    const match = urlStr.match(/drive\.google\.com\/file\/d\/([^\/]+)/);
-    if (match && match[1]) {
-      return {
-        formattedUrl: `https://drive.google.com/file/d/${match[1]}/preview`,
-        isDirectlyEmbeddable: true,
-        domainName,
-      };
-    }
-  }
-  if (urlStr.includes('drive.google.com/open?id=')) {
-    const match = urlStr.match(/id=([^&]+)/);
-    if (match && match[1]) {
-      return {
-        formattedUrl: `https://drive.google.com/file/d/${match[1]}/preview`,
-        isDirectlyEmbeddable: true,
-        domainName,
-      };
-    }
-  }
-
-  // 2. YouTube Video -> Convert to /embed
-  if (urlStr.includes('youtube.com/watch') || urlStr.includes('youtu.be/')) {
-    let videoId = '';
-    if (urlStr.includes('youtu.be/')) {
-      videoId = urlStr.split('youtu.be/')[1]?.split('?')[0] || '';
-    } else {
-      const match = urlStr.match(/v=([^&]+)/);
-      if (match) videoId = match[1];
-    }
-    if (videoId) {
-      return {
-        formattedUrl: `https://www.youtube.com/embed/${videoId}?autoplay=1`,
-        isDirectlyEmbeddable: true,
-        domainName,
-      };
-    }
-  }
-
-  // 3. Permite navegação direta dentro do SYNAPSE para todos os sites e portais de concurso
-  return {
-    formattedUrl: urlStr,
-    isDirectlyEmbeddable: true,
-    domainName,
-  };
-}
-
-export const InAppWebViewerModal: React.FC<InAppWebViewerModalProps> = ({
+export const InAppWebViewerModalComponent: React.FC<InAppWebViewerModalProps> = ({
   url,
   title,
   notesText = '',
@@ -113,7 +53,107 @@ export const InAppWebViewerModal: React.FC<InAppWebViewerModalProps> = ({
   const [hasCopied, setHasCopied] = useState<boolean>(false);
   const [isSummarizing, setIsSummarizing] = useState<boolean>(false);
 
-  const { formattedUrl, isDirectlyEmbeddable, domainName } = formatEmbeddableUrl(currentUrl);
+  // Storage Access API state
+  const [storageStatus, setStorageStatus] = useState<'idle' | 'granted' | 'requested' | 'notice'>('idle');
+  const [storageMessage, setStorageMessage] = useState<string | null>(null);
+  const [floatingWin, setFloatingWin] = useState<Window | null>(null);
+  const [isPiP, setIsPiP] = useState<boolean>(false);
+
+  // Clean up floating window on unmount
+  useEffect(() => {
+    return () => {
+      if (floatingWin && !floatingWin.closed) {
+        try {
+          floatingWin.close();
+        } catch {}
+      }
+    };
+  }, [floatingWin]);
+
+  // X-Frame-Options / CSP block detection state
+  const [frameSupportNotice, setFrameSupportNotice] = useState<{
+    blocked: boolean;
+    reason?: string;
+    message?: string;
+  } | null>(null);
+
+  const { formattedUrl, isDirectlyEmbeddable, domainName, isGoogleDriveFullApp } = formatEmbeddableUrl(currentUrl);
+
+  // Checagem assíncrona não-bloqueante de suporte a X-Frame-Options / CSP
+  useEffect(() => {
+    let isMounted = true;
+    const checkSupport = async () => {
+      try {
+        const res = await fetch(`/api/check-frame-support?url=${encodeURIComponent(currentUrl)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (isMounted && data.embeddable === false) {
+            setFrameSupportNotice({
+              blocked: true,
+              reason: data.reason,
+              message: data.message,
+            });
+          } else if (isMounted) {
+            setFrameSupportNotice(null);
+          }
+        }
+      } catch {
+        // Ignora erros de checagem para não impactar a exibição padrão
+      }
+    };
+    checkSupport();
+    return () => {
+      isMounted = false;
+    };
+  }, [currentUrl]);
+
+  // Solicitar acesso de armazenamento e cookies (Storage Access API)
+  const handleRequestStorageAccess = async () => {
+    try {
+      let siteOrigin = '';
+      try {
+        siteOrigin = new URL(currentUrl).origin;
+      } catch {
+        siteOrigin = window.location.origin;
+      }
+
+      // 1. Tentar Document.requestStorageAccessFor (Chrome 119+ na janela de topo)
+      if ('requestStorageAccessFor' in (document as any)) {
+        try {
+          await (document as any).requestStorageAccessFor(siteOrigin);
+          setStorageStatus('granted');
+          setStorageMessage(`Sessão autorizada para ${siteOrigin}`);
+          setTimeout(() => setStorageMessage(null), 4500);
+          return;
+        } catch (err) {
+          console.warn('[StorageAccess] requestStorageAccessFor falhou:', err);
+        }
+      }
+
+      // 2. Tentar document.requestStorageAccess
+      if ('requestStorageAccess' in document) {
+        try {
+          await (document as any).requestStorageAccess();
+          setStorageStatus('granted');
+          setStorageMessage('Permissão de sessão concedida pelo navegador.');
+          setTimeout(() => setStorageMessage(null), 4500);
+          return;
+        } catch (err) {
+          console.warn('[StorageAccess] requestStorageAccess falhou:', err);
+        }
+      }
+
+      // 3. Notificar o usuário
+      setStorageStatus('requested');
+      setStorageMessage('Solicitação de sessão enviada. Se o portal bloquear cookies, use a Janela Acoplada.');
+      setTimeout(() => setStorageMessage(null), 5000);
+    } catch (err: any) {
+      console.error('Erro ao solicitar Storage Access:', err);
+      setStorageStatus('notice');
+      setStorageMessage('Sessão restrita pelo navegador. Utilize a Janela Acoplada para login direto.');
+      setTimeout(() => setStorageMessage(null), 5000);
+    }
+  };
 
   const handleNavigate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,19 +169,56 @@ export const InAppWebViewerModal: React.FC<InAppWebViewerModalProps> = ({
 
     setCurrentUrl(formatted);
     setInputUrl(formatted);
+    // Só atualiza a key do iframe quando o usuário pede navegação direta
     setIframeKey((prev) => prev + 1);
   };
 
   const handleRefresh = () => {
+    // Recarregamento explícito requisitado pelo usuário
     setIframeKey((prev) => prev + 1);
   };
 
-  const handleSaveNotes = () => {
+  const handleSaveNotes = (textToSave?: string) => {
+    const targetText = textToSave !== undefined ? textToSave : notes;
+    setNotes(targetText);
     if (onSaveNotes) {
-      onSaveNotes(notes);
+      onSaveNotes(targetText);
       setIsSaved(true);
       setTimeout(() => setIsSaved(false), 2500);
     }
+  };
+
+  const handleOpenFloatingNotebook = async () => {
+    try {
+      const res = await openFloatingNotebookWindow({
+        title: pageTitle,
+        width: 450,
+        height: 620,
+      });
+      if (res && res.win) {
+        setFloatingWin(res.win);
+        setIsPiP(res.isPiP);
+
+        const cleanupListener = () => {
+          setFloatingWin(null);
+          setIsPiP(false);
+        };
+        res.win.addEventListener('pagehide', cleanupListener);
+        res.win.addEventListener('beforeunload', cleanupListener);
+      }
+    } catch (err) {
+      console.error('Erro ao abrir caderno flutuante:', err);
+    }
+  };
+
+  const handleCloseFloatingNotebook = () => {
+    if (floatingWin && !floatingWin.closed) {
+      try {
+        floatingWin.close();
+      } catch {}
+    }
+    setFloatingWin(null);
+    setIsPiP(false);
   };
 
   const handleOpenExternal = () => {
@@ -217,11 +294,35 @@ export const InAppWebViewerModal: React.FC<InAppWebViewerModalProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {/* Botão de Solicitação de Sessão / Storage Access API */}
+          <button
+            onClick={handleRequestStorageAccess}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+              storageStatus === 'granted'
+                ? 'bg-emerald-950/80 border-emerald-600/60 text-emerald-300'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border-slate-800'
+            }`}
+            title="Solicitar permissão de cookies e sessão para este site (Storage Access API)"
+          >
+            {storageStatus === 'granted' ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="hidden xl:inline">Sessão Ativa</span>
+              </>
+            ) : (
+              <>
+                <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="hidden lg:inline">Permitir sessão deste site</span>
+                <span className="lg:hidden">Sessão</span>
+              </>
+            )}
+          </button>
+
           {/* Refresh */}
           <button
             onClick={handleRefresh}
             className="p-1.5 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white rounded-xl border border-slate-800 transition-colors cursor-pointer"
-            title="Recarregar"
+            title="Recarregar página"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
@@ -295,64 +396,74 @@ export const InAppWebViewerModal: React.FC<InAppWebViewerModalProps> = ({
         </div>
       </div>
 
+      {/* Feedback de Storage Access se ativo */}
+      {storageMessage && (
+        <div className="bg-indigo-950/90 border-b border-indigo-700/50 px-3.5 py-1.5 flex items-center justify-between text-indigo-200 text-xs shrink-0 animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
+            <span>{storageMessage}</span>
+          </div>
+          <button onClick={() => setStorageMessage(null)} className="text-indigo-400 hover:text-white p-0.5">
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      )}
+
+      {/* Aviso de X-Frame-Options / CSP para portais que bloqueiam embutimento */}
+      {frameSupportNotice?.blocked && (
+        <div className="bg-amber-950/95 border-b border-amber-600/50 px-3.5 py-2 flex items-center justify-between gap-3 text-amber-200 text-xs shrink-0 z-10 animate-in fade-in">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="truncate">
+              Este site possui políticas estritas ({frameSupportNotice.reason || 'X-Frame-Options / CSP'}). Para evitar logout ou tela em branco, recomendamos abrir em <strong>Janela Acoplada</strong> ao lado do SYNAPSE.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => openCoupledWindow(currentUrl)}
+              className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer flex items-center gap-1"
+            >
+              <span>Janela Acoplada</span>
+              <ExternalLink className="w-3 h-3" />
+            </button>
+            <button
+              onClick={() => setFrameSupportNotice(null)}
+              className="text-amber-400 hover:text-white p-1"
+              title="Dispensar aviso"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Content Area: Split Workspace (Portal Info / Embed + Side Notes) */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Left Side: Embed or Clean Official Portal Card */}
+        {/* Left Side: Embed or Interactive Animated Window Snap Station */}
         <div className="flex-1 flex flex-col bg-slate-900 relative overflow-hidden">
-          {isDirectlyEmbeddable ? (
+          {isDirectlyEmbeddable && !frameSupportNotice?.blocked ? (
             <iframe
               key={`web-frame-${iframeKey}`}
               src={formattedUrl}
               className="w-full h-full border-none bg-white"
               title={pageTitle}
+              sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-storage-access-by-user-activation"
               referrerPolicy="no-referrer-when-downgrade"
-              allow="clipboard-read; clipboard-write; autoplay; encrypted-media; fullscreen; picture-in-picture; publickey-credentials-get *; identity-credentials-get *; camera; microphone; storage-access *"
+              allow="storage-access *; clipboard-read; clipboard-write; autoplay; encrypted-media; fullscreen; picture-in-picture; publickey-credentials-get *; identity-credentials-get *; camera; microphone"
               allowFullScreen
             />
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-slate-200 overflow-y-auto">
-              <div className="max-w-lg w-full bg-slate-900/90 border border-slate-800 rounded-3xl p-8 shadow-2xl space-y-6">
-                <div className="w-14 h-14 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center mx-auto">
-                  <Building2 className="w-7 h-7" />
-                </div>
-
-                <div>
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold mb-3">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Conexão Segura & Oficial</span>
-                  </div>
-                  <h3 className="text-xl font-bold text-white mb-2">{pageTitle}</h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Para garantir a autenticidade dos dados e inscrições do órgão ({domainName}), acesse a página oficial com um clique.
-                  </p>
-                </div>
-
-                <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 text-left space-y-2">
-                  <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span className="font-semibold">Destino:</span>
-                    <span className="text-indigo-300 font-mono text-[11px] truncate max-w-[260px]">{currentUrl}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span className="font-semibold">Status do Edital:</span>
-                    <span className="text-emerald-400 font-bold">Verificado</span>
-                  </div>
-                </div>
-
-                <div className="space-y-3 pt-2">
-                  <button
-                    onClick={handleOpenExternal}
-                    className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3.5 px-6 rounded-2xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition-all cursor-pointer"
-                  >
-                    <span>Acessar Portal Oficial</span>
-                    <ExternalLink className="w-4 h-4" />
-                  </button>
-
-                  <p className="text-[11px] text-slate-500">
-                    Dica: Mantenha o <strong>Caderno de Anotações</strong> ao lado para registrar pontos-chave do edital.
-                  </p>
-                </div>
-              </div>
-            </div>
+            <WindowSnapAnimation
+              url={currentUrl}
+              title={pageTitle}
+              onOpenCoupled={() => {
+                const ok = openCoupledWindow(currentUrl);
+                if (!ok) {
+                  window.open(currentUrl, '_blank', 'noopener,noreferrer');
+                }
+              }}
+              onOpenExternal={handleOpenExternal}
+            />
           )}
         </div>
 
@@ -362,13 +473,33 @@ export const InAppWebViewerModal: React.FC<InAppWebViewerModalProps> = ({
             <div className="p-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
               <div className="flex items-center gap-2">
                 <FileText className="w-4 h-4 text-indigo-400" />
-                <span className="text-xs font-bold text-white">Caderno de Anotações</span>
+                <span className="text-xs font-bold text-white">Caderno</span>
               </div>
               <div className="flex items-center gap-1.5">
+                {!floatingWin ? (
+                  <button
+                    onClick={handleOpenFloatingNotebook}
+                    className="bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[11px] font-bold px-2 py-1 rounded-lg flex items-center gap-1 transition-all cursor-pointer"
+                    title="Fixar caderno em janela flutuante sempre no topo sobre o navegador/documento"
+                  >
+                    <Pin className="w-3 h-3 text-amber-400" />
+                    <span>Fixar no Topo</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleCloseFloatingNotebook}
+                    className="bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold px-2 py-1 rounded-lg flex items-center gap-1 transition-all cursor-pointer"
+                    title="Restaurar caderno na barra lateral"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Retornar</span>
+                  </button>
+                )}
+
                 <button
                   onClick={handleSummarizeWithAI}
                   disabled={isSummarizing}
-                  className="bg-indigo-950 hover:bg-indigo-900 text-indigo-300 border border-indigo-700/60 text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all disabled:opacity-50 cursor-pointer"
+                  className="bg-indigo-950 hover:bg-indigo-900 text-indigo-300 border border-indigo-700/60 text-[11px] font-bold px-2 py-1 rounded-lg flex items-center gap-1 transition-all disabled:opacity-50 cursor-pointer"
                   title="Resumir edital com IA"
                 >
                   {isSummarizing ? (
@@ -376,10 +507,11 @@ export const InAppWebViewerModal: React.FC<InAppWebViewerModalProps> = ({
                   ) : (
                     <Sparkles className="w-3 h-3 text-cyan-400" />
                   )}
-                  <span>Resumir IA</span>
+                  <span>IA</span>
                 </button>
+
                 <button
-                  onClick={handleSaveNotes}
+                  onClick={() => handleSaveNotes()}
                   className={`text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all cursor-pointer ${
                     isSaved
                       ? 'bg-emerald-600 text-white'
@@ -392,21 +524,59 @@ export const InAppWebViewerModal: React.FC<InAppWebViewerModalProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 p-3 flex flex-col">
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Anote aqui requisitos, prazos, banca, matérias de maior peso e observações do edital..."
-                className="flex-1 w-full bg-slate-900 border border-slate-800 rounded-2xl p-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none font-sans leading-relaxed"
-              />
-              <div className="pt-2 flex items-center justify-between text-[11px] text-slate-500">
-                <span>Salvo na Estação</span>
-                <span>{new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+            {floatingWin && !floatingWin.closed ? (
+              <div className="flex-1 p-6 flex flex-col items-center justify-center text-center space-y-3 bg-slate-900/40">
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center">
+                  <Pin className="w-6 h-6 animate-bounce text-amber-400" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="text-xs font-bold text-white">Caderno Flutuante Ativo</h4>
+                  <p className="text-[11px] text-slate-400 max-w-[220px]">
+                    O caderno está fixado sobre a tela e salva suas notas em tempo real.
+                  </p>
+                </div>
+                <button
+                  onClick={handleCloseFloatingNotebook}
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs px-3 py-1.5 rounded-xl border border-slate-700 flex items-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Trazer de Volta</span>
+                </button>
               </div>
-            </div>
+            ) : (
+              <div className="flex-1 p-3 flex flex-col">
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Anote aqui requisitos, prazos, banca, matérias de maior peso e observações do edital..."
+                  className="flex-1 w-full bg-slate-900 border border-slate-800 rounded-2xl p-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none font-sans leading-relaxed"
+                />
+                <div className="pt-2 flex items-center justify-between text-[11px] text-slate-500">
+                  <span>Salvo na Estação</span>
+                  <span>{new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
+
+      {/* Floating Notebook Portal */}
+      {floatingWin && (
+        <FloatingNotebook
+          targetWindow={floatingWin}
+          isPiP={isPiP}
+          title={pageTitle}
+          category="SYNAPSE Navegador"
+          notes={notes}
+          onChange={(text) => setNotes(text)}
+          onSave={(text) => handleSaveNotes(text)}
+          onClose={handleCloseFloatingNotebook}
+        />
+      )}
     </div>
   );
 };
+
+// Evita re-renderizações desnecessárias por timers externos do App (ex: Pomodoro)
+export const InAppWebViewerModal = memo(InAppWebViewerModalComponent);

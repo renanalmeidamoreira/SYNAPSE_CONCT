@@ -22,6 +22,11 @@ service cloud.firestore {
       );
     }
 
+    // Connectivity test document endpoint
+    match /test/{docId} {
+      allow read: if true;
+    }
+
     // Authorized Users Whitelist Collection
     match /authorizedUsers/{userEmail} {
       // Authenticated users can check if their email or any email is authorized

@@ -3,6 +3,39 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (function () {
+        function isHarmlessDevError(err) {
+          if (!err) return false;
+          var msg = (typeof err === 'string' ? err : err.message || err.reason || '') + '';
+          return (
+            msg.indexOf('WebSocket') !== -1 ||
+            msg.indexOf('websocket') !== -1 ||
+            msg.indexOf('closed without opened') !== -1 ||
+            msg.indexOf('failed to connect to websocket') !== -1 ||
+            msg.indexOf('client is offline') !== -1
+          );
+        }
+        window.addEventListener('unhandledrejection', function (e) {
+          if (isHarmlessDevError(e.reason)) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof e.stopImmediatePropagation === 'function') {
+              e.stopImmediatePropagation();
+            }
+          }
+        }, true);
+        window.addEventListener('error', function (e) {
+          if (isHarmlessDevError(e.error) || isHarmlessDevError(e.message)) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof e.stopImmediatePropagation === 'function') {
+              e.stopImmediatePropagation();
+            }
+          }
+        }, true);
+      })();
+    </script>
     <title>SYNAPSE - Estação de Estudos</title>
     <meta name="description" content="Plataforma de estudos com edital verticalizado, leitor acoplado de mídias, simulados, flashcards, assistente IA Gemini multi-turn, transcrição de áudio, busca e mapas grounding, e gerador de vídeos mnemônicos Veo." />
     <meta property="og:title" content="SYNAPSE - Estação de Estudos" />

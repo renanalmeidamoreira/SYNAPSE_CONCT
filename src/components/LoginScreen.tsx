@@ -14,11 +14,20 @@ import {
   AlertTriangle,
   UserCheck,
   RefreshCw,
+  Clock,
+  ShieldAlert,
+  X,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 
 export const LoginScreen: React.FC = () => {
-  const { loginWithGoogle, loginAsGuest, loading } = useAuth();
+  const {
+    loginWithGoogle,
+    loginAsGuest,
+    loading,
+    sessionExpiredMessage,
+    clearSessionExpiredMessage,
+  } = useAuth();
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<{ message: string; isPopupBlocked?: boolean } | null>(null);
 
@@ -26,6 +35,7 @@ export const LoginScreen: React.FC = () => {
     try {
       setIsLoggingIn(true);
       setLoginError(null);
+      clearSessionExpiredMessage();
       await loginWithGoogle();
     } catch (err: any) {
       console.error('Falha no login:', err);
@@ -57,6 +67,7 @@ export const LoginScreen: React.FC = () => {
   };
 
   const handleGuestLogin = () => {
+    clearSessionExpiredMessage();
     loginAsGuest();
   };
 
@@ -100,6 +111,40 @@ export const LoginScreen: React.FC = () => {
               Plataforma de alta performance para concurseiros. Faça login para acessar suas estações, cronogramas e simulados.
             </p>
           </div>
+
+          {sessionExpiredMessage && (
+            <div className="p-4 rounded-2xl bg-amber-950/70 border border-amber-500/70 text-amber-200 text-xs space-y-2 animate-in fade-in duration-200 shadow-lg shadow-amber-950/40">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5">
+                  <div className="p-1 rounded-lg bg-amber-500/20 text-amber-400 mt-0.5 shrink-0">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-1">
+                    <h4 className="font-bold text-amber-100 flex items-center gap-1.5 flex-wrap">
+                      <span>Sessão Expirada</span>
+                      <span className="text-[10px] bg-amber-900/90 text-amber-300 px-1.5 py-0.5 rounded border border-amber-700/60 font-mono">
+                        401 Unauthorized
+                      </span>
+                    </h4>
+                    <p className="leading-relaxed text-amber-200/90 text-[11.5px]">
+                      {sessionExpiredMessage}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={clearSessionExpiredMessage}
+                  className="text-amber-400/70 hover:text-amber-200 p-1 rounded transition-colors cursor-pointer"
+                  title="Dispensar aviso"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="pt-2 border-t border-amber-800/40 text-[11px] text-amber-300/80 flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                <span>Por segurança, faça login novamente com sua conta Google para continuar.</span>
+              </div>
+            </div>
+          )}
 
           {loginError && (
             <div

@@ -58,7 +58,123 @@ export function extractEmbedUrl(rawUrl: string | undefined | null, defaultPartne
   return null; // External site blocks iframe embedding or is unknown
 }
 
+export function isKnownFrameBlockedUrl(rawUrl: string | undefined | null): boolean {
+  if (!rawUrl) return false;
+  const u = rawUrl.toLowerCase().trim();
+  
+  // Google domains that always send X-Frame-Options: SAMEORIGIN
+  if (u.includes('google.com') || u.includes('google.com.br')) {
+    // Exceptions: explicit drive preview or embed
+    if (u.includes('/preview') || u.includes('/embed')) {
+      return false;
+    }
+    return true;
+  }
+
+  if (u.includes('github.com') || u.includes('twitter.com') || u.includes('x.com')) {
+    return true;
+  }
+
+  if (u.includes('facebook.com') || u.includes('instagram.com') || u.includes('linkedin.com')) {
+    return true;
+  }
+
+  return false;
+}
+
+export function formatEmbeddableUrl(rawUrl: string): {
+  formattedUrl: string;
+  isDirectlyEmbeddable: boolean;
+  domainName: string;
+  isGoogleDriveFullApp?: boolean;
+} {
+  let urlStr = (rawUrl || '').trim();
+  if (!urlStr.startsWith('http://') && !urlStr.startsWith('https://')) {
+    urlStr = `https://${urlStr}`;
+  }
+
+  let domainName = '';
+  try {
+    domainName = new URL(urlStr).hostname.toLowerCase().replace('www.', '');
+  } catch {
+    domainName = urlStr;
+  }
+
+  // 1. Google Drive PDF / Document -> Convert to /preview
+  if (urlStr.includes('drive.google.com/file/d/')) {
+    const match = urlStr.match(/drive\.google\.com\/file\/d\/([^\/]+)/);
+    if (match && match[1]) {
+      return {
+        formattedUrl: `https://drive.google.com/file/d/${match[1]}/preview`,
+        isDirectlyEmbeddable: true,
+        domainName,
+      };
+    }
+  }
+  if (urlStr.includes('drive.google.com/open?id=')) {
+    const match = urlStr.match(/id=([^&]+)/);
+    if (match && match[1]) {
+      return {
+        formattedUrl: `https://drive.google.com/file/d/${match[1]}/preview`,
+        isDirectlyEmbeddable: true,
+        domainName,
+      };
+    }
+  }
+
+  // 1.1 Google Drive App completo (/drive/my-drive, /drive/folders, etc.)
+  if (
+    urlStr.includes('drive.google.com/drive') ||
+    (urlStr.includes('drive.google.com') && !urlStr.includes('/preview'))
+  ) {
+    return {
+      formattedUrl: urlStr,
+      isDirectlyEmbeddable: false,
+      domainName: 'Google Drive',
+      isGoogleDriveFullApp: true,
+    };
+  }
+
+  // 2. YouTube Video -> Convert to /embed
+  if (urlStr.includes('youtube.com/watch') || urlStr.includes('youtu.be/')) {
+    let videoId = '';
+    if (urlStr.includes('youtu.be/')) {
+      videoId = urlStr.split('youtu.be/')[1]?.split('?')[0] || '';
+    } else {
+      const match = urlStr.match(/v=([^&]+)/);
+      if (match) videoId = match[1];
+    }
+    if (videoId) {
+      return {
+        formattedUrl: `https://www.youtube.com/embed/${videoId}?autoplay=1`,
+        isDirectlyEmbeddable: true,
+        domainName,
+      };
+    }
+  }
+
+  // 3. Known blocked domains (Google search, etc.)
+  if (isKnownFrameBlockedUrl(urlStr)) {
+    return {
+      formattedUrl: urlStr,
+      isDirectlyEmbeddable: false,
+      domainName,
+    };
+  }
+
+  // 4. Fallback: try direct embedding
+  return {
+    formattedUrl: urlStr,
+    isDirectlyEmbeddable: true,
+    domainName,
+  };
+}
+
 let coupledWindowRef: Window | null = null;
+
+export function supportsDocumentPiP(): boolean {
+  return typeof window !== 'undefined' && 'documentPictureInPicture' in window;
+}
 
 export function calculateDockingPosition() {
   const availW = typeof window !== 'undefined' && window.screen ? window.screen.availWidth : 1920;
@@ -69,9 +185,22 @@ export function calculateDockingPosition() {
   const winW = typeof window !== 'undefined' ? (window.outerWidth || window.innerWidth || 1024) : 1024;
   const winH = typeof window !== 'undefined' ? (window.outerHeight || window.innerHeight || 768) : 768;
 
-  // Target width: 45-50% of available width, capped between 480px and 720px
-  const targetW = Math.max(480, Math.min(720, Math.floor(availW * 0.48)));
-  const targetH = Math.max(500, winH);
+  // If SYNAPSE is maximized or occupying most of the screen width (>= 75%)
+  if (winW >= availW * 0.75) {
+    // Dock to the right 50% split of the screen so user can snap SYNAPSE to left with Win + Left
+    const targetW = Math.max(500, Math.floor(availW * 0.5));
+    const targetLeft = Math.max(0, availW - targetW);
+    return {
+      left: Math.round(targetLeft),
+      top: 0,
+      width: Math.round(targetW),
+      height: Math.round(availH),
+    };
+  }
+
+  // Target width: 45-50% of available width, between 520px and 850px
+  const targetW = Math.max(520, Math.min(850, Math.floor(availW * 0.48)));
+  const targetH = Math.max(550, winH);
   const targetTop = Math.max(0, winY);
 
   // 1. Default: Dock right of SYNAPSE window
@@ -83,10 +212,10 @@ export function calculateDockingPosition() {
     targetLeft = winX - targetW;
   }
 
-  // 3. Clamping: If overflows left edge as well (screen too small or SYNAPSE maximized)
+  // 3. Clamping: If overflows left edge as well (screen too small)
   if (targetLeft < 0) {
-    // Center over SYNAPSE window as fallback
-    targetLeft = Math.max(0, winX + Math.floor((winW - targetW) / 2));
+    // Place on the right edge of screen
+    targetLeft = Math.max(0, availW - targetW);
   }
 
   return {
@@ -95,6 +224,72 @@ export function calculateDockingPosition() {
     width: Math.round(targetW),
     height: Math.round(targetH),
   };
+}
+
+export async function openFloatingNotebookWindow(options?: {
+  title?: string;
+  width?: number;
+  height?: number;
+}): Promise<{ win: Window; isPiP: boolean } | null> {
+  if (typeof window === 'undefined') return null;
+
+  const w = options?.width || 440;
+  const h = options?.height || 620;
+  const title = options?.title || 'Caderno de Anotações';
+
+  // 1. Prioritize Document Picture-in-Picture (Always on Top in Chrome/Edge)
+  if (supportsDocumentPiP()) {
+    try {
+      const pipWindow = await (window as any).documentPictureInPicture.requestWindow({
+        width: w,
+        height: h,
+      });
+
+      if (pipWindow) {
+        // Copy all active stylesheets & inline styles
+        document.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
+          pipWindow.document.head.appendChild(node.cloneNode(true));
+        });
+
+        pipWindow.document.title = `📌 ${title} - SYNAPSE`;
+        pipWindow.document.body.className = 'bg-slate-950 text-slate-100 antialiased h-screen overflow-hidden';
+        pipWindow.document.body.style.margin = '0';
+        pipWindow.document.body.style.padding = '0';
+        pipWindow.document.body.style.backgroundColor = '#020617';
+
+        return { win: pipWindow, isPiP: true };
+      }
+    } catch (err) {
+      console.warn('[FloatingNotebook] Document PiP failed or declined, falling back to popup:', err);
+    }
+  }
+
+  // 2. Fallback: Standalone popup companion window
+  try {
+    const availW = window.screen ? window.screen.availWidth : 1920;
+    const availH = window.screen ? window.screen.availHeight : 1080;
+    const left = Math.max(10, availW - w - 20);
+    const top = Math.max(10, Math.floor((availH - h) / 2));
+    const features = `popup=yes,width=${w},height=${h},left=${left},top=${top}`;
+
+    const popWin = window.open('', 'synapse_floating_notebook', features);
+    if (popWin) {
+      document.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
+        popWin.document.head.appendChild(node.cloneNode(true));
+      });
+      popWin.document.title = `📝 ${title} - SYNAPSE`;
+      popWin.document.body.className = 'bg-slate-950 text-slate-100 antialiased h-screen overflow-hidden';
+      popWin.document.body.style.margin = '0';
+      popWin.document.body.style.padding = '0';
+      popWin.document.body.style.backgroundColor = '#020617';
+      popWin.focus();
+      return { win: popWin, isPiP: false };
+    }
+  } catch (err) {
+    console.error('[FloatingNotebook] Failed to open popup fallback:', err);
+  }
+
+  return null;
 }
 
 export function openCoupledWindow(url: string): boolean {
@@ -125,21 +320,6 @@ export function openCoupledWindow(url: string): boolean {
     console.error('[CoupledWindow] Failed to open:', err);
   }
 
-  return false;
-}
-
-export function redockCoupledWindow(): boolean {
-  const pos = calculateDockingPosition();
-  if (coupledWindowRef && !coupledWindowRef.closed) {
-    try {
-      coupledWindowRef.moveTo(pos.left, pos.top);
-      coupledWindowRef.resizeTo(pos.width, pos.height);
-      coupledWindowRef.focus();
-      return true;
-    } catch (e) {
-      console.warn('[CoupledWindow] Redock error:', e);
-    }
-  }
   return false;
 }
 
@@ -180,6 +360,5 @@ if (typeof window !== 'undefined') {
     }
     return opened;
   };
-  (window as any).redockCoupledWindow = redockCoupledWindow;
   (window as any).isCoupledWindowOpen = isCoupledWindowOpen;
 }

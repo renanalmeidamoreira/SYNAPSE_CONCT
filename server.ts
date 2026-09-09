@@ -1383,6 +1383,18 @@ Analise os resultados mais recentes e confiáveis e retorne APENAS um array JSON
         'x.com',
       ];
 
+      if (
+        hostname.includes('drive.google.com') &&
+        (targetUrl.includes('/drive/') || !targetUrl.includes('/preview'))
+      ) {
+        return res.json({
+          embeddable: false,
+          domain: hostname,
+          reason: 'google_drive_app_restrito',
+          message: 'O Google Drive restringe a exibição da interface de pastas em quadros (Erro 403). Utilize a Janela Acoplada.',
+        });
+      }
+
       if (knownBlockedDomains.some((d) => hostname === d || hostname.endsWith('.' + d))) {
         return res.json({
           embeddable: false,

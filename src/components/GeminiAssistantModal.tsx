@@ -30,6 +30,7 @@ import {
   Volume2,
   VolumeX,
   CornerDownLeft,
+  Server,
 } from 'lucide-react';
 import { VeoVideoStudioModal } from './VeoVideoStudioModal';
 import { AudioStudyTranscriberModal } from './AudioStudyTranscriberModal';
@@ -518,6 +519,23 @@ export const GeminiAssistantModal: React.FC<GeminiAssistantModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Llamafile offline status & setup helper */}
+        {model === 'llamafile' && (
+          <div className="flex items-center justify-between px-3 py-1.5 bg-emerald-950/40 border border-emerald-500/30 rounded-xl mb-3 text-xs text-emerald-300 shrink-0 animate-in fade-in">
+            <div className="flex items-center gap-1.5 truncate">
+              <Server className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="truncate">Modo IA Local Offline ({geminiService.llamafileEndpoint || 'http://127.0.0.1:8080'})</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('open-service-login-modal', { detail: { tab: 'llamafile' } }))}
+              className="text-[11px] font-bold text-emerald-400 hover:text-emerald-200 underline cursor-pointer ml-2 shrink-0 transition-colors"
+            >
+              Guia Passo a Passo & Testar
+            </button>
+          </div>
+        )}
 
         {/* Messages Thread */}
         <div className="flex-1 overflow-y-auto space-y-3.5 pr-2 mb-2 font-sans text-xs md:text-sm custom-scrollbar">
