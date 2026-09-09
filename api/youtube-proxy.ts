@@ -194,3 +194,8 @@ export async function handleYouTubeProxy(req: Request, res: Response) {
     });
   }
 }
+
+export default async function handler(req: any, res: any) {
+  return handleYouTubeProxy(req, res);
+}
+

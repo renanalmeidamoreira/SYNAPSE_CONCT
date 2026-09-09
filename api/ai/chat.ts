@@ -82,3 +82,8 @@ export async function handleAIChat(req: Request, res: Response) {
     });
   }
 }
+
+export default async function handler(req: any, res: any) {
+  return handleAIChat(req, res);
+}
+

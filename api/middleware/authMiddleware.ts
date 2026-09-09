@@ -31,3 +31,8 @@ export function authMiddleware(req: AuthenticatedRequest, res: Response, next: N
     });
   }
 }
+
+export default async function handler(req: any, res: any) {
+  return res.status(200).json({ status: 'ok', message: 'Auth middleware active' });
+}
+
