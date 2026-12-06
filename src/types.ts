@@ -47,13 +47,18 @@ export interface CourseData {
   disciplines?: DisciplineItem[];
   progress?: number;
   updatedAt?: number;
+  /** Estação-modelo de demonstração (dados de exemplo, não é edital real). */
+  isDemo?: boolean;
+  demoType?: 'policiais' | 'adm' | 'tribunais';
 }
 
 export interface ExamQuestion {
   id: string;
   enunciado: string;
   opcoes: string[];
-  respostaCorreta: number; // Index 0-3
+  /** Índice 0..n-1, ou null quando não há gabarito (questão anulada/sem resposta). Nunca inventar. */
+  respostaCorreta: number | null;
+  anulada?: boolean;
   explicacao: string;
   materia?: string;
 }
@@ -68,6 +73,8 @@ export interface SimuladoItem {
   totalQuestions?: number;
   correctAnswers?: number;
   dataRealizacao?: string;
+  /** Origem honesta do simulado, exibida ao estudante. */
+  source?: 'manual' | 'ia' | 'banco-local-exemplo' | 'demonstracao';
 }
 
 export interface Flashcard {

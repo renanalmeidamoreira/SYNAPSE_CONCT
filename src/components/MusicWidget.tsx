@@ -165,7 +165,7 @@ declare global {
 }
 
 export const MusicWidget: React.FC = () => {
-  const { googleAccessToken, authorizeYouTube, user } = useAuth();
+  const { youtubeAccessToken, authorizeYouTube, disconnectYouTube, user } = useAuth();
   const { googleMusic } = useServiceAuthContext();
   const { theme } = useTheme();
   const isSwat = theme === 'swat';
@@ -444,31 +444,20 @@ export const MusicWidget: React.FC = () => {
     }
   }, []);
 
-  // Unified Music Token & Connection status
-  const effectiveToken =
-    googleMusic.accessToken ||
-    googleAccessToken ||
-    (typeof window !== 'undefined'
-      ? localStorage.getItem('synapse_youtube_token') || localStorage.getItem('synapse_google_music_token')
-      : null);
+  // Status honesto: só token com escopo youtube.readonly ainda válido
+  // (tokenStore, via hook ou AuthContext). Token base profile+email não
+  // autentica o YouTube/Music.
+  const effectiveToken = googleMusic.accessToken || youtubeAccessToken;
 
   const hasValidAuth = Boolean(effectiveToken && !playlistAuthError);
-  const isConnected = Boolean((googleMusic.isAuthenticated || hasValidAuth) && !playlistAuthError);
-  const connectedUserEmail =
-    googleMusic.userEmail ||
-    user?.email ||
-    (typeof window !== 'undefined' ? localStorage.getItem('synapse_google_music_email') : null);
+  const isConnected = hasValidAuth;
+  const connectedUserEmail = isConnected
+    ? googleMusic.userEmail || user?.email || null
+    : null;
 
   // Fetch YouTube Library (Playlists + Recent activities) automatically
   const fetchUserPlaylists = async (overrideToken?: string) => {
-    const token =
-      overrideToken ||
-      effectiveToken ||
-      googleMusic.accessToken ||
-      googleAccessToken ||
-      (typeof window !== 'undefined'
-        ? localStorage.getItem('synapse_youtube_token') || localStorage.getItem('synapse_google_music_token')
-        : null);
+    const token = overrideToken || effectiveToken;
 
     if (!token) {
       setPlaylistAuthError(true);
@@ -498,10 +487,7 @@ export const MusicWidget: React.FC = () => {
       } else {
         if (res.status === 401 || data?.error?.code === 'AUTH_EXPIRED') {
           setPlaylistAuthError(true);
-          try {
-            localStorage.removeItem('synapse_youtube_token');
-            localStorage.removeItem('synapse_google_music_token');
-          } catch (e) {}
+          void disconnectYouTube();
         } else {
           setErrorToast(data?.error?.message || 'Erro ao carregar dados do YouTube Music.');
         }
@@ -577,12 +563,9 @@ export const MusicWidget: React.FC = () => {
 
   // Unified Disconnect Action
   const handleDisconnectYouTube = () => {
+    // Apaga e revoga o token youtube/Music e as chaves legadas (tokenStore).
     googleMusic.logoutGoogleMusic();
-    try {
-      localStorage.removeItem('synapse_youtube_token');
-      localStorage.removeItem('synapse_google_music_token');
-      localStorage.removeItem('synapse_google_music_email');
-    } catch (e) {}
+    void disconnectYouTube();
     setUserPlaylists([]);
     setRecentActivities([]);
     setPlaylistAuthError(true);
@@ -707,14 +690,8 @@ export const MusicWidget: React.FC = () => {
         return;
       }
 
-      // Call secure server proxy with fallback
-      const token =
-        effectiveToken ||
-        googleAccessToken ||
-        googleMusic.accessToken ||
-        (typeof window !== 'undefined'
-          ? localStorage.getItem('synapse_youtube_token') || localStorage.getItem('synapse_google_music_token')
-          : null);
+      // Itens da playlist via API do SYNAPSE, com fallback direto no YouTube
+      const token = effectiveToken;
 
       let rawItems: any[] = [];
       try {
@@ -727,13 +704,14 @@ export const MusicWidget: React.FC = () => {
         }
       } catch (e) {}
 
-      if (rawItems.length === 0) {
+      if (rawItems.length === 0 && token) {
         try {
-          const res = await fetch(`/api/youtube-proxy?playlistId=${encodeURIComponent(targetId)}`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-          });
+          const res = await fetch(
+            `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${encodeURIComponent(targetId)}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
           const data = await res.json();
-          rawItems = data.items || data.tracks || [];
+          rawItems = Array.isArray(data.items) ? data.items : [];
         } catch (e) {}
       }
 
@@ -802,13 +780,7 @@ export const MusicWidget: React.FC = () => {
 
   const handleSelectUserPlaylist = async (playlist: UserPlaylist) => {
     setLoadingPlaylistId(playlist.id);
-    const token =
-      effectiveToken ||
-      googleAccessToken ||
-      googleMusic.accessToken ||
-      (typeof window !== 'undefined'
-        ? localStorage.getItem('synapse_youtube_token') || localStorage.getItem('synapse_google_music_token')
-        : null);
+    const token = effectiveToken;
 
     // Suporte especial a Músicas Curtidas (LM)
     if (playlist.id === 'LM' || playlist.isLikedList) {
@@ -840,13 +812,14 @@ export const MusicWidget: React.FC = () => {
         }
       } catch (e) {}
 
-      if (rawItems.length === 0) {
+      if (rawItems.length === 0 && token) {
         try {
-          const res = await fetch(`/api/youtube-proxy?playlistId=${encodeURIComponent(playlist.id)}`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-          });
+          const res = await fetch(
+            `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${encodeURIComponent(playlist.id)}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
           const data = await res.json();
-          rawItems = data.items || data.tracks || [];
+          rawItems = Array.isArray(data.items) ? data.items : [];
         } catch (e) {}
       }
 

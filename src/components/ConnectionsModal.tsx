@@ -1,20 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
-  CheckCircle2,
   AlertCircle,
   X,
-  Sparkles,
   Mic,
-  MapPin,
   Globe,
-  Video,
-  LogOut,
-  LogIn,
-  RefreshCw,
   SlidersHorizontal,
-  Info,
-  ExternalLink,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 
@@ -32,22 +23,46 @@ export type ConnectionStatus =
   | 'EXPIRED'
   | 'ERROR';
 
+const formatExpiry = (expiresAt: number | null): string | null => {
+  if (!expiresAt) return null;
+  return new Date(expiresAt).toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
+/**
+ * Conexões reais apenas, com status derivado de escopo + validade do token
+ * (ver tokenStore). Nada de badge estático: serviço sem integração de
+ * verdade não aparece aqui como conectado.
+ */
 export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) => {
-  const { user, googleAccessToken, loginWithGoogle, authorizeYouTube, logout } = useAuth();
+  const {
+    user,
+    googleAccessToken,
+    googleTokenExpiresAt,
+    youtubeAccessToken,
+    youtubeTokenExpiresAt,
+    loginWithGoogle,
+    authorizeYouTube,
+    disconnectYouTube,
+    logout,
+  } = useAuth();
   const isGuest =
     !user || user.uid === 'guest_synapse_user' || Boolean((user as any).isGuest);
   const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
-
-  const [youtubeStatus, setYoutubeStatus] = useState<ConnectionStatus>(() => {
-    const token = googleAccessToken || localStorage.getItem('synapse_youtube_token');
-    return token ? 'CONNECTED' : 'NOT_CONNECTED';
-  });
-
   const [micStatus, setMicStatus] = useState<ConnectionStatus>('NOT_CONNECTED');
   const [micMessage, setMicMessage] = useState<string>('Sob demanda (solicitado apenas ao gravar voz)');
   const [isConnectingYT, setIsConnectingYT] = useState(false);
   const [ytError, setYtError] = useState<string | null>(null);
+
+  // Status honesto: YouTube só está conectado com token de escopo
+  // youtube.readonly ainda válido; login base não conta.
+  const youtubeConnected = Boolean(youtubeAccessToken);
+  const googleTokenValid = Boolean(googleAccessToken);
+  const youtubeExpiry = formatExpiry(youtubeTokenExpiresAt);
+  const googleExpiry = formatExpiry(googleTokenExpiresAt);
 
   // Check microphone permission status if supported
   useEffect(() => {
@@ -55,18 +70,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
       navigator.permissions
         .query({ name: 'microphone' as PermissionName })
         .then((permissionStatus) => {
-          if (permissionStatus.state === 'granted') {
-            setMicStatus('CONNECTED');
-            setMicMessage('Autorizado no navegador');
-          } else if (permissionStatus.state === 'denied') {
-            setMicStatus('DENIED');
-            setMicMessage('Bloqueado nas configurações do navegador');
-          } else {
-            setMicStatus('NOT_CONNECTED');
-            setMicMessage('Sob demanda (solicitado ao gravar)');
-          }
-
-          permissionStatus.onchange = () => {
+          const apply = () => {
             if (permissionStatus.state === 'granted') {
               setMicStatus('CONNECTED');
               setMicMessage('Autorizado no navegador');
@@ -78,9 +82,10 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
               setMicMessage('Sob demanda (solicitado ao gravar)');
             }
           };
+          apply();
+          permissionStatus.onchange = apply;
         })
         .catch(() => {
-          // fallback
           setMicStatus('AVAILABLE');
         });
     }
@@ -105,12 +110,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
     setIsConnectingYT(true);
     setYtError(null);
     try {
-      const token = await authorizeYouTube();
-      if (token) {
-        setYoutubeStatus('CONNECTED');
-      } else {
-        setYoutubeStatus('NOT_CONNECTED');
-      }
+      await authorizeYouTube();
     } catch (err: any) {
       const msg = err?.message || '';
       const code = err?.code || '';
@@ -122,16 +122,14 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
         console.warn('[ConnectionsModal YouTube]:', err);
         setYtError('Não foi possível conectar ao YouTube no momento.');
       }
-      setYoutubeStatus('NOT_CONNECTED');
     } finally {
       setIsConnectingYT(false);
     }
   };
 
-  const handleDisconnectYouTube = () => {
-    localStorage.removeItem('synapse_youtube_token');
-    localStorage.removeItem('synapse_google_access_token');
-    setYoutubeStatus('NOT_CONNECTED');
+  const handleDisconnectYouTube = async () => {
+    // Apaga e revoga o token do YouTube/Music (não mexe na conta Google).
+    await disconnectYouTube();
   };
 
   const handleRequestMic = async () => {
@@ -163,7 +161,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
                 </span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Gerencie serviços externos. O núcleo do SYNAPSE nunca é bloqueado por itens opcionais.
+                Só conexões reais, com validade do token. O núcleo do SYNAPSE nunca é bloqueado por itens opcionais.
               </p>
             </div>
           </div>
@@ -197,18 +195,20 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
                       </span>
                     ) : (
                       <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.2 rounded-full">
-                        ✓ Conectado
+                        ✓ Sessão ativa
                       </span>
                     )}
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     {isGuest
-                      ? 'Você está usando o SYNAPSE sem conta Google. Conecte só para player/YouTube, Classroom, Drive/Slides, calendário, administração e sincronização.'
-                      : `Sessão ativa: ${user?.email || ''}`}
+                      ? 'Você está usando o SYNAPSE sem conta Google. Conecte só para sincronização, administração e ferramentas Google.'
+                      : googleTokenValid
+                        ? `Sessão ativa: ${user?.email || ''} · token profile+email válido até ${googleExpiry || '—'}`
+                        : `Sessão ativa: ${user?.email || ''} · token de ferramenta expirado ou ausente — reconecte para usar ferramentas Google.`}
                   </p>
                 </div>
               </div>
-              <div className="shrink-0">
+              <div className="shrink-0 flex flex-col gap-1.5">
                 {isGuest ? (
                   <button
                     onClick={handleConnectGoogle}
@@ -218,12 +218,24 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
                     {isConnectingGoogle ? 'Conectando...' : 'Conectar Google'}
                   </button>
                 ) : (
-                  <button
-                    onClick={logout}
-                    className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 px-2.5 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer"
-                  >
-                    Desconectar
-                  </button>
+                  <>
+                    {!googleTokenValid && (
+                      <button
+                        onClick={handleConnectGoogle}
+                        disabled={isConnectingGoogle}
+                        className="text-[11px] font-bold bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-xl transition-all shadow-sm shadow-indigo-600/20 cursor-pointer disabled:opacity-50"
+                      >
+                        {isConnectingGoogle ? 'Conectando...' : 'Reconectar'}
+                      </button>
+                    )}
+                    <button
+                      onClick={logout}
+                      className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 px-2.5 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer"
+                      title="Apaga e revoga todos os tokens Google/YouTube e volta ao modo local com seus dados separados"
+                    >
+                      Desconectar
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -247,27 +259,30 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
                     <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
                       YouTube (Playlists Pessoais)
                     </span>
-                    {youtubeStatus === 'CONNECTED' ? (
+                    {youtubeConnected ? (
                       <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.2 rounded-full">
                         ✓ Conectado
                       </span>
                     ) : (
                       <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-200 dark:bg-slate-800 px-2 py-0.2 rounded-full">
-                        ○ Opcional
+                        ○ Não conectado
                       </span>
                     )}
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Permite importar suas playlists particulares no player. (O player de foco e rádios integradas funcionam normalmente sem login).
+                    {youtubeConnected
+                      ? `Token youtube.readonly válido até ${youtubeExpiry || '—'}. Permite importar suas playlists particulares no player.`
+                      : 'Permite importar suas playlists particulares no player. Conectar o Google (profile+email) não conecta o YouTube. O player de foco funciona sem login.'}
                   </p>
                 </div>
               </div>
 
               <div className="shrink-0">
-                {youtubeStatus === 'CONNECTED' ? (
+                {youtubeConnected ? (
                   <button
                     onClick={handleDisconnectYouTube}
                     className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 px-2.5 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer"
+                    title="Apaga e revoga o token do YouTube/Music"
                   >
                     Desconectar
                   </button>
@@ -331,112 +346,12 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
               </button>
             </div>
           </div>
-
-          {/* 4. Assistente Gemini IA (Server-Side) */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 shrink-0">
-                <Sparkles className="w-4.5 h-4.5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
-                    Assistente Gemini IA
-                  </span>
-                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.2 rounded-full">
-                    ✓ Ativo (Servidor)
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Tutor de questões, discursivas e jurisprudência integrado com segurança via backend sem expor credenciais.
-                </p>
-              </div>
-            </div>
-            <div className="shrink-0">
-              <span className="text-[10px] text-slate-400 font-medium">Auto</span>
-            </div>
-          </div>
-
-          {/* 5. Google Search Grounding */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
-                <Globe className="w-4.5 h-4.5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
-                    Pesquisa Google (Search Grounding)
-                  </span>
-                  <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 border border-blue-500/30 px-2 py-0.2 rounded-full">
-                    ✓ Sistema
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Permite ao tutor buscar no Google Leis vigentes, Diários Oficiais e notícias de bancas examinadoras.
-                </p>
-              </div>
-            </div>
-            <div className="shrink-0">
-              <span className="text-[10px] text-slate-400 font-medium">Sob demanda</span>
-            </div>
-          </div>
-
-          {/* 6. Google Maps Grounding */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
-                <MapPin className="w-4.5 h-4.5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
-                    Google Maps Grounding
-                  </span>
-                  <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-200 dark:bg-slate-800 px-2 py-0.2 rounded-full">
-                    ○ Sob demanda
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Ativado exclusivamente em perguntas com contexto geográfico (salas de estudo, bibliotecas, locais de prova).
-                </p>
-              </div>
-            </div>
-            <div className="shrink-0">
-              <span className="text-[10px] text-slate-400 font-medium">Opcional</span>
-            </div>
-          </div>
-
-          {/* 7. Estúdio de Vídeo Veo 3 */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-pink-500/10 text-pink-600 dark:text-pink-400 shrink-0">
-                <Video className="w-4.5 h-4.5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
-                    Estúdio de Vídeo Mnemônico Veo 3
-                  </span>
-                  <span className="text-[10px] font-bold text-pink-600 dark:text-pink-400 bg-pink-500/10 border border-pink-500/30 px-2 py-0.2 rounded-full">
-                    ✓ Disponível
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Geração de vídeos animados conceituais em alta definição (16:9 e 9:16) para fixação visual.
-                </p>
-              </div>
-            </div>
-            <div className="shrink-0">
-              <span className="text-[10px] text-slate-400 font-medium">Opcional</span>
-            </div>
-          </div>
         </div>
 
         {/* Footer */}
         <div className="border-t border-slate-100 dark:border-slate-800 pt-3 mt-4 flex items-center justify-between shrink-0">
           <span className="text-[11px] text-slate-400 dark:text-slate-500">
-            Arquitetura <strong>Zero Bloqueio Global</strong>
+            Tokens por ferramenta, com validade registrada
           </span>
           <button
             onClick={onClose}

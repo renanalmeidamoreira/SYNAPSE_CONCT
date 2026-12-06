@@ -1,3 +1,16 @@
+import {
+  RATE_LIMITS,
+  applyCors,
+  assertJsonBodySize,
+  assertShortString,
+  authenticate,
+  enforceRateLimit,
+  sendApiError,
+} from './_lib/security';
+
+// Catálogo local (seed) de demonstração. NÃO é sincronização com portal
+// oficial: a resposta vai rotulada com isSeed/isFallback e sem data de
+// coleta inventada.
 const SEED_CONCURSOS = [
   { orgao: 'Prefeitura de Belo Horizonte (PBH)', cargo: 'Professor, Técnico em Educação e Agente Administrativo', banca: 'Fundep', situacao: 'aberto', vagas: '115 Vagas', remuneracao: 'R$ 3.100,00 a R$ 6.800,00', uf: 'MG', dataLimiteInscricao: 'Inscrições Abertas', linkOficial: 'https://concursosnobrasil.com/concursos/mg/', resumo: 'Concurso da capital mineira com excelente plano de carreira.', fonte: 'Concursos no Brasil' },
   { orgao: 'Prefeitura de Contagem', cargo: 'Guarda Municipal, Agente e Professores', banca: 'Fundep', situacao: 'aberto', vagas: '272 Vagas', remuneracao: 'R$ 2.800,00 a R$ 7.200,00', uf: 'MG', dataLimiteInscricao: 'Inscrições Abertas', linkOficial: 'https://concursosnobrasil.com/concursos/mg/', resumo: 'Grande concurso na Região Metropolitana de Belo Horizonte.', fonte: 'Concursos no Brasil' },
@@ -10,44 +23,58 @@ const SEED_CONCURSOS = [
 ];
 
 export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (applyCors(req, res, 'POST, OPTIONS')) return;
+  try {
+    if (req.method !== 'POST') {
+      return res.status(405).json({
+        success: false,
+        erro: true,
+        error: { code: 'METHOD_NOT_ALLOWED', message: 'Método não permitido. Utilize POST.' },
+        mensagem: 'Método não permitido. Utilize POST.',
+      });
+    }
+    assertJsonBodySize(req, 10_000);
+    const auth = await authenticate(req, { required: false });
+    enforceRateLimit(req, res, 'concursos', auth, RATE_LIMITS.concursos);
 
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
+    const estado = assertShortString(req.body?.estado, 'estado', 10);
+    const termoCargo = assertShortString(req.body?.termoCargo, 'termoCargo', 80);
+    const banca = assertShortString(req.body?.banca, 'banca', 80);
+    const status = assertShortString(req.body?.status, 'status', 30);
+    let list = [...SEED_CONCURSOS];
+
+    if (estado && estado !== 'TODOS' && estado !== 'todos') {
+      const ufUpper = estado.toUpperCase();
+      list = list.filter((c) => c.uf === ufUpper || c.uf === 'BR');
+    }
+    if (banca && banca !== 'Todas') {
+      const bancaLower = banca.toLowerCase();
+      list = list.filter((c) => c.banca?.toLowerCase().includes(bancaLower));
+    }
+    if (status && status !== 'todos') {
+      list = list.filter((c) => c.situacao === status);
+    }
+    if (termoCargo.trim().length > 0) {
+      const query = termoCargo.toLowerCase();
+      list = list.filter(
+        (c) =>
+          c.orgao.toLowerCase().includes(query) ||
+          c.cargo.toLowerCase().includes(query) ||
+          (c.resumo && c.resumo.toLowerCase().includes(query))
+      );
+    }
+
+    return res.status(200).json({
+      erro: false,
+      data: list,
+      isSeed: true,
+      isFallback: true,
+      fonte: 'Catálogo local (seed) incluído no código do SYNAPSE',
+      coletadoEm: null,
+      aviso:
+        'Lista local de demonstração, sem sincronização com portal oficial. Confira sempre o edital no link oficial.',
+    });
+  } catch (err) {
+    return sendApiError(res, err);
   }
-
-  const { estado, termoCargo, banca, status } = req.body || req.query || {};
-  let list = [...SEED_CONCURSOS];
-
-  if (estado && estado !== 'TODOS' && estado !== 'todos') {
-    const ufUpper = estado.toUpperCase();
-    list = list.filter((c) => c.uf === ufUpper || c.uf === 'BR');
-  }
-
-  if (banca && banca !== 'Todas') {
-    const bancaLower = banca.toLowerCase();
-    list = list.filter((c) => c.banca?.toLowerCase().includes(bancaLower));
-  }
-
-  if (status && status !== 'todos') {
-    list = list.filter((c) => c.situacao === status);
-  }
-
-  if (termoCargo && termoCargo.trim().length > 0) {
-    const query = termoCargo.toLowerCase();
-    list = list.filter(
-      (c) =>
-        c.orgao.toLowerCase().includes(query) ||
-        c.cargo.toLowerCase().includes(query) ||
-        (c.resumo && c.resumo.toLowerCase().includes(query))
-    );
-  }
-
-  return res.status(200).json({
-    erro: false,
-    data: list.length > 0 ? list : SEED_CONCURSOS,
-    isFallback: false,
-  });
 }

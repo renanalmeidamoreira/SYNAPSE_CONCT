@@ -10,7 +10,6 @@ import {
   getFirestore,
   doc,
   getDoc,
-  getDocFromServer,
   setDoc,
   collection,
   getDocs,
@@ -88,20 +87,8 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Validate Connection to Firestore on boot
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.warn('Verifique a conectividade ou configuração do Firebase.');
-    }
-  }
-}
-
-if (typeof window !== 'undefined') {
-  testConnection();
-}
+// Sem testConnection: visitante nao consulta Firestore so para entrar,
+// e nao existe mais documento publico test/connection (Fase 0).
 
 export const SUPER_ADMIN_EMAIL = 'r.fabulous.30@gmail.com';
 

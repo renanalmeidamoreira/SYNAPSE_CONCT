@@ -22,6 +22,8 @@ import {
   Landmark,
   FileText,
 } from 'lucide-react';
+import { openCoupledWindow } from '../utils/media';
+import { apiAuthHeaders } from '../utils/apiAuth';
 
 export interface ConcursoResult {
   orgao: string;
@@ -35,6 +37,7 @@ export interface ConcursoResult {
   linkOficial: string;
   resumo?: string;
   fonte: string;
+  origem?: string;
 }
 
 const BANCAS_POPULARES = [
@@ -52,7 +55,12 @@ const BANCAS_POPULARES = [
   'Exame Auditores',
 ];
 
-const INITIAL_SEED_CONCURSOS: ConcursoResult[] = [
+/**
+ * Catálogo local de EXEMPLO incluído no app. Não é sincronização, não tem
+ * data de coleta verificada e pode estar desatualizado — a UI rotula assim
+ * e manda conferir a fonte oficial de cada item.
+ */
+const CATALOGO_EXEMPLO_CONCURSOS: ConcursoResult[] = [
   // CÂMARAS MUNICIPAIS MG
   { orgao: 'Câmara de Augusto de Lima', cargo: 'Cargos Legislativos e Administrativos', banca: 'Banca Local', situacao: 'aberto', vagas: '2 Vagas', remuneracao: 'R$ 2.200,00', uf: 'MG', dataLimiteInscricao: 'Inscrições Abertas', linkOficial: 'https://concursosnobrasil.com/concursos/mg/', resumo: 'Vagas para o quadro efetivo da Câmara Municipal de Augusto de Lima/MG.', fonte: 'Concursos no Brasil' },
   { orgao: 'Câmara de Bom Despacho', cargo: 'Agente Administrativo e Técnico Legislativo', banca: 'Banca Oficial', situacao: 'aberto', vagas: '3 Vagas', remuneracao: 'R$ 2.850,00', uf: 'MG', dataLimiteInscricao: 'Inscrições Abertas', linkOficial: 'https://concursosnobrasil.com/concursos/mg/', resumo: 'Oportunidades para níveis médio e superior na Câmara de Bom Despacho/MG.', fonte: 'Concursos no Brasil' },
@@ -156,44 +164,66 @@ const INITIAL_SEED_CONCURSOS: ConcursoResult[] = [
   { orgao: 'Polícia Rodoviária Federal (PRF)', cargo: 'Policial Rodoviário Federal', banca: 'Cebraspe', situacao: 'previsto', vagas: '4.900 Vagas Solicitadas', remuneracao: 'R$ 11.114,60 inicial', uf: 'BR', dataLimiteInscricao: 'Aguardando Aval do MGI', linkOficial: 'https://www.gov.br/prf', resumo: 'Nível Superior em qualquer área e CNH B.', fonte: 'PRF Oficial' },
 ];
 
-const INDEX_CACHE_KEY = 'synapse_concursos_index_v7';
+const INDEX_CACHE_KEY = 'synapse_concursos_index_v8';
+const INDEX_META_KEY = 'synapse_concursos_index_meta_v8';
 
-export function getIndexedConcursos(): ConcursoResult[] {
-  try {
-    const raw = localStorage.getItem(INDEX_CACHE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-  } catch (e) {
-    console.warn('Erro ao ler cache local de concursos:', e);
-  }
-  return INITIAL_SEED_CONCURSOS;
+export interface ConcursosCatalogMeta {
+  source: 'exemplo-local' | 'servidor';
+  collectedAt: string | null;
 }
 
-export function saveToConcursosIndex(newItems: ConcursoResult[]): ConcursoResult[] {
-  const current = getIndexedConcursos();
-  const mapKey = (item: ConcursoResult) =>
-    `${(item.orgao || '').toLowerCase().trim()}_${(item.uf || 'BR').toUpperCase()}`;
-
-  const existingMap = new Map<string, ConcursoResult>();
-  current.forEach((item) => existingMap.set(mapKey(item), item));
-  newItems.forEach((item) => existingMap.set(mapKey(item), item));
-
-  const merged = Array.from(existingMap.values());
+export function getConcursosCatalogMeta(): ConcursosCatalogMeta {
   try {
-    localStorage.setItem(INDEX_CACHE_KEY, JSON.stringify(merged));
+    const raw = localStorage.getItem(INDEX_META_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.source === 'servidor' && typeof parsed?.collectedAt === 'string') {
+        return { source: 'servidor', collectedAt: parsed.collectedAt };
+      }
+    }
+  } catch {}
+  return { source: 'exemplo-local', collectedAt: null };
+}
+
+export function getIndexedConcursos(): ConcursoResult[] {
+  // Só devolve cache se ele veio do servidor; senão, catálogo de exemplo.
+  if (getConcursosCatalogMeta().source === 'servidor') {
+    try {
+      const raw = localStorage.getItem(INDEX_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {
+      console.warn('Erro ao ler cache local de concursos:', e);
+    }
+  }
+  return CATALOGO_EXEMPLO_CONCURSOS;
+}
+
+/**
+ * Guarda exatamente os itens recebidos do servidor (sem misturar com o
+ * catálogo de exemplo) e registra fonte/data da coleta.
+ */
+export function saveToConcursosIndex(newItems: ConcursoResult[]): ConcursoResult[] {
+  const valid = newItems.filter(
+    (item) => item && typeof item.orgao === 'string' && typeof item.linkOficial === 'string'
+  );
+  try {
+    localStorage.setItem(INDEX_CACHE_KEY, JSON.stringify(valid));
+    localStorage.setItem(
+      INDEX_META_KEY,
+      JSON.stringify({ source: 'servidor', collectedAt: new Date().toISOString() })
+    );
   } catch (e) {}
-  return merged;
+  return valid;
 }
 
 interface ConcursosSearchProps {
   initialStatusFilter?: string;
   initialBancaFilter?: string;
   initialEstadoFilter?: string;
-  onImportEdital: (url: string) => void;
+  onImportEdital: (url: string, concurso?: ConcursoResult) => void;
   onClose: () => void;
 }
 
@@ -204,7 +234,9 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
   onImportEdital,
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<'mg' | 'federal' | 'todos'>('mg');
+  const [activeTab, setActiveTab] = useState<'mg' | 'federal' | 'todos'>(
+    initialEstadoFilter === 'BR' ? 'federal' : initialEstadoFilter === 'MG' ? 'mg' : 'todos'
+  );
   const [categoryFilter, setCategoryFilter] = useState<'todos' | 'prefeitura' | 'camara' | 'autarquia' | 'seguranca' | 'tribunal'>('todos');
   const [banca, setBanca] = useState<string>(initialBancaFilter);
   const [statusFilter, setStatusFilter] = useState<string>(initialStatusFilter);
@@ -217,23 +249,44 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
 
   const [loading, setLoading] = useState<boolean>(false);
   const [indexedStore, setIndexedStore] = useState<ConcursoResult[]>(() => getIndexedConcursos());
-  const [lastSyncTime, setLastSyncTime] = useState<string>('Sincronizado');
+  const [catalogMeta, setCatalogMeta] = useState<ConcursosCatalogMeta>(() => getConcursosCatalogMeta());
+  const [searchError, setSearchError] = useState<string>('');
+  const isExampleCatalog = catalogMeta.source === 'exemplo-local';
+  const catalogDateLabel = catalogMeta.collectedAt
+    ? new Date(catalogMeta.collectedAt).toLocaleString('pt-BR')
+    : 'sem data de coleta verificada';
 
-  // Auto-sync on mount
+  // Tentativa de atualização pelo servidor; falha mantém o catálogo de
+  // exemplo ROTULADO, nunca como "sincronizado".
   useEffect(() => {
     let isMounted = true;
     const fetchSync = async () => {
       try {
         const res = await fetch('/api/concursos/auto-sync-mg-federal');
-        if (!res.ok) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        if (data && Array.isArray(data.data) && isMounted) {
+        if (!data || !Array.isArray(data.data) || data.data.length === 0) {
+          throw new Error('resposta vazia');
+        }
+        if (data.isSeed || data.isFallback || !data.coletadoEm) {
+          // Seed do servidor continua sendo exemplo, nunca "recebido".
+          throw new Error('servidor devolveu catalogo de exemplo, sem coleta verificada');
+        }
+        // Coleta mista: itens do catalogo local nao entram como recebidos.
+        data.data = data.data.filter((i: any) => i?.origem !== 'catalogo-local-seed');
+        if (data.data.length === 0) throw new Error('sem itens coletados');
+        if (isMounted) {
           const updated = saveToConcursosIndex(data.data);
+          if (updated.length === 0) throw new Error('itens inválidos');
           setIndexedStore(updated);
-          setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+          setCatalogMeta(getConcursosCatalogMeta());
         }
       } catch (err) {
-        console.warn('Auto-sync background check falhou, usando dados locais indexados.');
+        if (isMounted && getConcursosCatalogMeta().source === 'exemplo-local') {
+          setSearchError(
+            'Não foi possível atualizar pelo servidor. Exibindo o catálogo local de exemplo (sem data de coleta verificada) — confira cada concurso na fonte oficial antes de confiar.'
+          );
+        }
       }
     };
     fetchSync();
@@ -243,26 +296,33 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
   }, []);
 
   const handleManualSearch = async () => {
+    setSearchError('');
     if (mode === 'google' && searchTerm.trim()) {
       setGoogleLoading(true);
       try {
         const ufParam = activeTab === 'mg' ? 'MG' : activeTab === 'federal' ? 'BR' : undefined;
         const res = await fetch('/api/concursos/google-search', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: await apiAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             query: searchTerm.trim(),
             estado: ufParam,
             banca: banca !== 'Todas' ? banca : undefined,
           }),
         });
+        if (res.status === 401) { setGoogleResults([]); setSearchError('Busca com IA exige conta Google conectada (Conexões > Conectar Google). Nada foi atualizado.'); return; }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
-        if (json.data && Array.isArray(json.data)) {
-          setGoogleResults(json.data);
-          saveToConcursosIndex(json.data);
+        if (!json || !Array.isArray(json.data) || json.data.length === 0) {
+          setGoogleResults([]);
+          setSearchError('A busca no servidor não retornou resultados. Nada foi atualizado; o catálogo exibido continua o anterior.');
+          return;
         }
+        setGoogleResults(json.data);
+        saveToConcursosIndex(json.data);
+        setCatalogMeta(getConcursosCatalogMeta());
       } catch (err) {
-        console.error(err);
+        setSearchError('Falha na busca pelo servidor (fonte sem acesso ou erro de rede). Nada foi atualizado.');
       } finally {
         setGoogleLoading(false);
       }
@@ -272,7 +332,7 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
         const ufParam = activeTab === 'mg' ? 'MG' : activeTab === 'federal' ? 'BR' : undefined;
         const res = await fetch('/api/concursos', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: await apiAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             estado: ufParam,
             banca: banca !== 'Todas' ? banca : undefined,
@@ -280,32 +340,36 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
             termoCargo: searchTerm.trim() || undefined,
           }),
         });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
-        if (json.data && Array.isArray(json.data)) {
-          const updated = saveToConcursosIndex(json.data);
-          setIndexedStore(updated);
+        if (!json || !Array.isArray(json.data) || json.data.length === 0) {
+          setSearchError('O servidor não retornou concursos. Nada foi atualizado; o catálogo exibido continua o anterior.');
+          return;
         }
+        if (json.isSeed || json.isFallback || !json.coletadoEm) {
+          setSearchError('O servidor devolveu apenas o catálogo de exemplo, sem coleta verificada. Nada foi atualizado; confira a fonte oficial.');
+          return;
+        }
+        json.data = json.data.filter((i: any) => i?.origem !== 'catalogo-local-seed');
+        if (json.data.length === 0) {
+          setSearchError('O servidor não coletou itens verificáveis. Nada foi atualizado; confira a fonte oficial.');
+          return;
+        }
+        const updated = saveToConcursosIndex(json.data);
+        setIndexedStore(updated);
+        setCatalogMeta(getConcursosCatalogMeta());
       } catch (err) {
-        console.warn(err);
+        setSearchError('Falha ao atualizar pelo servidor (fonte sem acesso ou erro de rede). Nada foi atualizado.');
       } finally {
         setLoading(false);
       }
     }
   };
 
-  const handleOpenIntegrated = (url: string, title: string) => {
-    if (typeof (window as any).openInAppWeb === 'function') {
-      (window as any).openInAppWeb(url, title);
-    } else {
-      try {
-        window.dispatchEvent(
-          new CustomEvent('open-inapp-web', {
-            detail: { url, title },
-          })
-        );
-      } catch (e) {
-        window.open(url, '_blank', 'noopener,noreferrer');
-      }
+  const handleOpenIntegrated = (url: string, _title: string) => {
+    // Link direto em janela acoplada; login direto na fonte.
+    if (!openCoupledWindow(url)) {
+      setSearchError('Não foi possível abrir a fonte: link inválido ou pop-ups bloqueados. Permita pop-ups e tente de novo.');
     }
   };
 
@@ -385,11 +449,13 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
             <h2 className="text-lg md:text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
               <span>Radar de Concursos & Editais</span>
               <span className="text-[10px] uppercase font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-300 dark:border-emerald-800">
-                Concursos no Brasil & Diários
+                {isExampleCatalog ? 'Catálogo de exemplo local' : 'Recebido do servidor'}
               </span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Varredura contínua de Prefeituras, Câmaras Municipais, Autarquias de MG e Concursos Nacionais
+              {isExampleCatalog
+                ? 'Exemplos de MG/federais incluídos no app, sem sincronização verificada — confira a fonte oficial'
+                : `Itens recebidos do servidor em ${catalogDateLabel} — confira a fonte oficial de cada um`}
             </p>
           </div>
         </div>
@@ -448,7 +514,7 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
             }`}
           >
-            Todos os Estados
+            Todos (MG + federais do catálogo)
           </button>
         </div>
 
@@ -561,11 +627,20 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-indigo-500 shrink-0" />
           <span>
-            Exibindo <strong>{displayedResults.length} editais</strong> correspondentes. Fonte sincronizada com o catálogo do Concursos no Brasil.
+            Exibindo <strong>{displayedResults.length} itens</strong> correspondentes.{' '}
+            {isExampleCatalog
+              ? 'Catálogo de exemplo local, NÃO sincronizado: vagas, datas e situação podem estar desatualizados.'
+              : 'Itens recebidos do servidor; ainda assim, confira vagas e datas na fonte oficial.'}
           </span>
         </div>
-        <span className="text-[10px] text-indigo-400 font-mono">Última atualização: {lastSyncTime}</span>
+        <span className="text-[10px] text-indigo-400 font-mono">Coleta: {catalogDateLabel}</span>
       </div>
+
+      {searchError && (
+        <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
+          {searchError}
+        </div>
+      )}
 
       {/* Grid of Results */}
       {displayedResults.length === 0 ? (
@@ -613,8 +688,15 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
                       {isAberto ? 'Inscrições Abertas' : isPrevisto ? 'Previsto / Autorizado' : 'Em Andamento'}
                     </span>
 
-                    <span className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 bg-slate-200/60 dark:bg-slate-800 px-2 py-0.5 rounded-md uppercase">
-                      {item.uf || 'MG'}
+                    <span className="flex items-center gap-1">
+                      {isExampleCatalog && (
+                        <span className="text-[9px] font-bold text-amber-700 bg-amber-100 border border-amber-300 dark:text-amber-300 dark:bg-amber-950/60 dark:border-amber-800 px-1.5 py-0.5 rounded-md uppercase">
+                          Exemplo
+                        </span>
+                      )}
+                      <span className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 bg-slate-200/60 dark:bg-slate-800 px-2 py-0.5 rounded-md uppercase">
+                        {item.uf || 'MG'}
+                      </span>
                     </span>
                   </div>
 
@@ -644,13 +726,21 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
                         <span className="text-slate-800 dark:text-slate-200 font-bold truncate max-w-[140px] text-right">{item.banca}</span>
                       </div>
                     )}
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-600 dark:text-slate-400">Fonte indicada:</span>
+                      <span className="text-slate-800 dark:text-slate-200 font-bold truncate max-w-[140px] text-right">{item.fonte || 'não informada'}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-600 dark:text-slate-400">Coleta:</span>
+                      <span className="text-slate-800 dark:text-slate-200 font-bold text-right">{catalogDateLabel}</span>
+                    </div>
                   </div>
                 </div>
 
                 {/* Actions */}
                 <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
                   <button
-                    onClick={() => onImportEdital(item.linkOficial)}
+                    onClick={() => onImportEdital(item.linkOficial, item)}
                     className="w-full flex items-center justify-center gap-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs py-2 rounded-xl transition-all shadow-xs cursor-pointer"
                     title="Criar Estação de Estudos para este edital"
                   >
@@ -661,9 +751,9 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
                   <button
                     onClick={() => handleOpenIntegrated(item.linkOficial, item.orgao)}
                     className="w-full flex items-center justify-center gap-1 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs py-2 rounded-xl transition-all cursor-pointer"
-                    title="Abrir página do concurso no navegador interno do SYNAPSE"
+                    title="Abrir a fonte por link direto em janela acoplada"
                   >
-                    <span>Abrir no SY</span>
+                    <span>Abrir fonte</span>
                     <ExternalLink className="w-3 h-3 text-slate-400" />
                   </button>
                 </div>

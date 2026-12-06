@@ -32,11 +32,9 @@ interface UserManagementModalProps {
 export const UserManagementModal: React.FC<UserManagementModalProps> = ({ onClose }) => {
   const { userEmail, isSuperAdmin, role } = useAuth();
   const isAdmin = isSuperAdmin || role === 'admin' || isSuperAdminEmail(userEmail);
-
-  // Apenas Administradores possuem acesso a este modal de gerenciamento
-  if (!isAdmin) {
-    return null;
-  }
+  // Regras do Firestore (Fase 0): admin comum lê a lista para gestão,
+  // mas só o super admin escreve/apaga na whitelist.
+  const canWriteWhitelist = isSuperAdminEmail(userEmail);
 
   const [users, setUsers] = useState<AuthorizedUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,8 +61,14 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ onClos
   };
 
   useEffect(() => {
-    fetchUsers();
-  }, []);
+    if (isAdmin) fetchUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin]);
+
+  // Apenas Administradores possuem acesso a este modal de gerenciamento
+  if (!isAdmin) {
+    return null;
+  }
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,7 +135,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ onClos
                 </span>
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Apenas e-mails do Gmail cadastrados nesta lista conseguem logar na plataforma.
+                Esta lista define papel e acesso a áreas restritas. Visitante estuda em modo local e conta Google sincroniza só os próprios dados; autorizar, revogar ou remover e-mail é ação exclusiva do super admin.
               </p>
             </div>
           </div>
@@ -198,7 +202,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ onClos
               <div className="md:col-span-3">
                 <button
                   type="submit"
-                  disabled={actionLoading}
+                  disabled={actionLoading || !canWriteWhitelist}
+                  title={canWriteWhitelist ? undefined : 'Somente o super admin pode autorizar e-mails'}
                   className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
@@ -294,7 +299,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ onClos
                         <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold px-2 py-1 bg-amber-50 dark:bg-amber-950/60 rounded-lg">
                           Protegido
                         </span>
-                      ) : (
+                      ) : canWriteWhitelist ? (
                         <button
                           onClick={() => handleDelete(u.email)}
                           disabled={actionLoading}
@@ -303,6 +308,10 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ onClos
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
+                      ) : (
+                        <span className="text-[10px] text-slate-400 font-bold px-2 py-1">
+                          Somente leitura
+                        </span>
                       )}
                     </div>
                   </div>

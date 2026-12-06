@@ -1,53 +1,48 @@
+import {
+  ApiError,
+  RATE_LIMITS,
+  applyCors,
+  authenticate,
+  enforceRateLimit,
+  requireMethod,
+  sendApiError,
+} from './_lib/security';
+import { requireGoogleOAuthToken } from './_lib/youtube';
+
+// Playlists do próprio usuário: exige token OAuth do Google/YouTube
+// (Authorization) e tem rate-limit. O Firebase ID Token, se enviado, vai
+// em X-Firebase-Id-Token e só serve para o limite por usuário.
 export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
-
+  if (applyCors(req, res, 'GET, OPTIONS')) return;
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({
-        success: false,
-        error: {
-          code: 'UNAUTHORIZED',
-          message: 'Token de autorização do Google/YouTube ausente. Conecte sua conta do YouTube.',
-        },
-      });
-    }
+    requireMethod(req, 'GET');
+    const auth = await authenticate(req, { required: false, allowAuthorization: false });
+    enforceRateLimit(req, res, 'youtube-playlists', auth, RATE_LIMITS.youtube);
+    const token = requireGoogleOAuthToken(req);
 
-    const token = authHeader.replace('Bearer ', '').trim();
-    const ytUrl = 'https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=25';
-
-    const ytRes = await fetch(ytUrl, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-      },
-    });
-
-    const data = await ytRes.json();
-
+    const ytRes = await fetch(
+      'https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=25',
+      {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+    const data: any = await ytRes.json().catch(() => ({}));
     if (!ytRes.ok) {
-      const isExpired = ytRes.status === 401 || data?.error?.code === 401;
-      const isForbidden = ytRes.status === 403 || data?.error?.code === 403;
-      return res.status(ytRes.status).json({
-        success: false,
-        error: {
-          code: isExpired ? 'AUTH_EXPIRED' : isForbidden ? 'FORBIDDEN_SCOPE' : 'YOUTUBE_API_ERROR',
-          message: isExpired
-            ? 'Sua sessão do YouTube expirou. Por favor, autorize novamente.'
-            : isForbidden
+      const code =
+        ytRes.status === 401 ? 'AUTH_EXPIRED' : ytRes.status === 403 ? 'FORBIDDEN_SCOPE' : 'YOUTUBE_API_ERROR';
+      throw new ApiError(
+        ytRes.status,
+        code,
+        ytRes.status === 401
+          ? 'Sua sessão do YouTube expirou. Por favor, autorize novamente.'
+          : ytRes.status === 403
             ? 'Acesso não autorizado para ler playlists. Conceda a permissão ao conectar.'
-            : (data?.error?.message || 'Erro ao consultar playlists no YouTube.'),
-        },
-      });
+            : 'Erro ao consultar playlists no YouTube.'
+      );
     }
 
-    const playlists = (data.items || []).map((item: any) => ({
+    const playlists = (Array.isArray(data.items) ? data.items : []).map((item: any) => ({
       id: item.id,
       title: item.snippet?.title || 'Playlist sem título',
       description: item.snippet?.description || '',
@@ -57,19 +52,8 @@ export default async function handler(req: any, res: any) {
         `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`,
       itemCount: item.contentDetails?.itemCount || 0,
     }));
-
-    return res.status(200).json({
-      success: true,
-      playlists,
-    });
-  } catch (err: any) {
-    console.error('Erro na API de playlists do YouTube:', err);
-    return res.status(500).json({
-      success: false,
-      error: {
-        code: 'INTERNAL_ERROR',
-        message: 'Falha interna ao buscar playlists.',
-      },
-    });
+    return res.status(200).json({ success: true, playlists });
+  } catch (err) {
+    return sendApiError(res, err);
   }
 }

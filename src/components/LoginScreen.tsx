@@ -209,6 +209,15 @@ export const LoginScreen: React.FC = () => {
               <span>Entrar com Gmail / Google</span>
             </button>
 
+            <button
+              onClick={handleGuestLogin}
+              disabled={isLoggingIn || loading}
+              className="w-full py-3 px-4 bg-transparent hover:bg-slate-800/60 text-slate-300 hover:text-white font-semibold text-sm rounded-2xl border border-slate-700 hover:border-slate-500 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <span>Entrar como Visitante</span>
+              <span aria-hidden="true">→</span>
+            </button>
+
             <div className="pt-2 text-center">
               <p className="text-[11px] text-slate-500">
                 Acesso seguro e restrito a usuários autorizados pelo administrador.

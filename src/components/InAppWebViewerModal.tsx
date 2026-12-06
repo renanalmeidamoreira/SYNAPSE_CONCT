@@ -10,21 +10,17 @@ import {
   Copy,
   Check,
   ChevronRight,
-  ShieldCheck,
   PanelRightClose,
   PanelRightOpen,
   Loader2,
-  BookOpen,
   Maximize2,
   Minimize2,
-  AlertTriangle,
   Pin,
   RotateCcw,
 } from 'lucide-react';
 import { callGeminiAPI } from '../utils/gemini';
-import { openCoupledWindow, openFloatingNotebookWindow, formatEmbeddableUrl } from '../utils/media';
+import { openFloatingNotebookWindow } from '../utils/media';
 import { FloatingNotebook } from './FloatingNotebook';
-import { WindowSnapAnimation } from './WindowSnapAnimation';
 
 interface InAppWebViewerModalProps {
   url: string;
@@ -32,6 +28,134 @@ interface InAppWebViewerModalProps {
   notesText?: string;
   onSaveNotes?: (text: string) => void;
   onClose: () => void;
+}
+
+
+/**
+ * Viewer honesto (Fase 0): iframe interno só para provedores permitidos com
+ * URL de embed oficial (Drive/Docs preview, YouTube/Vimeo embed). Drive app,
+ * Focus, NotebookLM, Classroom e qualquer URL arbitrária abrem por link
+ * direto em janela externa acoplada via window.open, com login no provedor.
+ * Sem intermediário que contorne bloqueio de iframe do site de destino.
+ */
+interface EmbedDecision {
+  embedUrl: string | null;
+  externalUrl: string | null;
+  provider: string;
+  sandbox: string;
+  allow: string;
+}
+
+const GOOGLE_EMBED = {
+  sandbox: 'allow-scripts allow-same-origin allow-popups',
+  allow: 'fullscreen',
+};
+const VIDEO_EMBED = {
+  sandbox: 'allow-scripts allow-same-origin allow-presentation',
+  allow: 'encrypted-media; fullscreen; picture-in-picture',
+};
+
+function classifyUrl(rawUrl: string): EmbedDecision {
+  const none = { embedUrl: null, externalUrl: null, provider: 'Site externo', ...GOOGLE_EMBED };
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return none;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return none;
+  const externalUrl = parsed.toString();
+  const host = parsed.hostname.toLowerCase();
+  const path = parsed.pathname;
+
+  if (parsed.protocol === 'https:') {
+    // Google Drive: só arquivo em /preview embute; app/pastas vão para fora.
+    if (host === 'drive.google.com') {
+      const fileMatch = path.match(/^\/file\/d\/([A-Za-z0-9_-]+)/);
+      const openId = parsed.searchParams.get('id');
+      const fileId = fileMatch?.[1] || (path === '/open' ? openId : null);
+      if (fileId && /^[A-Za-z0-9_-]+$/.test(fileId)) {
+        return {
+          embedUrl: `https://drive.google.com/file/d/${fileId}/preview`,
+          externalUrl,
+          provider: 'Google Drive',
+          ...GOOGLE_EMBED,
+        };
+      }
+      return { embedUrl: null, externalUrl, provider: 'Google Drive', ...GOOGLE_EMBED };
+    }
+    // Google Docs/Slides/Planilhas: só /preview ou /embed oficiais.
+    if (host === 'docs.google.com') {
+      const docMatch = path.match(
+        /^\/(document|presentation|spreadsheets)\/d\/([A-Za-z0-9_-]+)\/(preview|embed|htmlembed)/
+      );
+      if (docMatch) {
+        return { embedUrl: externalUrl, externalUrl, provider: 'Google Docs', ...GOOGLE_EMBED };
+      }
+      return { embedUrl: null, externalUrl, provider: 'Google Docs', ...GOOGLE_EMBED };
+    }
+    // YouTube: converte watch/shorts/youtu.be para o embed oficial, sem autoplay.
+    if (host === 'www.youtube.com' || host === 'youtube.com' || host === 'www.youtube-nocookie.com') {
+      const embedMatch = path.match(/^\/embed\/([A-Za-z0-9_-]+)/);
+      const shortsMatch = path.match(/^\/shorts\/([A-Za-z0-9_-]+)/);
+      const videoId = embedMatch?.[1] || shortsMatch?.[1] || parsed.searchParams.get('v');
+      if (videoId && /^[A-Za-z0-9_-]+$/.test(videoId)) {
+        return {
+          embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?rel=0`,
+          externalUrl,
+          provider: 'YouTube',
+          ...VIDEO_EMBED,
+        };
+      }
+      return { embedUrl: null, externalUrl, provider: 'YouTube', ...VIDEO_EMBED };
+    }
+    if (host === 'youtu.be') {
+      const videoId = path.slice(1).split('/')[0];
+      if (/^[A-Za-z0-9_-]+$/.test(videoId)) {
+        return {
+          embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?rel=0`,
+          externalUrl,
+          provider: 'YouTube',
+          ...VIDEO_EMBED,
+        };
+      }
+    }
+    if (host === 'player.vimeo.com' && /^\/video\/\d+/.test(path)) {
+      return { embedUrl: externalUrl, externalUrl, provider: 'Vimeo', ...VIDEO_EMBED };
+    }
+    if ((host === 'vimeo.com' || host === 'www.vimeo.com') && /^\/\d+$/.test(path)) {
+      return {
+        embedUrl: `https://player.vimeo.com/video${path}`,
+        externalUrl,
+        provider: 'Vimeo',
+        ...VIDEO_EMBED,
+      };
+    }
+  }
+
+  // Focus, NotebookLM, Classroom e todo o resto: janela externa.
+  return { embedUrl: null, externalUrl, provider: host.replace(/^www\./, ''), ...GOOGLE_EMBED };
+}
+
+/** Janela acoplada ao lado do SYNAPSE, direto no provedor (sem intermediário). */
+function openCoupledExternal(url: string): boolean {
+  const availW = window.screen?.availWidth || 1280;
+  const availH = window.screen?.availHeight || 800;
+  const width = Math.max(480, Math.floor(availW * 0.5));
+  const left = Math.max(0, availW - width);
+  const win = window.open(
+    url,
+    'synapse_coupled_window',
+    `popup=yes,width=${width},height=${availH},left=${left},top=0`
+  );
+  if (win) {
+    try {
+      win.opener = null;
+    } catch {}
+    win.focus();
+    return true;
+  }
+  return false;
 }
 
 export const InAppWebViewerModalComponent: React.FC<InAppWebViewerModalProps> = ({
@@ -53,9 +177,6 @@ export const InAppWebViewerModalComponent: React.FC<InAppWebViewerModalProps> = 
   const [hasCopied, setHasCopied] = useState<boolean>(false);
   const [isSummarizing, setIsSummarizing] = useState<boolean>(false);
 
-  // Storage Access API state
-  const [storageStatus, setStorageStatus] = useState<'idle' | 'granted' | 'requested' | 'notice'>('idle');
-  const [storageMessage, setStorageMessage] = useState<string | null>(null);
   const [floatingWin, setFloatingWin] = useState<Window | null>(null);
   const [isPiP, setIsPiP] = useState<boolean>(false);
 
@@ -70,90 +191,7 @@ export const InAppWebViewerModalComponent: React.FC<InAppWebViewerModalProps> = 
     };
   }, [floatingWin]);
 
-  // X-Frame-Options / CSP block detection state
-  const [frameSupportNotice, setFrameSupportNotice] = useState<{
-    blocked: boolean;
-    reason?: string;
-    message?: string;
-  } | null>(null);
-
-  const { formattedUrl, isDirectlyEmbeddable, domainName, isGoogleDriveFullApp } = formatEmbeddableUrl(currentUrl);
-
-  // Checagem assíncrona não-bloqueante de suporte a X-Frame-Options / CSP
-  useEffect(() => {
-    let isMounted = true;
-    const checkSupport = async () => {
-      try {
-        const res = await fetch(`/api/check-frame-support?url=${encodeURIComponent(currentUrl)}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (isMounted && data.embeddable === false) {
-            setFrameSupportNotice({
-              blocked: true,
-              reason: data.reason,
-              message: data.message,
-            });
-          } else if (isMounted) {
-            setFrameSupportNotice(null);
-          }
-        }
-      } catch {
-        // Ignora erros de checagem para não impactar a exibição padrão
-      }
-    };
-    checkSupport();
-    return () => {
-      isMounted = false;
-    };
-  }, [currentUrl]);
-
-  // Solicitar acesso de armazenamento e cookies (Storage Access API)
-  const handleRequestStorageAccess = async () => {
-    try {
-      let siteOrigin = '';
-      try {
-        siteOrigin = new URL(currentUrl).origin;
-      } catch {
-        siteOrigin = window.location.origin;
-      }
-
-      // 1. Tentar Document.requestStorageAccessFor (Chrome 119+ na janela de topo)
-      if ('requestStorageAccessFor' in (document as any)) {
-        try {
-          await (document as any).requestStorageAccessFor(siteOrigin);
-          setStorageStatus('granted');
-          setStorageMessage(`Sessão autorizada para ${siteOrigin}`);
-          setTimeout(() => setStorageMessage(null), 4500);
-          return;
-        } catch (err) {
-          console.warn('[StorageAccess] requestStorageAccessFor falhou:', err);
-        }
-      }
-
-      // 2. Tentar document.requestStorageAccess
-      if ('requestStorageAccess' in document) {
-        try {
-          await (document as any).requestStorageAccess();
-          setStorageStatus('granted');
-          setStorageMessage('Permissão de sessão concedida pelo navegador.');
-          setTimeout(() => setStorageMessage(null), 4500);
-          return;
-        } catch (err) {
-          console.warn('[StorageAccess] requestStorageAccess falhou:', err);
-        }
-      }
-
-      // 3. Notificar o usuário
-      setStorageStatus('requested');
-      setStorageMessage('Solicitação de sessão enviada. Se o portal bloquear cookies, use a Janela Acoplada.');
-      setTimeout(() => setStorageMessage(null), 5000);
-    } catch (err: any) {
-      console.error('Erro ao solicitar Storage Access:', err);
-      setStorageStatus('notice');
-      setStorageMessage('Sessão restrita pelo navegador. Utilize a Janela Acoplada para login direto.');
-      setTimeout(() => setStorageMessage(null), 5000);
-    }
-  };
+  const decision = classifyUrl(currentUrl);
 
   const handleNavigate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -222,7 +260,16 @@ export const InAppWebViewerModalComponent: React.FC<InAppWebViewerModalProps> = 
   };
 
   const handleOpenExternal = () => {
-    window.open(currentUrl, '_blank', 'noopener,noreferrer');
+    if (decision.externalUrl) {
+      window.open(decision.externalUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const handleOpenCoupled = () => {
+    if (!decision.externalUrl) return;
+    if (!openCoupledExternal(decision.externalUrl)) {
+      window.open(decision.externalUrl, '_blank', 'noopener,noreferrer');
+    }
   };
 
   const handleCopyUrl = () => {
@@ -294,30 +341,6 @@ export const InAppWebViewerModalComponent: React.FC<InAppWebViewerModalProps> = 
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Botão de Solicitação de Sessão / Storage Access API */}
-          <button
-            onClick={handleRequestStorageAccess}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-              storageStatus === 'granted'
-                ? 'bg-emerald-950/80 border-emerald-600/60 text-emerald-300'
-                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border-slate-800'
-            }`}
-            title="Solicitar permissão de cookies e sessão para este site (Storage Access API)"
-          >
-            {storageStatus === 'granted' ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="hidden xl:inline">Sessão Ativa</span>
-              </>
-            ) : (
-              <>
-                <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
-                <span className="hidden lg:inline">Permitir sessão deste site</span>
-                <span className="lg:hidden">Sessão</span>
-              </>
-            )}
-          </button>
-
           {/* Refresh */}
           <button
             onClick={handleRefresh}
@@ -338,14 +361,7 @@ export const InAppWebViewerModalComponent: React.FC<InAppWebViewerModalProps> = 
 
           {/* Coupled Window Option */}
           <button
-            onClick={() => {
-              if (currentUrl) {
-                const ok = openCoupledWindow(currentUrl);
-                if (!ok) {
-                  window.open(currentUrl, '_blank', 'noopener,noreferrer');
-                }
-              }
-            }}
+            onClick={handleOpenCoupled}
             className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-semibold border border-slate-800 transition-colors cursor-pointer"
             title="Abrir em Janela Acoplada (posicionada ao lado do SYNAPSE)"
           >
@@ -396,74 +412,53 @@ export const InAppWebViewerModalComponent: React.FC<InAppWebViewerModalProps> = 
         </div>
       </div>
 
-      {/* Feedback de Storage Access se ativo */}
-      {storageMessage && (
-        <div className="bg-indigo-950/90 border-b border-indigo-700/50 px-3.5 py-1.5 flex items-center justify-between text-indigo-200 text-xs shrink-0 animate-in fade-in">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
-            <span>{storageMessage}</span>
-          </div>
-          <button onClick={() => setStorageMessage(null)} className="text-indigo-400 hover:text-white p-0.5">
-            <X className="w-3 h-3" />
-          </button>
-        </div>
-      )}
-
-      {/* Aviso de X-Frame-Options / CSP para portais que bloqueiam embutimento */}
-      {frameSupportNotice?.blocked && (
-        <div className="bg-amber-950/95 border-b border-amber-600/50 px-3.5 py-2 flex items-center justify-between gap-3 text-amber-200 text-xs shrink-0 z-10 animate-in fade-in">
-          <div className="flex items-center gap-2 min-w-0">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-            <span className="truncate">
-              Este site possui políticas estritas ({frameSupportNotice.reason || 'X-Frame-Options / CSP'}). Para evitar logout ou tela em branco, recomendamos abrir em <strong>Janela Acoplada</strong> ao lado do SYNAPSE.
-            </span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => openCoupledWindow(currentUrl)}
-              className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer flex items-center gap-1"
-            >
-              <span>Janela Acoplada</span>
-              <ExternalLink className="w-3 h-3" />
-            </button>
-            <button
-              onClick={() => setFrameSupportNotice(null)}
-              className="text-amber-400 hover:text-white p-1"
-              title="Dispensar aviso"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Main Content Area: Split Workspace (Portal Info / Embed + Side Notes) */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Left Side: Embed or Interactive Animated Window Snap Station */}
+        {/* Left Side: embed permitido ou painel de abertura externa */}
         <div className="flex-1 flex flex-col bg-slate-900 relative overflow-hidden">
-          {isDirectlyEmbeddable && !frameSupportNotice?.blocked ? (
+          {decision.embedUrl ? (
             <iframe
               key={`web-frame-${iframeKey}`}
-              src={formattedUrl}
+              src={decision.embedUrl}
               className="w-full h-full border-none bg-white"
               title={pageTitle}
-              sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-storage-access-by-user-activation"
-              referrerPolicy="no-referrer-when-downgrade"
-              allow="storage-access *; clipboard-read; clipboard-write; autoplay; encrypted-media; fullscreen; picture-in-picture; publickey-credentials-get *; identity-credentials-get *; camera; microphone"
+              sandbox={decision.sandbox}
+              referrerPolicy="strict-origin-when-cross-origin"
+              allow={decision.allow}
               allowFullScreen
             />
           ) : (
-            <WindowSnapAnimation
-              url={currentUrl}
-              title={pageTitle}
-              onOpenCoupled={() => {
-                const ok = openCoupledWindow(currentUrl);
-                if (!ok) {
-                  window.open(currentUrl, '_blank', 'noopener,noreferrer');
-                }
-              }}
-              onOpenExternal={handleOpenExternal}
-            />
+            <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
+              <Globe className="w-10 h-10 text-indigo-400" />
+              <div className="space-y-1.5 max-w-md">
+                <h4 className="text-sm font-bold text-white">{pageTitle}</h4>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  {decision.externalUrl
+                    ? `${decision.provider} abre direto no site do provedor, em janela acoplada ao lado do SYNAPSE. O login é feito lá, com a sua conta — o SYNAPSE não embute nem intermedia essa sessão.`
+                    : 'URL inválida ou protocolo não permitido. Use um link http(s) válido.'}
+                </p>
+                {decision.externalUrl && (
+                  <p className="text-[11px] text-slate-500 font-mono break-all">{decision.externalUrl}</p>
+                )}
+              </div>
+              {decision.externalUrl && (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    onClick={handleOpenCoupled}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Abrir em Janela Acoplada
+                  </button>
+                  <button
+                    onClick={handleOpenExternal}
+                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition-colors cursor-pointer"
+                  >
+                    Abrir em Nova Aba
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </div>
 

@@ -1,85 +1,172 @@
 /**
- * Media embedding and coupled window utilities for SYNAPSE
+ * Mídia do SYNAPSE — Fase 0.
+ * Regra: o SYNAPSE organiza e abre; quem autentica/entrega é o provedor.
+ * - Iframe só de provedor permitido (YouTube embed, Drive preview, Vimeo,
+ *   Kaltura/Focus autorizado por Entry ID validado).
+ * - Qualquer outra URL abre por link direto em janela acoplada (window.open),
+ *   nunca embutida por intermediário na origem do SYNAPSE.
  */
 
-export function extractEmbedUrl(rawUrl: string | undefined | null, defaultPartnerId = '2608811'): string | null {
+export function isHttpUrl(rawUrl: string | undefined | null): boolean {
+  if (!rawUrl) return false;
+  try {
+    const u = new URL(rawUrl.trim());
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/** Entry ID Kaltura/Focus válido: ex. "1_abc12345". */
+export function isValidFocusEntryId(entryId: string | undefined | null): boolean {
+  return !!entryId && /^[0-9]+_[A-Za-z0-9]+$/.test(entryId.trim());
+}
+
+export function isValidPartnerId(partnerId: string | undefined | null): boolean {
+  return !!partnerId && /^[0-9]+$/.test(partnerId.trim());
+}
+
+/**
+ * Extrai o Entry ID de: ID puro, URL com entry_id=..., ou caminho /entry/...
+ * Retorna null se não houver Entry ID válido (não inventa).
+ */
+export function extractFocusEntryId(input: string | undefined | null): string | null {
+  if (!input) return null;
+  const u = input.trim();
+  if (isValidFocusEntryId(u)) return u;
+  const match =
+    u.match(/entry_id[=/]([0-9]+_[A-Za-z0-9]+)/i) || u.match(/\/entry\/([0-9]+_[A-Za-z0-9]+)/i);
+  return match && isValidFocusEntryId(match[1]) ? match[1] : null;
+}
+
+export function buildKalturaEmbedUrl(
+  entryId: string | undefined | null,
+  partnerId: string | undefined | null = '2608811'
+): string | null {
+  if (!isValidFocusEntryId(entryId) || !isValidPartnerId(partnerId)) return null;
+  return (
+    `https://cdnapisec.kaltura.com/index.php/extwidget/preview/partner_id/${partnerId!.trim()}` +
+    `/entry_id/${entryId!.trim()}/embed/dynamic`
+  );
+}
+
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{6,20}$/;
+const DRIVE_ID = /^[A-Za-z0-9_-]{10,}$/;
+
+/**
+ * Converte URL conhecida em embed oficial do provedor.
+ * Retorna null para qualquer outra coisa (abrir em janela acoplada).
+ */
+export function extractEmbedUrl(
+  rawUrl: string | undefined | null,
+  defaultPartnerId = '2608811'
+): string | null {
   if (!rawUrl) return null;
   const u = rawUrl.trim();
   if (!u) return null;
 
-  // YouTube Shorts
-  if (u.includes('youtube.com/shorts/')) {
-    const parts = u.split('youtube.com/shorts/')[1];
-    const id = parts ? parts.split(/[?&]/)[0] : null;
-    if (id) return `https://www.youtube.com/embed/${id}?rel=0`;
+  // Entry ID puro do Focus/Kaltura
+  const bareEntry = extractFocusEntryId(u);
+  if (bareEntry && !isHttpUrl(u)) {
+    return buildKalturaEmbedUrl(bareEntry, defaultPartnerId);
+  }
+  if (!isHttpUrl(u)) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(u);
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+
+  // YouTube (watch, shorts, youtu.be, embed)
+  if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    let id: string | null = null;
+    if (parsed.pathname === '/watch') id = parsed.searchParams.get('v');
+    else if (parsed.pathname.startsWith('/shorts/')) id = parsed.pathname.split('/')[2] || null;
+    else if (parsed.pathname.startsWith('/embed/')) id = parsed.pathname.split('/')[2] || null;
+    if (id && YOUTUBE_ID.test(id)) return `https://www.youtube.com/embed/${id}?rel=0`;
+    return null;
+  }
+  if (host === 'youtu.be') {
+    const id = parsed.pathname.split('/')[1] || null;
+    if (id && YOUTUBE_ID.test(id)) return `https://www.youtube.com/embed/${id}?rel=0`;
+    return null;
   }
 
-  // YouTube standard watch
-  if (u.includes('youtube.com/watch?v=')) {
-    const id = u.split('watch?v=')[1]?.split('&')[0];
-    if (id) return `https://www.youtube.com/embed/${id}?rel=0`;
-  }
-
-  // YouTube short link
-  if (u.includes('youtu.be/')) {
-    const id = u.split('youtu.be/')[1]?.split(/[?&]/)[0];
-    if (id) return `https://www.youtube.com/embed/${id}?rel=0`;
-  }
-
-  // Google Drive preview (/file/d/ID or /open?id=ID)
-  if (u.includes('drive.google.com/file/d/')) {
-    const match = u.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-    if (match && match[1]) {
-      return `https://drive.google.com/file/d/${match[1]}/preview`;
+  // Google Drive: só preview oficial de arquivo
+  if (host === 'drive.google.com') {
+    const fileMatch = parsed.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)/);
+    if (fileMatch && DRIVE_ID.test(fileMatch[1])) {
+      return `https://drive.google.com/file/d/${fileMatch[1]}/preview`;
     }
-  }
-  if (u.includes('drive.google.com/open?id=')) {
-    const id = u.split('open?id=')[1]?.split('&')[0];
-    if (id) return `https://drive.google.com/file/d/${id}/preview`;
-  }
-
-  // Vimeo
-  const vm = u.match(/vimeo\.com\/(\d+)/);
-  if (vm && vm[1]) {
-    return `https://player.vimeo.com/video/${vm[1]}`;
+    const openId = parsed.searchParams.get('id');
+    if (parsed.pathname === '/open' && openId && DRIVE_ID.test(openId)) {
+      return `https://drive.google.com/file/d/${openId}/preview`;
+    }
+    return null;
   }
 
-  // Kaltura / Focus (entry_id in query or path)
-  const ke = u.match(/entry_id[=/]([0-9_][a-zA-Z0-9_]+)/i) || u.match(/\/entry\/([0-9_][a-zA-Z0-9_]+)/i);
-  if (ke && ke[1]) {
-    return `https://cdnapisec.kaltura.com/index.php/extwidget/preview/partner_id/${defaultPartnerId}/entry_id/${ke[1]}/embed/dynamic`;
+  // Google Docs/Sheets/Slides: só preview oficial
+  if (host === 'docs.google.com') {
+    const docMatch = parsed.pathname.match(/\/(document|spreadsheets|presentation)\/d\/([A-Za-z0-9_-]+)/);
+    if (docMatch && DRIVE_ID.test(docMatch[2])) {
+      return `https://docs.google.com/${docMatch[1]}/d/${docMatch[2]}/preview`;
+    }
+    return null;
   }
 
-  // Direct Kaltura URL
-  if (u.includes('cdnapisec.kaltura.com') && u.includes('entry_id')) {
-    return u;
+  // Vimeo player oficial
+  if (host === 'vimeo.com') {
+    const vm = parsed.pathname.match(/^\/(\d+)/);
+    if (vm) return `https://player.vimeo.com/video/${vm[1]}`;
+    return null;
+  }
+  if (host === 'player.vimeo.com' && /^\/video\/\d+/.test(parsed.pathname)) {
+    return `https://player.vimeo.com${parsed.pathname}`;
   }
 
-  return null; // External site blocks iframe embedding or is unknown
+  // Kaltura/Focus: entry_id na URL vira embed oficial validado
+  const entryId = extractFocusEntryId(u);
+  if (entryId) {
+    const partnerFromUrl = u.match(/partner_id[=/]([0-9]+)/i)?.[1];
+    return buildKalturaEmbedUrl(entryId, partnerFromUrl || defaultPartnerId);
+  }
+
+  return null;
+}
+
+/** Provedor do embed (para sandbox mínimo no iframe), ou null se não permitido. */
+export function embedProvider(embedUrl: string | null | undefined): 'youtube' | 'drive' | 'vimeo' | 'kaltura' | null {
+  if (!embedUrl || !isHttpUrl(embedUrl)) return null;
+  const host = new URL(embedUrl).hostname.toLowerCase();
+  if (host.endsWith('youtube.com') || host.endsWith('youtube-nocookie.com')) return 'youtube';
+  if (host === 'drive.google.com' || host === 'docs.google.com') return 'drive';
+  if (host === 'player.vimeo.com') return 'vimeo';
+  if (host === 'cdnapisec.kaltura.com') return 'kaltura';
+  return null;
+}
+
+/** Sandbox mínimo por provedor, sem quebrar o embed oficial. */
+export function embedSandbox(embedUrl: string | null | undefined): string {
+  switch (embedProvider(embedUrl)) {
+    case 'youtube':
+      return 'allow-scripts allow-same-origin allow-presentation allow-popups';
+    case 'drive':
+      return 'allow-scripts allow-same-origin allow-popups allow-forms';
+    case 'vimeo':
+    case 'kaltura':
+      return 'allow-scripts allow-same-origin allow-presentation allow-popups';
+    default:
+      return 'allow-scripts';
+  }
 }
 
 export function isKnownFrameBlockedUrl(rawUrl: string | undefined | null): boolean {
   if (!rawUrl) return false;
-  const u = rawUrl.toLowerCase().trim();
-  
-  // Google domains that always send X-Frame-Options: SAMEORIGIN
-  if (u.includes('google.com') || u.includes('google.com.br')) {
-    // Exceptions: explicit drive preview or embed
-    if (u.includes('/preview') || u.includes('/embed')) {
-      return false;
-    }
-    return true;
-  }
-
-  if (u.includes('github.com') || u.includes('twitter.com') || u.includes('x.com')) {
-    return true;
-  }
-
-  if (u.includes('facebook.com') || u.includes('instagram.com') || u.includes('linkedin.com')) {
-    return true;
-  }
-
-  return false;
+  // Sem embed oficial conhecido = não embutir; abrir em janela acoplada.
+  return extractEmbedUrl(rawUrl) === null;
 }
 
 export function formatEmbeddableUrl(rawUrl: string): {
@@ -89,7 +176,7 @@ export function formatEmbeddableUrl(rawUrl: string): {
   isGoogleDriveFullApp?: boolean;
 } {
   let urlStr = (rawUrl || '').trim();
-  if (!urlStr.startsWith('http://') && !urlStr.startsWith('https://')) {
+  if (urlStr && !urlStr.startsWith('http://') && !urlStr.startsWith('https://')) {
     urlStr = `https://${urlStr}`;
   }
 
@@ -97,76 +184,21 @@ export function formatEmbeddableUrl(rawUrl: string): {
   try {
     domainName = new URL(urlStr).hostname.toLowerCase().replace('www.', '');
   } catch {
-    domainName = urlStr;
+    return { formattedUrl: urlStr, isDirectlyEmbeddable: false, domainName: urlStr };
   }
 
-  // 1. Google Drive PDF / Document -> Convert to /preview
-  if (urlStr.includes('drive.google.com/file/d/')) {
-    const match = urlStr.match(/drive\.google\.com\/file\/d\/([^\/]+)/);
-    if (match && match[1]) {
-      return {
-        formattedUrl: `https://drive.google.com/file/d/${match[1]}/preview`,
-        isDirectlyEmbeddable: true,
-        domainName,
-      };
-    }
-  }
-  if (urlStr.includes('drive.google.com/open?id=')) {
-    const match = urlStr.match(/id=([^&]+)/);
-    if (match && match[1]) {
-      return {
-        formattedUrl: `https://drive.google.com/file/d/${match[1]}/preview`,
-        isDirectlyEmbeddable: true,
-        domainName,
-      };
-    }
+  const embed = extractEmbedUrl(urlStr);
+  if (embed) {
+    return { formattedUrl: embed, isDirectlyEmbeddable: true, domainName };
   }
 
-  // 1.1 Google Drive App completo (/drive/my-drive, /drive/folders, etc.)
-  if (
-    urlStr.includes('drive.google.com/drive') ||
-    (urlStr.includes('drive.google.com') && !urlStr.includes('/preview'))
-  ) {
-    return {
-      formattedUrl: urlStr,
-      isDirectlyEmbeddable: false,
-      domainName: 'Google Drive',
-      isGoogleDriveFullApp: true,
-    };
-  }
-
-  // 2. YouTube Video -> Convert to /embed
-  if (urlStr.includes('youtube.com/watch') || urlStr.includes('youtu.be/')) {
-    let videoId = '';
-    if (urlStr.includes('youtu.be/')) {
-      videoId = urlStr.split('youtu.be/')[1]?.split('?')[0] || '';
-    } else {
-      const match = urlStr.match(/v=([^&]+)/);
-      if (match) videoId = match[1];
-    }
-    if (videoId) {
-      return {
-        formattedUrl: `https://www.youtube.com/embed/${videoId}?autoplay=1`,
-        isDirectlyEmbeddable: true,
-        domainName,
-      };
-    }
-  }
-
-  // 3. Known blocked domains (Google search, etc.)
-  if (isKnownFrameBlockedUrl(urlStr)) {
-    return {
-      formattedUrl: urlStr,
-      isDirectlyEmbeddable: false,
-      domainName,
-    };
-  }
-
-  // 4. Fallback: try direct embedding
+  const isDriveFullApp =
+    domainName === 'drive.google.com' && !urlStr.includes('/preview');
   return {
     formattedUrl: urlStr,
-    isDirectlyEmbeddable: true,
-    domainName,
+    isDirectlyEmbeddable: false,
+    domainName: isDriveFullApp ? 'Google Drive' : domainName,
+    isGoogleDriveFullApp: isDriveFullApp || undefined,
   };
 }
 
@@ -185,9 +217,7 @@ export function calculateDockingPosition() {
   const winW = typeof window !== 'undefined' ? (window.outerWidth || window.innerWidth || 1024) : 1024;
   const winH = typeof window !== 'undefined' ? (window.outerHeight || window.innerHeight || 768) : 768;
 
-  // If SYNAPSE is maximized or occupying most of the screen width (>= 75%)
   if (winW >= availW * 0.75) {
-    // Dock to the right 50% split of the screen so user can snap SYNAPSE to left with Win + Left
     const targetW = Math.max(500, Math.floor(availW * 0.5));
     const targetLeft = Math.max(0, availW - targetW);
     return {
@@ -198,23 +228,14 @@ export function calculateDockingPosition() {
     };
   }
 
-  // Target width: 45-50% of available width, between 520px and 850px
   const targetW = Math.max(520, Math.min(850, Math.floor(availW * 0.48)));
   const targetH = Math.max(550, winH);
   const targetTop = Math.max(0, winY);
-
-  // 1. Default: Dock right of SYNAPSE window
   let targetLeft = winX + winW;
-
-  // 2. Clamping: If overflows right edge of available screen
   if (targetLeft + targetW > availW) {
-    // Try docking left of SYNAPSE window
     targetLeft = winX - targetW;
   }
-
-  // 3. Clamping: If overflows left edge as well (screen too small)
   if (targetLeft < 0) {
-    // Place on the right edge of screen
     targetLeft = Math.max(0, availW - targetW);
   }
 
@@ -237,7 +258,6 @@ export async function openFloatingNotebookWindow(options?: {
   const h = options?.height || 620;
   const title = options?.title || 'Caderno de Anotações';
 
-  // 1. Prioritize Document Picture-in-Picture (Always on Top in Chrome/Edge)
   if (supportsDocumentPiP()) {
     try {
       const pipWindow = await (window as any).documentPictureInPicture.requestWindow({
@@ -246,7 +266,6 @@ export async function openFloatingNotebookWindow(options?: {
       });
 
       if (pipWindow) {
-        // Copy all active stylesheets & inline styles
         document.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
           pipWindow.document.head.appendChild(node.cloneNode(true));
         });
@@ -264,7 +283,6 @@ export async function openFloatingNotebookWindow(options?: {
     }
   }
 
-  // 2. Fallback: Standalone popup companion window
   try {
     const availW = window.screen ? window.screen.availWidth : 1920;
     const availH = window.screen ? window.screen.availHeight : 1080;
@@ -292,8 +310,12 @@ export async function openFloatingNotebookWindow(options?: {
   return null;
 }
 
+/**
+ * Abre a fonte (Drive/Focus/site) por link direto em janela acoplada.
+ * Só http/https. Retorna false se a URL é inválida ou o navegador bloqueou.
+ */
 export function openCoupledWindow(url: string): boolean {
-  if (!url) return false;
+  if (!isHttpUrl(url)) return false;
 
   const pos = calculateDockingPosition();
   const features = `popup=yes,width=${pos.width},height=${pos.height},left=${pos.left},top=${pos.top}`;
@@ -343,7 +365,6 @@ export function toggleCoupledWindowFocus(): boolean {
   return false;
 }
 
-// Global hotkey listener: Ctrl+Shift+F or Cmd+Shift+F to toggle focus
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
@@ -356,7 +377,10 @@ if (typeof window !== 'undefined') {
   (window as any).openCoupledWindow = (url: string) => {
     const opened = openCoupledWindow(url);
     if (!opened && (window as any).showToast) {
-      (window as any).showToast('Permita pop-ups para abrir em janela acoplada.', 'warning');
+      (window as any).showToast(
+        'Não foi possível abrir: link inválido ou pop-ups bloqueados. Permita pop-ups para a janela acoplada.',
+        'warning'
+      );
     }
     return opened;
   };

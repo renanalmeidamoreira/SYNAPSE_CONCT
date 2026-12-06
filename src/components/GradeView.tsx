@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { CourseData, MaterialItem, MaterialType, DisciplineItem } from '../types';
-import { extractEmbedUrl } from '../utils/media';
+import {
+  extractFocusEntryId,
+  isHttpUrl,
+  isValidFocusEntryId,
+  isValidPartnerId,
+} from '../utils/media';
 import {
   Video,
   FileText,
@@ -70,6 +75,8 @@ export const GradeView: React.FC<GradeViewProps> = ({
   const [matFocusEntry, setMatFocusEntry] = useState('');
   const [matPartnerId, setMatPartnerId] = useState('2608811');
   const [matTextData, setMatTextData] = useState('');
+  const [matError, setMatError] = useState('');
+  const [editingMaterialId, setEditingMaterialId] = useState<string | null>(null);
 
   // Inline New Discipline in Add Modal
   const [isCreatingInlineDiscipline, setIsCreatingInlineDiscipline] = useState(false);
@@ -116,15 +123,48 @@ export const GradeView: React.FC<GradeViewProps> = ({
 
   // Initialize selected discipline when opening Add Modal
   const openAddModalWithDefaults = () => {
+    setEditingMaterialId(null);
+    setMatError('');
+    setMatType('link');
     setMatTitle('');
     setMatCategory(currentDisciplines[0]?.name || 'Sem disciplina');
     setMatUrl('');
     setMatFocusEntry('');
+    setMatPartnerId('2608811');
     setMatTextData('');
     setIsCreatingInlineDiscipline(false);
     setInlineDiscName('');
     setInlineDiscColor('indigo');
     setShowAddModal(true);
+  };
+
+  const materialHasSource = (item: MaterialItem): boolean => {
+    if (item.type === 'text') return !!item.data?.trim();
+    if (isValidFocusEntryId(item.entryId)) return true;
+    return isHttpUrl(item.url);
+  };
+
+  const openEditModal = (item: MaterialItem) => {
+    setEditingMaterialId(item.id);
+    setMatError('');
+    setMatType(item.type);
+    setMatTitle(item.title);
+    setMatCategory(item.category || 'Sem disciplina');
+    setMatUrl(item.url || '');
+    setMatFocusEntry(item.entryId || '');
+    setMatPartnerId(item.partnerId || '2608811');
+    setMatTextData(item.data || '');
+    setIsCreatingInlineDiscipline(false);
+    setShowAddModal(true);
+  };
+
+  const handleOpenMaterial = (item: MaterialItem) => {
+    // Material sem fonte não vira player vazio: abre o cadastro para corrigir.
+    if (!materialHasSource(item)) {
+      openEditModal(item);
+      return;
+    }
+    onOpenMedia(item);
   };
 
   // Toggle Completed
@@ -212,60 +252,95 @@ export const GradeView: React.FC<GradeViewProps> = ({
     setInlineDiscName('');
   };
 
-  // Add Material Submission
+  // Add/Edit Material Submission — validação honesta da fonte
   const handleAddMaterial = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!matTitle.trim()) return;
+    setMatError('');
+    if (!matTitle.trim()) {
+      setMatError('Informe o título do material.');
+      return;
+    }
 
     let finalCategory = matCategory.trim();
     if (isCreatingInlineDiscipline && inlineDiscName.trim()) {
       const created = handleCreateDiscipline(inlineDiscName.trim(), inlineDiscColor);
       finalCategory = created.name;
     }
+    if (!finalCategory) finalCategory = 'Sem disciplina';
 
-    if (!finalCategory) {
-      finalCategory = 'Sem disciplina';
-    }
+    let finalEntryId: string | undefined;
+    let finalUrl: string | undefined;
+    let finalData: string | undefined;
 
-    let finalEntryId = matFocusEntry.trim();
-    let finalUrl = matUrl.trim();
-
-    if (matType === 'focus' && finalEntryId) {
-      const extractedEmbed = extractEmbedUrl(finalEntryId, matPartnerId);
-      if (extractedEmbed && extractedEmbed.includes('entry_id=')) {
-        const match = extractedEmbed.match(/entry_id=([^/&]+)/);
-        if (match && match[1]) {
-          finalEntryId = match[1];
+    if (matType === 'focus') {
+      const entryInput = matFocusEntry.trim();
+      const urlInput = matUrl.trim();
+      // Entry ID (puro ou dentro de URL) tem prioridade e é validado.
+      const extracted = extractFocusEntryId(entryInput) || extractFocusEntryId(urlInput);
+      if (extracted) {
+        finalEntryId = extracted;
+        if (!isValidPartnerId(matPartnerId)) {
+          setMatError('Partner ID do Kaltura inválido: informe apenas números (padrão Focus: 2608811).');
+          return;
         }
+        // Link direto opcional ao lado do Entry ID.
+        if (isHttpUrl(urlInput)) finalUrl = urlInput;
+        else if (isHttpUrl(entryInput)) finalUrl = entryInput;
+      } else if (isHttpUrl(entryInput) || isHttpUrl(urlInput)) {
+        // Sem Entry ID: guarda o link direto da aula no Focus (abre em janela
+        // acoplada, login direto no Focus). Não inventa Entry ID.
+        finalUrl = isHttpUrl(urlInput) ? urlInput : entryInput;
+      } else {
+        setMatError(
+          'Focus sem fonte válida: informe um Entry ID válido (ex.: 1_abc12345) ou o link direto da aula no Focus. Nada foi salvo.'
+        );
+        return;
       }
-      if (!finalUrl) {
-        finalUrl = matFocusEntry.trim();
+    } else if (matType === 'text') {
+      if (!matTextData.trim()) {
+        setMatError('Material de texto vazio: cole o conteúdo ou troque o tipo. Nada foi salvo.');
+        return;
       }
+      finalData = matTextData.trim();
+    } else {
+      const urlInput = matUrl.trim();
+      if (!isHttpUrl(urlInput)) {
+        setMatError(
+          'Informe uma URL válida (https://…) do material — Drive, YouTube ou página da fonte. Sem URL, o material não abre. Nada foi salvo.'
+        );
+        return;
+      }
+      finalUrl = urlInput;
     }
 
-    const newMaterial: MaterialItem = {
-      id: `mat-${Date.now()}`,
+    const base: MaterialItem = {
+      id: editingMaterialId || `mat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       title: matTitle.trim(),
       type: matType,
       category: finalCategory,
-      url: finalUrl || undefined,
-      entryId: finalEntryId || undefined,
-      partnerId: matPartnerId.trim() || '2608811',
-      data: matType === 'text' ? matTextData.trim() : undefined,
-      completed: false,
-      createdAt: Date.now(),
+      url: finalUrl,
+      entryId: finalEntryId,
+      partnerId: matType === 'focus' ? matPartnerId.trim() || '2608811' : undefined,
+      data: finalData,
+      completed: editingMaterialId
+        ? materials.find((m) => m.id === editingMaterialId)?.completed || false
+        : false,
+      createdAt: editingMaterialId
+        ? materials.find((m) => m.id === editingMaterialId)?.createdAt || Date.now()
+        : Date.now(),
     };
 
-    const updatedMaterials = [newMaterial, ...materials];
+    const updatedMaterials = editingMaterialId
+      ? materials.map((m) => (m.id === editingMaterialId ? base : m))
+      : [base, ...materials];
     const completedCount = updatedMaterials.filter((m) => m.completed).length;
-    const progress = Math.round((completedCount / updatedMaterials.length) * 100);
+    const progress =
+      updatedMaterials.length > 0
+        ? Math.round((completedCount / updatedMaterials.length) * 100)
+        : 0;
 
-    onUpdateCourse({
-      ...course,
-      materials: updatedMaterials,
-      progress,
-    });
-
+    onUpdateCourse({ ...course, materials: updatedMaterials, progress });
+    setEditingMaterialId(null);
     setShowAddModal(false);
   };
 
@@ -502,7 +577,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
                   {blockItems.map((item) => (
                     <div
                       key={item.id}
-                      onClick={() => onOpenMedia(item)}
+                      onClick={() => handleOpenMaterial(item)}
                       className={`group relative bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800/80 border ${
                         item.completed ? 'border-emerald-900/40 opacity-80' : 'border-slate-200 dark:border-slate-800/80'
                       } rounded-2xl p-4 transition-all duration-200 cursor-pointer flex flex-col justify-between`}
@@ -544,6 +619,14 @@ export const GradeView: React.FC<GradeViewProps> = ({
 
                             <button
                               type="button"
+                              onClick={(e) => { e.stopPropagation(); openEditModal(item); }}
+                              className="p-1 text-slate-500 hover:text-indigo-400 transition-colors"
+                              title="Editar material / corrigir fonte"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={(e) => handleDeleteMaterial(item.id, e)}
                               className="p-1 text-slate-500 hover:text-rose-400 transition-colors"
                               title="Excluir material"
@@ -563,11 +646,15 @@ export const GradeView: React.FC<GradeViewProps> = ({
                       </div>
 
                       <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800/60 mt-2 text-xs">
-                        <span className="text-slate-500 text-[11px]">
-                          {item.type === 'text' ? 'Documento / Resumo' : 'Player Acoplado'}
+                        <span className={materialHasSource(item) ? 'text-slate-500 text-[11px]' : 'text-amber-500 text-[11px] font-bold'}>
+                          {materialHasSource(item)
+                            ? item.type === 'text'
+                              ? 'Documento / Resumo'
+                              : 'Fonte cadastrada'
+                            : 'Sem fonte — corrigir cadastro'}
                         </span>
                         <span className="text-cyan-400 font-semibold group-hover:translate-x-1 transition-transform flex items-center gap-1">
-                          <span>{item.type === 'text' ? 'Ler' : 'Assistir'}</span>
+                          <span>{!materialHasSource(item) ? 'Corrigir' : item.type === 'text' ? 'Ler' : 'Assistir'}</span>
                           <Play className="w-3 h-3 fill-current" />
                         </span>
                       </div>
@@ -590,7 +677,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
             return (
               <div
                 key={item.id}
-                onClick={() => onOpenMedia(item)}
+                onClick={() => handleOpenMaterial(item)}
                 className={`group relative bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800/80 border ${
                   item.completed ? 'border-emerald-900/40 opacity-80' : 'border-slate-200 dark:border-slate-800'
                 } rounded-2xl p-4 transition-all duration-200 cursor-pointer flex flex-col justify-between`}
@@ -638,11 +725,15 @@ export const GradeView: React.FC<GradeViewProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800/60 mt-2 text-xs">
-                  <span className="text-slate-500 text-[11px]">
-                    {item.type === 'text' ? 'Documento de Texto' : 'Player / Embed Acoplado'}
+                  <span className={materialHasSource(item) ? 'text-slate-500 text-[11px]' : 'text-amber-500 text-[11px] font-bold'}>
+                    {materialHasSource(item)
+                      ? item.type === 'text'
+                        ? 'Documento de Texto'
+                        : 'Fonte cadastrada'
+                      : 'Sem fonte — corrigir cadastro'}
                   </span>
                   <span className="text-cyan-400 font-semibold group-hover:translate-x-1 transition-transform flex items-center gap-1">
-                    <span>{item.type === 'text' ? 'Ler' : 'Assistir'}</span>
+                    <span>{!materialHasSource(item) ? 'Corrigir' : item.type === 'text' ? 'Ler' : 'Assistir'}</span>
                     <Play className="w-3 h-3 fill-current" />
                   </span>
                 </div>
@@ -902,7 +993,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-lg w-full shadow-2xl animate-in zoom-in-95 duration-200 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-              <h3 className="text-lg font-bold text-white">Cadastrar Material / Mídia</h3>
+              <h3 className="text-lg font-bold text-white">{editingMaterialId ? 'Editar Material / Corrigir Fonte' : 'Cadastrar Material / Mídia'}</h3>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
@@ -923,10 +1014,11 @@ export const GradeView: React.FC<GradeViewProps> = ({
                     onChange={(e) => setMatType(e.target.value as MaterialType)}
                     className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="link">Vídeo / Link Web (YouTube)</option>
-                    <option value="focus">Focus LMS (Kaltura Video)</option>
+                    <option value="link">Vídeo / Link Web (YouTube/Drive)</option>
+                    <option value="focus">Focus Concursos (Entry ID ou link direto)</option>
+                    <option value="pdf">PDF / Drive (link)</option>
                     <option value="text">Texto / Resumo</option>
-                    <option value="notebooklm">NotebookLM IA</option>
+                    <option value="notebooklm">NotebookLM (link externo)</option>
                   </select>
                 </div>
 
@@ -1016,16 +1108,19 @@ export const GradeView: React.FC<GradeViewProps> = ({
                 <>
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      Entry ID do Kaltura (ou URL do Vídeo) *
+                      Entry ID do Focus/Kaltura ou link direto da aula *
                     </label>
                     <input
                       type="text"
-                      required
-                      placeholder="Ex: 1_abc12345 ou URL completa do Focus"
+                      placeholder="Ex: 1_abc12345 ou https://…focusconcursos…/aula"
                       value={matFocusEntry}
                       onChange={(e) => setMatFocusEntry(e.target.value)}
                       className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500"
                     />
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Com Entry ID válido, o player oficial abre no SYNAPSE. Só com link, a aula abre em
+                      janela acoplada com login direto no Focus. Nunca informe sua senha do Focus.
+                    </p>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1">
@@ -1069,10 +1164,15 @@ export const GradeView: React.FC<GradeViewProps> = ({
                 </div>
               )}
 
+              {matError && (
+                <div className="p-3 bg-rose-950/80 border border-rose-800 text-rose-300 text-xs rounded-xl">
+                  {matError}
+                </div>
+              )}
               <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
+                  onClick={() => { setShowAddModal(false); setEditingMaterialId(null); }}
                   className="px-4 py-2 text-xs text-slate-400 hover:text-white"
                 >
                   Cancelar
@@ -1081,7 +1181,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
                   type="submit"
                   className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg transition-all"
                 >
-                  Salvar Material
+                  {editingMaterialId ? 'Salvar Correção' : 'Salvar Material'}
                 </button>
               </div>
             </form>

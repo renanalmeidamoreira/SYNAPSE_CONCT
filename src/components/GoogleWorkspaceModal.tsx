@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiAuthHeaders } from '../utils/apiAuth';
 import {
   GraduationCap,
   Presentation,
@@ -16,7 +17,7 @@ import {
   Share2,
   ListTodo,
 } from 'lucide-react';
-import { useAuth } from './AuthContext';
+import { getValidToken } from '../utils/tokenStore';
 
 interface GoogleWorkspaceModalProps {
   onClose: () => void;
@@ -51,7 +52,6 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
   onClose,
   onImportFlashcards,
 }) => {
-  const { googleAccessToken, login } = useAuth();
   const [activeTab, setActiveTab] = useState<'classroom' | 'slides' | 'notebooklm'>('classroom');
 
   // Classroom state
@@ -75,13 +75,21 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
   // Extract presentation ID from Google Slides URL
   const extractSlidesId = (url: string) => {
     const match = url.match(/\/d\/([a-zA-Z0-9-_]+)/);
-    return match ? match[1] : url.trim();
+    const candidate = match ? match[1] : url.trim();
+    return /^[A-Za-z0-9_-]+$/.test(candidate) ? candidate : '';
   };
 
   // Fetch Classroom courses
   const fetchClassroomCourses = async () => {
-    if (!googleAccessToken) {
-      setClassroomError('Conecte sua Conta do Google para acessar o Google Classroom.');
+    // Status honesto: nenhum fluxo pede escopo do Classroom, então não há
+    // token válido para isso — o token base profile+email não é reaproveitado.
+    const classroomToken = getValidToken('classroom', {
+      requiredScopes: ['https://www.googleapis.com/auth/classroom.courses.readonly'],
+    });
+    if (!classroomToken) {
+      setClassroomError(
+        'Google Classroom não está conectado (sem escopo autorizado). Abra o Classroom direto no Google ou cole o material abaixo para a Síntese IA.'
+      );
       return;
     }
 
@@ -90,7 +98,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
     try {
       const res = await fetch('/api/classroom/courses', {
         headers: {
-          Authorization: `Bearer ${googleAccessToken}`,
+          Authorization: `Bearer ${classroomToken}`,
         },
       });
 
@@ -116,12 +124,15 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
 
   // Fetch CourseWork for selected course
   const fetchCourseWork = async (courseId: string) => {
-    if (!googleAccessToken) return;
+    const classroomToken = getValidToken('classroom', {
+      requiredScopes: ['https://www.googleapis.com/auth/classroom.coursework.me.readonly'],
+    });
+    if (!classroomToken) return;
     setLoadingClassroom(true);
     try {
       const res = await fetch(`/api/classroom/coursework?courseId=${encodeURIComponent(courseId)}`, {
         headers: {
-          Authorization: `Bearer ${googleAccessToken}`,
+          Authorization: `Bearer ${classroomToken}`,
         },
       });
       if (res.ok) {
@@ -135,11 +146,8 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
     }
   };
 
-  useEffect(() => {
-    if (googleAccessToken && activeTab === 'classroom') {
-      fetchClassroomCourses();
-    }
-  }, [googleAccessToken, activeTab]);
+  // Sem token de escopo Classroom, abrir a aba não dispara chamada alguma;
+  // o status honesto aparece ao tentar carregar (fetchClassroomCourses).
 
   useEffect(() => {
     if (selectedCourseId) {
@@ -147,14 +155,14 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
     }
   }, [selectedCourseId]);
 
-  // Synthesize content with NotebookLM API
+  // Síntese IA interna do SYNAPSE (não é NotebookLM)
   const handleSynthesizeNotebookLM = async (title: string, textContent: string, sourceType: string) => {
     setSynthesizing(true);
     setActiveTab('notebooklm');
     try {
       const res = await fetch('/api/notebooklm/synthesize', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await apiAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ title, content: textContent, sourceType }),
       });
 
@@ -162,22 +170,33 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
       if (data.success && data.notebook) {
         setSynthesizedNotebook(data.notebook);
       } else {
-        alert(data.error || 'Erro ao sintetizar conteúdo com a API do NotebookLM.');
+        alert(data.error || 'Erro ao sintetizar conteúdo com a Síntese IA.');
       }
     } catch (err) {
       console.error(err);
-      alert('Erro ao conectar à API de Inteligência do NotebookLM.');
+      alert('Erro ao conectar à Síntese IA.');
     } finally {
       setSynthesizing(false);
     }
   };
 
   const handleOpenNotebookLMSideBySide = () => {
-    window.dispatchEvent(
-      new CustomEvent('open-inapp-web', {
-        detail: { url: 'https://notebooklm.google.com', title: 'Google NotebookLM' },
-      })
+    // Link profundo honesto: NotebookLM direto no Google, janela externa
+    // acoplada. A síntese interna abaixo é IA do SYNAPSE, não NotebookLM.
+    const availW = window.screen?.availWidth || 1280;
+    const availH = window.screen?.availHeight || 800;
+    const width = Math.max(480, Math.floor(availW * 0.5));
+    const win = window.open(
+      'https://notebooklm.google.com',
+      'synapse_coupled_window',
+      `popup=yes,width=${width},height=${availH},left=${Math.max(0, availW - width)},top=0`
     );
+    if (win) {
+      try { win.opener = null; } catch {}
+      win.focus();
+    } else {
+      window.open('https://notebooklm.google.com', '_blank', 'noopener,noreferrer');
+    }
   };
 
   return (
@@ -191,10 +210,10 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-100 flex items-center gap-2">
-                Conexão Google Workspace & NotebookLM API
+                Google Workspace & Síntese IA
               </h2>
               <p className="text-xs text-slate-400">
-                Classroom, Slides & Síntese de Estudos de Alta Performance
+                Slides, material colado e síntese IA — NotebookLM é link externo
               </p>
             </div>
           </div>
@@ -242,7 +261,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
             }`}
           >
             <Sparkles className="w-4 h-4" />
-            NotebookLM Synthesis API
+            Síntese IA
           </button>
         </div>
 
@@ -260,7 +279,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                     <div>
                       <h3 className="font-bold text-slate-100 text-base">Google Classroom & Materiais de Estudo</h3>
                       <p className="text-xs text-slate-400">
-                        Cole o link da sua turma, código da disciplina ou texto da aula para sintetizar resumos e flashcards com a IA.
+                        Classroom não está conectado ao SYNAPSE (sem escopo autorizado): abra sua turma direto no Google e cole o texto da aula aqui para sintetizar resumos e flashcards com a Síntese IA.
                       </p>
                     </div>
                   </div>
@@ -270,7 +289,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                     className="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 font-semibold text-xs flex items-center gap-2 transition-all shrink-0 cursor-pointer"
                   >
                     <ExternalLink className="w-4 h-4 text-emerald-400" />
-                    Abrir NotebookLM Lado a Lado
+                    Abrir NotebookLM (externo)
                   </button>
                 </div>
 
@@ -288,7 +307,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                   />
                   <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
                     <p className="text-[11px] text-slate-500">
-                      💡 Você pode abrir o NotebookLM na janela lado a lado enquanto estuda suas turmas do Classroom.
+                      💡 O NotebookLM abre em janela externa no Google; a síntese aqui é IA do SYNAPSE, sem conexão com ele.
                     </p>
                     <button
                       onClick={() => {
@@ -299,7 +318,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                       className="w-full sm:w-auto py-3 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-600/20 cursor-pointer"
                     >
                       <Sparkles className="w-4 h-4" />
-                      Sintetizar Conteúdo no NotebookLM
+                      Sintetizar Conteúdo (Síntese IA)
                     </button>
                   </div>
                 </div>
@@ -318,7 +337,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                   <div>
                     <h3 className="font-bold text-slate-100 text-base">Incorporar e Sintetizar Google Slides</h3>
                     <p className="text-xs text-slate-400">
-                      Cole a URL ou ID de qualquer apresentação do Google Slides para abrir a visualização e gerar um roteiro de estudos NotebookLM.
+                      Cole a URL ou ID de qualquer apresentação do Google Slides para abrir a visualização e gerar um roteiro de estudos com Síntese IA.
                     </p>
                   </div>
                 </div>
@@ -353,6 +372,9 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                       src={`https://docs.google.com/presentation/d/${activePresentationId}/embed?start=false&loop=false&delayms=3000`}
                       title="Google Slides Presentation"
                       className="w-full h-full border-0"
+                      sandbox="allow-scripts allow-same-origin allow-popups"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      allow="fullscreen"
                       allowFullScreen
                     />
                   </div>
@@ -367,7 +389,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                       <textarea
                         value={slidesNotesInput}
                         onChange={(e) => setSlidesNotesInput(e.target.value)}
-                        placeholder="Cole tópicos, resumos ou anotações desta apresentação aqui para enviar ao NotebookLM API..."
+                        placeholder="Cole tópicos, resumos ou anotações desta apresentação aqui para enviar à Síntese IA..."
                         className="w-full h-44 bg-slate-900 border border-slate-800 rounded-2xl p-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none"
                       />
                     </div>
@@ -383,7 +405,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                       className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-400 hover:to-indigo-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition-all"
                     >
                       <Sparkles className="w-4 h-4 text-slate-950" />
-                      Sintetizar Apresentação no NotebookLM
+                      Sintetizar Apresentação (Síntese IA)
                     </button>
                   </div>
                 </div>
@@ -398,7 +420,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                 <div className="py-20 text-center space-y-4 bg-slate-950/30 rounded-3xl border border-slate-800">
                   <div className="w-12 h-12 rounded-full border-4 border-indigo-500/30 border-t-indigo-400 animate-spin mx-auto" />
                   <h3 className="font-bold text-base text-slate-100">
-                    Sintetizando Caderno na API do Google NotebookLM...
+                    Sintetizando caderno com a Síntese IA do SYNAPSE...
                   </h3>
                   <p className="text-xs text-slate-400">
                     Processando síntese executiva, roteiro de áudio com 2 apresentadores, FAQ e deck de flashcards.
@@ -410,7 +432,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                   <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 rounded-3xl bg-gradient-to-r from-indigo-950/80 via-slate-900 to-slate-950 border border-indigo-500/30">
                     <div>
                       <span className="text-[10px] font-extrabold uppercase tracking-widest text-indigo-400 bg-indigo-950 border border-indigo-800/80 px-2.5 py-1 rounded-full">
-                        NotebookLM Studio Artifact
+                        Síntese IA do SYNAPSE
                       </span>
                       <h3 className="text-lg font-extrabold text-white mt-1">
                         Caderno Sintetizado com Sucesso
@@ -423,7 +445,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                         className="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-2 transition-all"
                       >
                         <ExternalLink className="w-4 h-4 text-indigo-400" />
-                        Abrir no NotebookLM Lado a Lado
+                        Abrir NotebookLM (externo)
                       </button>
 
                       {onImportFlashcards && (
@@ -517,7 +539,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                           onClick={handleOpenNotebookLMSideBySide}
                           className="w-full py-2.5 rounded-xl bg-cyan-950/60 border border-cyan-800/60 text-cyan-300 font-bold text-xs hover:bg-cyan-900/60 transition-colors"
                         >
-                          Gerar Áudio Oficial na plataforma NotebookLM
+                          Abrir NotebookLM no Google (externo)
                         </button>
                       </div>
                     </div>
@@ -544,14 +566,14 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                   <Sparkles className="w-12 h-12 text-indigo-400 mx-auto" />
                   <h3 className="font-bold text-slate-200 text-base">Nenhum Caderno Sintetizado Ainda</h3>
                   <p className="text-xs text-slate-400 leading-relaxed px-4">
-                    Navegue pelas abas <strong>Google Classroom</strong> ou <strong>Google Slides</strong> para carregar seus materiais e acionar a síntese inteligente do NotebookLM.
+                    Navegue pelas abas <strong>Google Classroom</strong> ou <strong>Google Slides</strong> para carregar seus materiais e acionar a Síntese IA.
                   </p>
                   <button
                     onClick={handleOpenNotebookLMSideBySide}
                     className="py-2.5 px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs inline-flex items-center gap-2 transition-all shadow-lg shadow-indigo-600/20"
                   >
                     <ExternalLink className="w-4 h-4" />
-                    Abrir Plataforma Google NotebookLM Direta
+                    Abrir NotebookLM no Google (externo)
                   </button>
                 </div>
               )}

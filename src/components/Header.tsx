@@ -17,7 +17,6 @@ import {
   Info,
   Users,
   ShieldCheck,
-  FileCode,
 } from 'lucide-react';
 import { useTheme } from './ThemeProvider';
 import { ThemeSelector } from './ThemeSelector';
@@ -123,8 +122,32 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const handleOpenNotebookLM = () => {
-    const targetUrl = localStorage.getItem('synapse_notebooklm_url') || 'https://notebooklm.google.com';
-    window.dispatchEvent(new CustomEvent('open-notebooklm-bridge', { detail: { url: targetUrl } }));
+    // Link profundo honesto: abre o NotebookLM direto no Google, em janela
+    // externa acoplada. Sem conexão/API embutida no SYNAPSE.
+    let targetUrl = 'https://notebooklm.google.com';
+    try {
+      const stored = localStorage.getItem('synapse_notebooklm_url');
+      if (stored) {
+        const parsed = new URL(stored);
+        if (parsed.protocol === 'https:' && parsed.hostname === 'notebooklm.google.com') {
+          targetUrl = parsed.toString();
+        }
+      }
+    } catch {}
+    const availW = window.screen?.availWidth || 1280;
+    const availH = window.screen?.availHeight || 800;
+    const width = Math.max(480, Math.floor(availW * 0.5));
+    const win = window.open(
+      targetUrl,
+      'synapse_coupled_window',
+      `popup=yes,width=${width},height=${availH},left=${Math.max(0, availW - width)},top=0`
+    );
+    if (win) {
+      try { win.opener = null; } catch {}
+      win.focus();
+    } else {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    }
     setShowToolsMenu(false);
   };
 
@@ -402,10 +425,9 @@ export const Header: React.FC<HeaderProps> = ({
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = (ev) => {
+                      file.text().then((text) => {
                         try {
-                          const data = JSON.parse(ev.target?.result as string);
+                          const data = JSON.parse(text);
                           if (data.courses) localStorage.setItem('synapse_courses_v5', data.courses);
                           if (data.active) localStorage.setItem('synapse_active_course_v5', data.active);
                           if (data.daily) localStorage.setItem('synapse_daily_time_v5', data.daily);
@@ -419,31 +441,11 @@ export const Header: React.FC<HeaderProps> = ({
                         } catch (err) {
                           alert('Erro ao importar backup');
                         }
-                      };
-                      reader.readAsText(file);
+                      }).catch(() => alert('Erro ao importar backup'));
                       setShowToolsMenu(false);
                     }}
                   />
                 </label>
-
-                {/* Export Source Code TXT (Exclusivo Administradores) */}
-                {isAdmin && (
-                  <a
-                    href="/SYNAPSE_CODIGO_COMPLETO.txt"
-                    download="SYNAPSE_CODIGO_COMPLETO.txt"
-                    onClick={() => setShowToolsMenu(false)}
-                    className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-xl transition-colors text-left cursor-pointer"
-                    title="Baixar todo o código-fonte do SYNAPSE em arquivo de texto único separado por blocos comentados"
-                  >
-                    <div className="flex items-center gap-2">
-                      <FileCode className="w-4 h-4 text-indigo-500" />
-                      <span>Baixar Código Completo (.txt)</span>
-                    </div>
-                    <span className="text-[9px] bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-mono px-1.5 py-0.5 rounded-md">
-                      .TXT
-                    </span>
-                  </a>
-                )}
 
                 {/* Settings toggle */}
                 <button

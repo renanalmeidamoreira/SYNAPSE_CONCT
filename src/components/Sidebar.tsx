@@ -8,7 +8,6 @@ import {
   ShieldCheck,
   Download,
   Upload,
-  FileCode,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -91,8 +90,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const handleOpenNotebookLM = () => {
-    const targetUrl = localStorage.getItem('synapse_notebooklm_url') || 'https://notebooklm.google.com';
-    window.dispatchEvent(new CustomEvent('open-inapp-web', { detail: { url: targetUrl, title: 'Google NotebookLM' } }));
+    // Link profundo honesto: NotebookLM direto no Google, janela externa
+    // acoplada. Sem conexão/API embutida no SYNAPSE.
+    let targetUrl = 'https://notebooklm.google.com';
+    try {
+      const stored = localStorage.getItem('synapse_notebooklm_url');
+      if (stored) {
+        const parsed = new URL(stored);
+        if (parsed.protocol === 'https:' && parsed.hostname === 'notebooklm.google.com') {
+          targetUrl = parsed.toString();
+        }
+      }
+    } catch {}
+    const availW = window.screen?.availWidth || 1280;
+    const availH = window.screen?.availHeight || 800;
+    const width = Math.max(480, Math.floor(availW * 0.5));
+    const win = window.open(
+      targetUrl,
+      'synapse_coupled_window',
+      `popup=yes,width=${width},height=${availH},left=${Math.max(0, availW - width)},top=0`
+    );
+    if (win) {
+      try { win.opener = null; } catch {}
+      win.focus();
+    } else {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    }
   };
 
   const isSwat = theme === 'swat';
@@ -425,7 +448,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {!isCollapsed && <span>Assistente IA Synapse</span>}
               </button>
 
-              {/* Google NotebookLM in-app */}
+              {/* Google NotebookLM (link externo) */}
               <button
                 onClick={handleOpenNotebookLM}
                 className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-left group ${
@@ -435,7 +458,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     ? 'text-rose-100 hover:bg-rose-950/60'
                     : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60'
                 }`}
-                title="Abrir Google NotebookLM Integrado"
+                title="Abrir Google NotebookLM em janela externa"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <BookOpen className={`w-4 h-4 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-emerald-400'}`} />
@@ -449,7 +472,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       ? 'bg-rose-500/15 text-rose-300'
                       : 'bg-emerald-500/10 text-emerald-500 dark:text-emerald-400'
                   }`}>
-                    In-App
+                    Externo
                   </span>
                 )}
               </button>
@@ -548,23 +571,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {!isCollapsed && <span>Exportar Backup (JSON)</span>}
               </button>
 
-              {isAdmin && (
-                <a
-                  href="/SYNAPSE_CODIGO_COMPLETO.txt"
-                  download="SYNAPSE_CODIGO_COMPLETO.txt"
-                  className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs transition-colors cursor-pointer text-left ${
-                    isSwat
-                      ? 'text-slate-300 hover:bg-cyan-950/50 hover:text-cyan-200'
-                      : isPink
-                      ? 'text-rose-200/90 hover:bg-rose-950/50 hover:text-rose-100'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-                  }`}
-                  title="Baixar Código-Fonte Completo (.txt)"
-                >
-                  <FileCode className={`w-3.5 h-3.5 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-indigo-400'}`} />
-                  {!isCollapsed && <span>Código Completo (.txt)</span>}
-                </a>
-              )}
             </div>
           )}
         </div>

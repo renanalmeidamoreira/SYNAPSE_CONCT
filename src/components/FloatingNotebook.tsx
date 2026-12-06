@@ -39,29 +39,47 @@ export const FloatingNotebook: React.FC<FloatingNotebookProps> = ({
   const [localNotes, setLocalNotes] = useState(notes);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'dirty'>('saved');
   const [lastSavedTime, setLastSavedTime] = useState<string>('');
-  const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const dirtyRef = useRef(false);
+  const latestTextRef = useRef(notes);
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
 
-  // Sync when outside notes change
+  // Só sincroniza de fora quando não há edição pendente — nunca reverte o
+  // texto que o estudante acabou de digitar.
   useEffect(() => {
-    setLocalNotes(notes);
+    if (!dirtyRef.current) {
+      setLocalNotes(notes);
+      latestTextRef.current = notes;
+    }
   }, [notes]);
+
+  // Ao fechar/desmontar com edição pendente, salva o texto mais recente.
+  useEffect(() => {
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+      if (dirtyRef.current) onSaveRef.current(latestTextRef.current);
+    };
+  }, []);
 
   // Handle saving
   const handlePerformSave = (textToSave: string) => {
-    setSaveStatus('saving');
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    latestTextRef.current = textToSave;
     onSave(textToSave);
-    setTimeout(() => {
-      setSaveStatus('saved');
-      setLastSavedTime(
-        new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      );
-    }, 400);
+    dirtyRef.current = false;
+    setSaveStatus('saved');
+    setLastSavedTime(
+      new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    );
   };
 
   // Debounced auto-save on typing (2.5 seconds)
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const newText = e.target.value;
+    dirtyRef.current = true;
+    latestTextRef.current = newText;
     setLocalNotes(newText);
     onChange(newText);
     setSaveStatus('dirty');
@@ -86,6 +104,8 @@ export const FloatingNotebook: React.FC<FloatingNotebookProps> = ({
     const insert = `\n${tag} `;
     const updated = before + insert + after;
 
+    dirtyRef.current = true;
+    latestTextRef.current = updated;
     setLocalNotes(updated);
     onChange(updated);
     setSaveStatus('dirty');
@@ -231,7 +251,7 @@ export const FloatingNotebook: React.FC<FloatingNotebookProps> = ({
           <span>{localNotes.split('\n').filter(Boolean).length} linhas</span>
         </div>
         <div className="text-[10px] text-slate-400 flex items-center gap-1">
-          <span>Sincronizado ao caderno da estação</span>
+          <span>Salva no caderno da estação</span>
         </div>
       </div>
     </div>

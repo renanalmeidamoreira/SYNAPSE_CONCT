@@ -2,54 +2,172 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Fase 0 (segurança e confiança):
+    // - Perfil, cursos e meta são privados: só o dono lê/escreve. Nem o
+    //   super admin lê dados privados de outro aluno por padrão; a gestão
+    //   dele é a whitelist. Acompanhamento de progresso, se um dia existir,
+    //   deve ser opt-in explícito do aluno, não acesso silencioso.
+    // - Whitelist: cada um lê só a própria entrada (e-mail do token,
+    //   case-insensitive); admin da whitelist e super admin leem a lista
+    //   para gestão; só o super admin escreve.
+    // - Sem leitura pública de test/connection nem de qualquer coleção:
+    //   o padrão é negar.
+    // Publicação é manual (Firebase Console ou firebase deploy --only
+    // firestore:rules); este arquivo sozinho não muda o banco no ar.
+
     function isAuthenticated() {
       return request.auth != null;
     }
 
+    function tokenEmail() {
+      return isAuthenticated()
+          && 'email' in request.auth.token
+          && request.auth.token.email is string
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
     function isSuperAdmin() {
-      return isAuthenticated() && (
-        request.auth.token.email != null && (
-          request.auth.token.email.matches('(?i)^r\\.fabulous\\.30@gmail\\.com$') ||
-          request.auth.token.email == 'R.Fabulous.30@gmail.com' ||
-          request.auth.token.email == 'r.fabulous.30@gmail.com'
+      return tokenEmail() == 'r.fabulous.30@gmail.com';
+    }
+
+    function isSelf(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function ownWhitelistPath() {
+      return /databases/$(database)/documents/authorizedUsers/$(tokenEmail());
+    }
+
+    function hasActiveWhitelistEntry() {
+      return tokenEmail() != ''
+        && exists(ownWhitelistPath())
+        && get(ownWhitelistPath()).data.status == 'active';
+    }
+
+    // Admin cadastrado na whitelist (role admin, ativo) pode ler a lista
+    // para gestão; escrever continua só do super admin.
+    function isWhitelistAdmin() {
+      return hasActiveWhitelistEntry()
+        && get(ownWhitelistPath()).data.role == 'admin';
+    }
+
+    // Papel que o perfil pode declarar na criação: vem da whitelist
+    // (fonte da verdade), nunca da vontade do cliente. Sem entrada ativa,
+    // o perfil nasce guest; super admin nasce admin.
+    function expectedProfileRole() {
+      return isSuperAdmin()
+        ? 'admin'
+        : hasActiveWhitelistEntry()
+          ? get(ownWhitelistPath()).data.role
+          : 'guest';
+    }
+
+    function isShortString(value, maxSize) {
+      return value is string && value.size() <= maxSize;
+    }
+
+    function isValidProfileCreate(userId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(
+          ['uid', 'email', 'displayName', 'photoURL', 'role', 'createdAt', 'lastLoginAt', 'theme']
         )
-      );
+        && d.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'lastLoginAt'])
+        && d.uid == userId
+        && d.uid == request.auth.uid
+        && isShortString(d.email, 254)
+        && d.email.lower() == tokenEmail()
+        && d.displayName is string
+        && d.displayName.size() >= 1
+        && d.displayName.size() <= 120
+        && (!('photoURL' in d) || isShortString(d.photoURL, 2048))
+        && d.role in ['admin', 'student', 'guest']
+        && d.role == expectedProfileRole()
+        && isShortString(d.createdAt, 40)
+        && isShortString(d.lastLoginAt, 40)
+        && (!('theme' in d) || d.theme in ['dark', 'light', 'swat', 'pink']);
     }
 
-    function isOwner(userId) {
-      return isAuthenticated() && (
-        request.auth.uid == userId || isSuperAdmin()
-      );
+    // uid/email/role/createdAt são imutáveis para o dono: update só pode
+    // tocar nos campos mutáveis, com tipos/tamanhos validados.
+    function isValidProfileUpdate() {
+      let d = request.resource.data;
+      return d.diff(resource.data).affectedKeys().hasOnly(
+          ['displayName', 'photoURL', 'theme', 'lastLoginAt']
+        )
+        && (!('displayName' in d)
+          || (d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 120))
+        && (!('photoURL' in d) || isShortString(d.photoURL, 2048))
+        && (!('theme' in d) || d.theme in ['dark', 'light', 'swat', 'pink'])
+        && (!('lastLoginAt' in d) || isShortString(d.lastLoginAt, 40));
     }
 
-    // Connectivity test document endpoint
-    match /test/{docId} {
-      allow read: if true;
+    function isValidWhitelistWrite(userEmail) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(
+          ['email', 'role', 'addedBy', 'addedAt', 'notes', 'status', 'revokedAt']
+        )
+        && d.keys().hasAll(['email', 'role', 'addedBy', 'addedAt', 'status'])
+        && isShortString(d.email, 254)
+        && d.email == userEmail
+        && d.email == d.email.lower()
+        && d.role in ['admin', 'student', 'guest']
+        && d.status in ['active', 'revoked']
+        && d.addedBy is string
+        && d.addedBy.size() >= 1
+        && d.addedBy.size() <= 254
+        && isShortString(d.addedAt, 40)
+        && (!('notes' in d) || isShortString(d.notes, 500))
+        && (!('revokedAt' in d) || isShortString(d.revokedAt, 40));
     }
 
-    // Authorized Users Whitelist Collection
+    // Whitelist de usuários autorizados (id do documento = e-mail minúsculo).
     match /authorizedUsers/{userEmail} {
-      // Authenticated users can check if their email or any email is authorized
-      allow read: if isAuthenticated();
-      // Super admin can add, update, or revoke access
-      allow create, update, delete: if isSuperAdmin();
+      allow get: if isSuperAdmin()
+        || isWhitelistAdmin()
+        || (tokenEmail() != '' && userEmail.lower() == tokenEmail());
+      allow list: if isSuperAdmin() || isWhitelistAdmin();
+      allow create, update: if isSuperAdmin() && isValidWhitelistWrite(userEmail);
+      allow delete: if isSuperAdmin();
     }
 
-    // User Profiles and nested user collections
+    // Perfil privado e dados privados do aluno: somente o dono.
+    // Visitante sem autenticação não acessa nada aqui.
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isOwner(userId);
-      allow delete: if isSuperAdmin();
+      allow get: if isSelf(userId);
+      allow list: if false;
+      allow create: if isSelf(userId) && isValidProfileCreate(userId);
+      allow update: if isSelf(userId) && isValidProfileUpdate();
+      allow delete: if isSelf(userId);
 
-      // Nested courses
       match /courses/{courseId} {
-        allow read, write: if isOwner(userId);
+        allow read, delete: if isSelf(userId);
+        allow create, update: if isSelf(userId)
+          && request.resource.data.userId == userId;
       }
 
-      // Nested metadata
       match /meta/{metaId} {
-        allow read, write: if isOwner(userId);
+        allow read, delete: if isSelf(userId);
+        allow create, update: if isSelf(userId)
+          && request.resource.data.keys().hasOnly(
+            ['userId', 'simulados', 'flashcards', 'notes', 'checklists']
+          )
+          && request.resource.data.userId == userId
+          && (!('simulados' in request.resource.data)
+            || request.resource.data.simulados is string)
+          && (!('flashcards' in request.resource.data)
+            || request.resource.data.flashcards is string)
+          && (!('notes' in request.resource.data)
+            || request.resource.data.notes is string)
+          && (!('checklists' in request.resource.data)
+            || request.resource.data.checklists is string);
       }
+    }
+
+    // Qualquer outra coleção/documento (inclui o antigo test/connection):
+    // negado por padrão.
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

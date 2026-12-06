@@ -1,3 +1,5 @@
+import { apiAuthHeaders } from './apiAuth';
+
 export interface LlamafileMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
@@ -29,12 +31,9 @@ export async function queryLlamafile(
     // 1. Tenta chamar o endpoint de chat proxy da API interna
     const proxyRes = await fetch('/api/ai/chat', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: await apiAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         messages,
-        endpoint: targetEndpoint,
         temperature: options?.temperature ?? 0.7,
         maxTokens: options?.maxTokens ?? 2048,
         model: options?.model || 'llamafile',

@@ -26,8 +26,9 @@ import {
   CheckCircle2,
   Edit3,
 } from 'lucide-react';
-import { ConcursosSearch } from './ConcursosSearch';
+import { ConcursosSearch, ConcursoResult } from './ConcursosSearch';
 import { callGeminiAPI } from '../utils/gemini';
+import { openCoupledWindow } from '../utils/media';
 
 interface DashboardProps {
   courses: CourseData[];
@@ -60,6 +61,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [pdfUrl, setPdfUrl] = useState('');
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractedData, setExtractedData] = useState<Partial<CourseData> | null>(null);
+  const [extractedTextPreview, setExtractedTextPreview] = useState('');
+  const [extractError, setExtractError] = useState('');
   const [step, setStep] = useState<'initial' | 'review'>('initial');
   
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
@@ -81,7 +84,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const handleOpenNotebookLM = () => {
     const targetUrl = localStorage.getItem('synapse_notebooklm_url') || notebookUrl || 'https://notebooklm.google.com';
-    window.dispatchEvent(new CustomEvent('open-notebooklm-bridge', { detail: { url: targetUrl } }));
+    if (!openCoupledWindow(targetUrl)) {
+      alert('Não foi possível abrir o NotebookLM: link inválido ou pop-ups bloqueados. Permita pop-ups e tente de novo.');
+    }
   };
   const [searchInitialStatus, setSearchInitialStatus] = useState<string>('todos');
   const [searchInitialBanca, setSearchInitialBanca] = useState<string>('Todas');
@@ -103,6 +108,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
     setPdfFile(null);
     setPdfUrl('');
     setExtractedData(null);
+    setExtractedTextPreview('');
+    setExtractError('');
     setStep('initial');
     setIsExtracting(false);
   };
@@ -124,15 +131,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
   };
 
   const handleExtractPDF = async () => {
-    if (!pdfFile && !pdfUrl) return;
+    setExtractError('');
+    if (!pdfFile) {
+      setExtractError(
+        'Edital não lido: o SYNAPSE não baixa o edital a partir do link. Abra a fonte, baixe o PDF oficial e selecione o arquivo aqui — ou preencha os dados manualmente.'
+      );
+      return;
+    }
     setIsExtracting(true);
     try {
-      let text = '';
-      if (pdfFile) {
-        text = await extractTextFromPDF(pdfFile);
-      } else if (pdfUrl) {
-        text = "Acesse o edital neste link e extraia as informações:\nURL DO EDITAL: " + pdfUrl;
-      }
+      const text = await extractTextFromPDF(pdfFile);
+      setExtractedTextPreview(text.slice(0, 1200));
       const prompt = `Analise o seguinte edital de concurso e extraia a estrutura completa.
 Texto do Edital:
 """
@@ -153,27 +162,45 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
     { "materia": "Nome da Disciplina", "questoes": 15, "peso": 2.0 }
   ]
 }`;
-
       const result = await callGeminiAPI(prompt, 'Você é um especialista em análise de edital. Retorne apenas JSON válido conforme instruído.');
       const cleanJson = result.replace(/```json/g, '').replace(/```/g, '').trim();
-      const parsed = JSON.parse(cleanJson);
-      
-      setExtractedData(parsed);
-      setNewBanca(parsed.banca || '');
-      setNewVagas(parsed.vagas || '');
-      if (parsed.cargo && !newTitle) {
-        setNewTitle(parsed.cargo);
+      let parsed: any;
+      try {
+        parsed = JSON.parse(cleanJson);
+      } catch {
+        throw new Error('A IA retornou JSON inválido. Nenhuma estação foi criada a partir disso; tente novamente ou preencha manualmente.');
       }
-      
-      // Auto-fill title if empty
-      if (!newTitle) {
-         setNewTitle('Edital Importado');
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('A IA retornou formato inesperado. Nenhuma estação foi criada a partir disso.');
       }
-      
+      const questoesValidas = Array.isArray(parsed.questoes)
+        ? parsed.questoes
+            .filter((q: any) => typeof q?.materia === 'string' && q.materia.trim() && Number.isFinite(Number(q.questoes)) && Number(q.questoes) > 0 && Number.isFinite(Number(q.peso)) && Number(q.peso) > 0)
+            .map((q: any, idx: number) => ({ id: `ai-q-${Date.now()}-${idx}`, materia: q.materia.trim(), questoes: Number(q.questoes), peso: Number(q.peso) }))
+        : [];
+      const etapasValidas = Array.isArray(parsed.etapas)
+        ? parsed.etapas
+            .filter((e: any) => typeof e?.nome === 'string' && e.nome.trim())
+            .map((e: any) => ({ nome: e.nome.trim(), caracter: typeof e.caracter === 'string' ? e.caracter : '', detalhes: typeof e.detalhes === 'string' ? e.detalhes : undefined }))
+        : [];
+      const cleaned: Partial<CourseData> & { cargo?: string } = {
+        banca: typeof parsed.banca === 'string' ? parsed.banca : '',
+        vagas: typeof parsed.vagas === 'string' ? parsed.vagas : '',
+        remuneracao: typeof parsed.remuneracao === 'string' ? parsed.remuneracao : undefined,
+        requisitos: typeof parsed.requisitos === 'string' ? parsed.requisitos : undefined,
+        resumoIA: typeof parsed.resumoIA === 'string' ? parsed.resumoIA : undefined,
+        etapas: etapasValidas,
+        questoes: questoesValidas,
+        cargo: typeof parsed.cargo === 'string' ? parsed.cargo : undefined,
+      };
+      setExtractedData(cleaned);
+      setNewBanca(cleaned.banca || '');
+      setNewVagas(cleaned.vagas || '');
+      if (cleaned.cargo && !newTitle) setNewTitle(cleaned.cargo);
       setStep('review');
-    } catch (err) {
-      console.error(err);
-      alert('Falha na extração por IA. Você pode preencher os dados manualmente e prosseguir.');
+    } catch (err: any) {
+      setExtractedData(null);
+      setExtractError(err?.message || 'Falha na extração. O edital não foi importado; preencha os dados manualmente se quiser prosseguir.');
     } finally {
       setIsExtracting(false);
     }
@@ -194,7 +221,8 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
          });
        }
     } else {
-       onCreateCourse(newTitle.trim(), newBanca.trim(), newVagas.trim(), extractedData || undefined);
+       const { cargo: _cargo, ...extra } = (extractedData || {}) as Partial<CourseData> & { cargo?: string };
+       onCreateCourse(newTitle.trim(), newBanca.trim(), newVagas.trim(), extractedData ? extra : undefined);
     }
     
     resetModal();
@@ -214,9 +242,20 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
             setSearchInitialBanca('Todas');
             setSearchInitialEstado('TODOS');
           }}
-          onImportEdital={(url) => {
+          onImportEdital={(url, concurso?: ConcursoResult) => {
             setShowConcursos(false);
             setPdfUrl(url);
+            setPdfFile(null);
+            setExtractedData(null);
+            setExtractedTextPreview('');
+            if (concurso) {
+              setNewTitle(`${concurso.orgao} — ${concurso.cargo}`);
+              setNewBanca(concurso.banca || '');
+              setNewVagas(concurso.vagas || '');
+            }
+            setExtractError(
+              'Link da fonte guardado, mas o edital NÃO foi lido a partir dele. Baixe o PDF oficial na fonte e selecione o arquivo, ou crie a estação com os dados pré-preenchidos e confira tudo no edital oficial.'
+            );
             setShowNewModal(true);
             setStep('initial');
           }}
@@ -263,7 +302,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
               <span>🔺 Minas Gerais (MG)</span>
             </button>
             <button
-              onClick={() => openRadarWithFilter('todos', 'Todas', 'TODOS')}
+              onClick={() => openRadarWithFilter('todos', 'Todas', 'BR')}
               className="bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
@@ -300,10 +339,10 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
           <div>
             <h2 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
               <Layers className="w-4 h-4 text-indigo-500" />
-              <span>Modelos Pré-Configurados de Estudo</span>
+              <span>Modelos de Demonstração (dados de exemplo)</span>
             </h2>
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400">1-clique para gerar</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">Demonstração — não é edital real e não duplica</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
@@ -328,7 +367,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
               className="w-full text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:hover:bg-indigo-900 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Gerar Estação Policial</span>
+              <span>Abrir demonstração Policial</span>
             </button>
           </div>
 
@@ -353,7 +392,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
               className="w-full text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:hover:bg-indigo-900 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Gerar Estação Administrativa</span>
+              <span>Abrir demonstração Administrativa</span>
             </button>
           </div>
 
@@ -378,7 +417,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
               className="w-full text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:hover:bg-indigo-900 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Gerar Estação Tribunais</span>
+              <span>Abrir demonstração Tribunais</span>
             </button>
           </div>
         </div>
@@ -423,11 +462,11 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
               <div className="flex items-center gap-2">
                 <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">Radar de Editais</h4>
                 <span className="text-[9px] bg-teal-500/10 text-teal-500 font-bold px-1.5 py-0.2 rounded-full border border-teal-500/20">
-                  Nacional
+                  Catálogo de exemplo
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Pesquise certames abertos e previstos em MG e esfera Federal com filtros por carreira.
+                Catálogo local de exemplo (MG/federais), sem sincronização verificada — confira sempre a fonte oficial.
               </p>
             </div>
           </div>
@@ -454,7 +493,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Cadernos oficiais, podcasts de áudio e sintetizador de fontes do Google.
+                Link externo oficial do Google (abre em janela acoplada; login direto lá).
               </p>
             </div>
           </div>
@@ -462,7 +501,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
             onClick={handleOpenNotebookLM}
             className="w-full text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <span>Acessar Caderno de Áudio</span>
+            <span>Abrir NotebookLM (janela acoplada)</span>
             <ExternalLink className="w-3.5 h-3.5 text-amber-500" />
           </button>
         </div>
@@ -484,12 +523,20 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
             Selecione uma estação para abrir a grade de estudos acoplada
           </p>
         </div>
-        <button
-          onClick={() => setShowConcursos(true)}
-          className="hidden md:flex items-center gap-2 bg-indigo-100 dark:bg-indigo-900/50 hover:bg-indigo-200 dark:hover:bg-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold text-xs px-4 py-2 rounded-xl transition-all"
-        >
-          <Search className="w-4 h-4" /> Buscar Concursos
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => { setEditCourseId(null); setShowNewModal(true); setStep('initial'); }}
+            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-4 py-2 rounded-xl transition-all shadow-md shadow-indigo-600/20"
+          >
+            <Plus className="w-4 h-4" /> Nova Estação
+          </button>
+          <button
+            onClick={() => setShowConcursos(true)}
+            className="hidden md:flex items-center gap-2 bg-indigo-100 dark:bg-indigo-900/50 hover:bg-indigo-200 dark:hover:bg-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold text-xs px-4 py-2 rounded-xl transition-all"
+          >
+            <Search className="w-4 h-4" /> Buscar Concursos
+          </button>
+        </div>
       </div>
 
       {courses.length === 0 ? (
@@ -550,8 +597,13 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                   <div className="flex items-center justify-between gap-2 mb-4">
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] font-bold text-cyan-400 bg-cyan-950/80 border border-cyan-800/80 px-2.5 py-1 rounded-full uppercase">
-                        {course.banca || 'Banca Geral'}
+                        {course.banca || 'Banca não informada'}
                       </span>
+                      {(course.isDemo || course.id.startsWith('estacao-')) && (
+                        <span className="text-[10px] font-bold text-amber-700 bg-amber-100 border border-amber-300 dark:text-amber-300 dark:bg-amber-950/60 dark:border-amber-800 px-2 py-1 rounded-full uppercase">
+                          Demonstração
+                        </span>
+                      )}
                     </div>
 
                     {/* Trash Button */}
@@ -611,7 +663,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                   {/* Progress Bar */}
                   <div className="mb-4">
                     <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
-                      <span className="text-slate-600 dark:text-slate-400">Progresso do Edital</span>
+                      <span className="text-slate-600 dark:text-slate-400">Materiais concluídos</span>
                       <span className="text-indigo-300 font-mono">{computedProgress}%</span>
                     </div>
                     <div className="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden p-0.5 border border-slate-300 dark:border-slate-700/50">
@@ -674,8 +726,22 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                   </div>
                 )}
                 {pdfUrl && !pdfFile && (
-                  <div className="mt-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center justify-center gap-1">
-                    <ExternalLink className="w-3.5 h-3.5" /> Link do Edital Adicionado
+                  <div className="mt-3 space-y-2">
+                    <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+                      Link da fonte guardado — o edital ainda NÃO foi lido a partir dele.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => { if (!openCoupledWindow(pdfUrl)) alert('Não foi possível abrir a fonte: pop-ups bloqueados.'); }}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" /> Abrir fonte em janela acoplada para baixar o PDF oficial
+                    </button>
+                  </div>
+                )}
+                {extractError && (
+                  <div className="mt-3 p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs rounded-xl text-left">
+                    {extractError}
                   </div>
                 )}
                 {(pdfFile || pdfUrl) && (
@@ -685,7 +751,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                     className="mt-3 w-full flex items-center justify-center gap-2 bg-indigo-600 dark:bg-indigo-600 hover:bg-indigo-500 dark:hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl transition-all disabled:opacity-50"
                   >
                     {isExtracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-amber-300" />}
-                    <span>{isExtracting ? 'Analisando Edital...' : 'Ler Edital com IA'}</span>
+                    <span>{isExtracting ? 'Analisando Edital...' : pdfFile ? 'Ler PDF do Edital com IA' : 'Por que o link não é lido?'}</span>
                   </button>
                 )}
               </div>
@@ -697,9 +763,15 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                   <h4 className="text-sm font-bold text-emerald-800 dark:text-emerald-400 mb-2 flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" /> Extração Concluída
                   </h4>
-                  <p className="text-xs text-emerald-700 dark:text-emerald-500 mb-3">Revise a estrutura extraída pela IA:</p>
+                  <p className="text-xs text-emerald-700 dark:text-emerald-500 mb-3">Revise a estrutura extraída pela IA antes de confirmar — nada foi salvo ainda:</p>
+                  {extractedTextPreview && (
+                    <div className="mb-3 p-2 bg-white/60 dark:bg-slate-950/60 rounded-lg">
+                      <p className="text-[10px] font-bold mb-1">Texto extraído do PDF (prévia):</p>
+                      <p className="text-[10px] whitespace-pre-wrap max-h-24 overflow-y-auto">{extractedTextPreview}</p>
+                    </div>
+                  )}
                   <div className="space-y-2 text-xs text-emerald-800 dark:text-emerald-300">
-                    <p><strong>Cargo:</strong> {extractedData.cargo || newTitle}</p>
+                    <p><strong>Cargo:</strong> {(extractedData as any).cargo || newTitle}</p>
                     <p><strong>Remuneração:</strong> {extractedData.remuneracao || 'Não informada'}</p>
                     <p><strong>Requisitos:</strong> {extractedData.requisitos || 'Não informados'}</p>
                     <p><strong>Banca:</strong> {extractedData.banca || newBanca}</p>

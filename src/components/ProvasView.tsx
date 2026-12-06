@@ -41,6 +41,7 @@ export const ProvasView: React.FC<ProvasViewProps> = ({
   const [aiNumQuestions, setAiNumQuestions] = useState(5);
   const [loadingAi, setLoadingAi] = useState(false);
   const [aiError, setAiError] = useState('');
+  const [showLocalBankOffer, setShowLocalBankOffer] = useState(false);
 
   const handleStartExam = (sim: SimuladoItem) => {
     setActiveExam(sim);
@@ -57,26 +58,28 @@ export const ProvasView: React.FC<ProvasViewProps> = ({
   const handleSubmitExam = () => {
     if (!activeExam) return;
 
+    // Questão anulada/sem gabarito não entra na correção (nem como acerto).
+    const corrigiveis = activeExam.questoes.filter(
+      (q) => !q.anulada && q.respostaCorreta !== null && q.respostaCorreta !== undefined
+    );
     let correct = 0;
-    activeExam.questoes.forEach((q) => {
-      if (userAnswers[q.id] === q.respostaCorreta) {
-        correct++;
-      }
+    corrigiveis.forEach((q) => {
+      if (userAnswers[q.id] === q.respostaCorreta) correct++;
     });
 
-    const scorePercent = Math.round((correct / activeExam.questoes.length) * 100);
+    const scorePercent =
+      corrigiveis.length > 0 ? Math.round((correct / corrigiveis.length) * 100) : null;
     setExamScore(scorePercent);
     setExamSubmitted(true);
 
-    // Save score in history
     const updated = simulados.map((s) => {
       if (s.id === activeExam.id) {
         return {
           ...s,
           status: 'completed' as const,
-          lastScore: scorePercent,
+          lastScore: scorePercent ?? undefined,
           correctAnswers: correct,
-          totalQuestions: activeExam.questoes.length,
+          totalQuestions: corrigiveis.length,
           dataRealizacao: new Date().toISOString().split('T')[0],
         };
       }
@@ -86,7 +89,7 @@ export const ProvasView: React.FC<ProvasViewProps> = ({
     onUpdateSimulados(updated);
   };
 
-  const CURATED_FALLBACK_QUESTIONS: Record<string, ExamQuestion[]> = {
+  const BANCO_LOCAL_EXEMPLO_QUESTOES: Record<string, ExamQuestion[]> = {
     'Direito Constitucional': [
       {
         id: 'cf-1',
@@ -175,15 +178,40 @@ export const ProvasView: React.FC<ProvasViewProps> = ({
     ],
   };
 
+  const localBankQuestions = BANCO_LOCAL_EXEMPLO_QUESTOES[aiMateria.trim()] || null;
+
+  const handleUseLocalBank = () => {
+    if (!localBankQuestions) return;
+    const stamp = Date.now();
+    const newQuestions = localBankQuestions.slice(0, aiNumQuestions).map((q, idx) => ({
+      ...q,
+      id: `q-banco-local-${stamp}-${idx}`,
+      // Matéria preservada exatamente como no banco — nunca renomeada.
+      materia: q.materia,
+    }));
+    const newSimulado: SimuladoItem = {
+      id: `sim-banco-local-${stamp}`,
+      title: `[Banco local de exemplo] ${aiMateria.trim()} (${newQuestions.length}Q)`,
+      dataCriacao: new Date().toISOString().split('T')[0],
+      status: 'pending',
+      source: 'banco-local-exemplo',
+      totalQuestions: newQuestions.length,
+      questoes: newQuestions,
+    };
+    onUpdateSimulados([newSimulado, ...simulados]);
+    setShowAiModal(false);
+    setShowLocalBankOffer(false);
+    setAiError('');
+    handleStartExam(newSimulado);
+  };
+
   const handleGenerateAiExam = async () => {
     setLoadingAi(true);
     setAiError('');
+    setShowLocalBankOffer(false);
 
     try {
-      let newQuestions: ExamQuestion[] = [];
-
-      try {
-        const prompt = `Gere um simulado com ${aiNumQuestions} questões de múltipla escolha para o concurso da Guarda Civil Municipal (GCM) / Carreiras Policiais focado na disciplina: "${aiMateria}".
+      const prompt = `Gere um simulado com ${aiNumQuestions} questões de múltipla escolha para a estação "${course.title}"${course.banca ? ` (banca ${course.banca})` : ''}, focado na disciplina: "${aiMateria}".
 Chave de resposta: index 0 para A, 1 para B, 2 para C, 3 para D.
 
 Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
@@ -196,47 +224,70 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
   }
 ]`;
 
-        const result = await callGeminiAPI(
-          prompt,
-          'Você é um elaborador sênior de provas de concursos públicos. Responda apenas com JSON válido.'
-        );
+      const result = await callGeminiAPI(
+        prompt,
+        'Você é um elaborador sênior de provas de concursos públicos. Responda apenas com JSON válido.'
+      );
 
-        const jsonStart = result.indexOf('[');
-        const jsonEnd = result.lastIndexOf(']');
-        if (jsonStart >= 0 && jsonEnd > jsonStart) {
-          const jsonString = result.substring(jsonStart, jsonEnd + 1);
-          const parsed = JSON.parse(jsonString);
-
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            newQuestions = parsed.map((item: any, idx: number) => ({
-              id: `ai-q-${Date.now()}-${idx}`,
-              materia: aiMateria,
-              enunciado: String(item.enunciado || `Questão ${idx + 1}`),
-              opcoes: Array.isArray(item.opcoes) ? item.opcoes.map(String) : ['A', 'B', 'C', 'D'],
-              respostaCorreta: Number(item.respostaCorreta) || 0,
-              explicacao: String(item.explicacao || 'Sem explicação disponível.'),
-            }));
-          }
-        }
-      } catch (aiFetchErr: any) {
-        console.warn('Gemini API indisponível, usando banco curado inteligente Synapse:', aiFetchErr);
+      const jsonStart = result.indexOf('[');
+      const jsonEnd = result.lastIndexOf(']');
+      if (jsonStart < 0 || jsonEnd <= jsonStart) {
+        throw new Error('A IA respondeu sem JSON de questões utilizável. Nenhum simulado foi criado.');
+      }
+      let parsed: any;
+      try {
+        parsed = JSON.parse(result.substring(jsonStart, jsonEnd + 1));
+      } catch {
+        throw new Error('A IA respondeu com JSON inválido. Nenhum simulado foi criado; tente novamente.');
+      }
+      if (!Array.isArray(parsed)) {
+        throw new Error('A IA respondeu em formato inesperado. Nenhum simulado foi criado.');
       }
 
-      // Fallback: If AI endpoint fails or returns empty, use curated question bank
+      // Validação estrita: questão sem enunciado/opções/gabarito válido é descartada,
+      // nunca "consertada" com resposta inventada.
+      const stamp = Date.now();
+      const newQuestions: ExamQuestion[] = [];
+      parsed.forEach((item: any, idx: number) => {
+        const opcoes = Array.isArray(item?.opcoes)
+          ? item.opcoes.map((o: any) => String(o).trim()).filter(Boolean)
+          : [];
+        const resposta = item?.respostaCorreta;
+        if (
+          typeof item?.enunciado !== 'string' ||
+          !item.enunciado.trim() ||
+          opcoes.length < 2 ||
+          !Number.isInteger(resposta) ||
+          resposta < 0 ||
+          resposta >= opcoes.length
+        ) {
+          return;
+        }
+        newQuestions.push({
+          id: `ai-q-${stamp}-${idx}`,
+          materia: aiMateria.trim(),
+          enunciado: item.enunciado.trim(),
+          opcoes,
+          respostaCorreta: resposta,
+          explicacao:
+            typeof item.explicacao === 'string' && item.explicacao.trim()
+              ? item.explicacao.trim()
+              : 'Sem explicação fornecida pela IA — confira o gabarito na fonte oficial.',
+        });
+      });
+
       if (newQuestions.length === 0) {
-        const fallbackList = CURATED_FALLBACK_QUESTIONS[aiMateria] || CURATED_FALLBACK_QUESTIONS['Direito Constitucional'];
-        newQuestions = fallbackList.slice(0, aiNumQuestions).map((q, idx) => ({
-          ...q,
-          id: `q-fallback-${Date.now()}-${idx}`,
-          materia: aiMateria,
-        }));
+        throw new Error(
+          'A IA não retornou nenhuma questão válida (enunciado, opções e gabarito). Nenhum simulado foi criado.'
+        );
       }
 
       const newSimulado: SimuladoItem = {
-        id: `sim-ai-${Date.now()}`,
-        title: `Simulado - ${aiMateria} (${newQuestions.length}Q)`,
+        id: `sim-ai-${stamp}`,
+        title: `Simulado IA - ${aiMateria.trim()} (${newQuestions.length}Q)`,
         dataCriacao: new Date().toISOString().split('T')[0],
         status: 'pending',
+        source: 'ia',
         totalQuestions: newQuestions.length,
         questoes: newQuestions,
       };
@@ -245,7 +296,10 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
       setShowAiModal(false);
       handleStartExam(newSimulado);
     } catch (err: any) {
-      setAiError(err.message || 'Erro ao gerar simulado.');
+      // Erro explícito. Banco local só é oferecido, rotulado e com a matéria
+      // exata — nunca entra disfarçado de IA nem com rótulo trocado.
+      setAiError(err?.message || 'Erro ao gerar simulado com IA. Nenhum simulado foi criado.');
+      setShowLocalBankOffer(!!localBankQuestions);
     } finally {
       setLoadingAi(false);
     }
@@ -350,7 +404,13 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
 
               <h4 className="text-base font-bold text-slate-800 dark:text-white mb-2">{sim.title}</h4>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Criado em {sim.dataCriacao} • Questões inéditas com gabarito comentado
+                Criado em {sim.dataCriacao}
+                {sim.source === 'banco-local-exemplo' && ' • Banco local de exemplo (não é IA nem prova oficial)'}
+                {sim.source === 'ia' && ' • Gerado por IA — confira o gabarito'}
+                {sim.source === 'manual' && ' • Manual (caderno de prova)'}
+                {sim.source === 'demonstracao' && ' • Demonstração'}
+                {sim.questoes.some((q) => q.anulada || q.respostaCorreta === null) &&
+                  ` • ${sim.questoes.filter((q) => q.anulada || q.respostaCorreta === null).length} anulada(s)/sem gabarito`}
               </p>
             </div>
 
@@ -399,7 +459,8 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
             <div className="space-y-6 max-h-[60vh] overflow-y-auto pr-2">
               {activeExam.questoes.map((q, idx) => {
                 const selectedOption = userAnswers[q.id];
-                const isCorrect = selectedOption === q.respostaCorreta;
+                const isAnulada = !!q.anulada || q.respostaCorreta === null || q.respostaCorreta === undefined;
+                const isCorrect = !isAnulada && selectedOption === q.respostaCorreta;
 
                 return (
                   <div key={q.id} className="p-5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-3">
@@ -409,7 +470,11 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                       </span>
                       {examSubmitted && (
                         <div>
-                          {isCorrect ? (
+                          {isAnulada ? (
+                            <span className="text-xs font-bold text-amber-400 flex items-center gap-1">
+                              <HelpCircle className="w-4 h-4" /> Anulada / sem gabarito
+                            </span>
+                          ) : isCorrect ? (
                             <span className="text-xs font-bold text-emerald-400 flex items-center gap-1">
                               <CheckCircle2 className="w-4 h-4" /> Correta
                             </span>
@@ -433,7 +498,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                           optStyle = 'bg-indigo-950 border-indigo-600 text-slate-800 dark:text-white font-semibold';
                         }
 
-                        if (examSubmitted) {
+                        if (examSubmitted && !isAnulada) {
                           if (optIdx === q.respostaCorreta) {
                             optStyle = 'bg-emerald-950/80 border-emerald-600 text-emerald-200 font-bold';
                           } else if (selectedOption === optIdx && !isCorrect) {
@@ -460,7 +525,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                     {examSubmitted && (
                       <div className="mt-3 p-3 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-300 space-y-1">
                         <span className="font-bold text-indigo-300 flex items-center gap-1">
-                          <BookOpen className="w-3.5 h-3.5" /> Gabarito Comentado:
+                          <BookOpen className="w-3.5 h-3.5" /> {isAnulada ? 'Sem gabarito:' : 'Gabarito Comentado:'}
                         </span>
                         <p className="leading-relaxed text-slate-600 dark:text-slate-400">{q.explicacao}</p>
                       </div>
@@ -472,10 +537,14 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
 
             {/* Footer Actions */}
             <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-4">
-              {examSubmitted && examScore !== null ? (
+              {examSubmitted ? (
                 <div className="flex items-center gap-3">
                   <span className="text-lg font-bold text-slate-800 dark:text-white">
-                    Pontuação: <span className="text-cyan-400 font-mono">{examScore}%</span>
+                    {examScore !== null ? (
+                      <>Pontuação: <span className="text-cyan-400 font-mono">{examScore}%</span></>
+                    ) : (
+                      'Sem questões corrigíveis (todas anuladas/sem gabarito)'
+                    )}
                   </span>
                 </div>
               ) : (
@@ -546,8 +615,22 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
               </div>
 
               {aiError && (
-                <div className="p-3 bg-rose-950/80 border border-rose-800 text-rose-300 text-xs rounded-xl">
-                  {aiError}
+                <div className="p-3 bg-rose-950/80 border border-rose-800 text-rose-300 text-xs rounded-xl space-y-2">
+                  <p>{aiError}</p>
+                  {showLocalBankOffer && localBankQuestions && (
+                    <button
+                      type="button"
+                      onClick={handleUseLocalBank}
+                      className="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs px-4 py-2 rounded-xl transition-all"
+                    >
+                      Usar banco local de exemplo de {aiMateria.trim()} ({Math.min(localBankQuestions.length, aiNumQuestions)}Q, não é IA)
+                    </button>
+                  )}
+                  {!localBankQuestions && (
+                    <p className="text-rose-200/80">
+                      Não há banco local de exemplo para "{aiMateria.trim()}" — nenhuma questão de outra matéria será substituída.
+                    </p>
+                  )}
                 </div>
               )}
 

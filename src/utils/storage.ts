@@ -127,14 +127,27 @@ export function addDailyTimeSeconds(sec: number) {
 }
 
 export function createUnifiedStation(type: 'policiais' | 'adm' | 'tribunais'): CourseData {
+  // Demonstração não duplica: se já existe (nova ou legada), devolve a mesma.
+  const existing = getCoursesFromStorage().find(
+    (c) => c.demoType === type || c.id.startsWith(`estacao-${type}-`)
+  );
+  if (existing) {
+    if (!existing.isDemo || existing.demoType !== type) {
+      const marked = { ...existing, isDemo: true, demoType: type };
+      saveCourse(marked);
+      return marked;
+    }
+    return existing;
+  }
   if (type === 'policiais') {
     const id = `estacao-policiais-${Date.now()}`;
     const course: CourseData = {
       id,
-      title: 'Estação Unificada Carreiras Policiais (GCM + Polícia Civil + PM)',
-      banca: 'VUNESP / IBFC / CEBRASPE',
-      vagas: '3.500+ Vagas Unificadas',
-      remuneracao: 'R$ 4.800,00 a R$ 8.900,00',
+      title: '[Demonstração] Carreiras Policiais (GCM + Polícia Civil + PM)',
+      isDemo: true,
+      demoType: 'policiais',
+      banca: 'Exemplo — confira o edital',
+      vagas: 'Exemplo — confira o edital',
       requisitos: 'Ensino Médio / Superior + CNH B',
       carreira: [
         'Guarda Civil Municipal (Segurança Pública Municipal)',
@@ -165,41 +178,11 @@ export function createUnifiedStation(type: 'policiais' | 'adm' | 'tribunais'): C
 2. Inviolabilidade das Comunicações e Sigilo Bancário/Fiscal.
 3. Prisão em Flagrante e Mandado Judicial Fundamentado.
 4. Direitos do Preso: Informação de direitos, direito ao silêncio e à assistência da família.`,
-          completed: true,
+          completed: false,
           createdAt: Date.now() - 300000,
         },
-        {
-          id: `mat-${Date.now()}-2`,
-          title: 'Videoaula: Crimes Contra a Administração Pública (CP Arts. 312 a 327)',
-          type: 'link',
-          // M5: link placeholder (rickroll) removido — aguardando videoaula real.
-          url: '',
-          category: 'Direito Penal',
-          completed: false,
-          createdAt: Date.now() - 200000,
-        },
-        {
-          id: `mat-${Date.now()}-3`,
-          title: 'Focus LMS: Videoaula de Código de Trânsito Brasileiro (CTB)',
-          type: 'focus',
-          url: 'https://moodle.focusconcursos.com.br/watch?entry_id=1_ctb2026',
-          entryId: '1_ctb2026',
-          partnerId: '2608811',
-          category: 'Legislação de Trânsito',
-          completed: false,
-          createdAt: Date.now() - 100000,
-        },
-        {
-          id: `mat-${Date.now()}-4`,
-          title: 'Caderno de Estudo Inteligente NotebookLM: Direito Processual Penal',
-          type: 'notebooklm',
-          url: 'https://notebooklm.google.com',
-          category: 'IA & Resumos',
-          completed: false,
-          createdAt: Date.now(),
-        },
       ],
-      progress: 25,
+      progress: 0,
       updatedAt: Date.now(),
     };
 
@@ -218,12 +201,11 @@ export function createUnifiedStation(type: 'policiais' | 'adm' | 'tribunais'): C
       list: [
         {
           id: `sim-${id}-1`,
-          title: 'Simulado Unificado 01 - Carreiras Policiais (Núcleo Comum)',
+          title: '[Demonstração] Simulado Unificado 01 - Carreiras Policiais (Núcleo Comum)',
           dataCriacao: new Date().toISOString().split('T')[0],
-          status: 'completed',
-          lastScore: 85,
+          status: 'pending',
+          source: 'demonstracao',
           totalQuestions: 2,
-          correctAnswers: 2,
           questoes: [
             {
               id: 'sq-p1',
@@ -275,7 +257,7 @@ export function createUnifiedStation(type: 'policiais' | 'adm' | 'tribunais'): C
     });
 
     saveMeta(id, 'notes', {
-      text: `CADERNO DE ESTUDOS UNIFICADO - CARREIRAS POLICIAIS (GCM + PC + PM)
+      text: `DEMONSTRAÇÃO (exemplo) — CADERNO DE ESTUDOS UNIFICADO - CARREIRAS POLICIAIS (GCM + PC + PM)
 
 📌 ESTRATÉGIA DE ESTUDO UNIFICADO:
 O núcleo de Direito Constitucional (Art. 5º e Art. 144) e Direito Penal (Crimes contra a Administração e contra a Pessoa) é 100% aproveitável entre GCM, Polícia Civil e Polícia Militar.
@@ -291,10 +273,11 @@ O núcleo de Direito Constitucional (Art. 5º e Art. 144) e Direito Penal (Crime
     const id = `estacao-adm-${Date.now()}`;
     const course: CourseData = {
       id,
-      title: 'Estação Unificada Carreiras Administrativas (INSS + PF Adm + Bancos)',
-      banca: 'CEBRASPE / FGV / Cesgranrio',
-      vagas: '5.000+ Vagas Unificadas',
-      remuneracao: 'R$ 4.200,00 a R$ 9.300,00',
+      title: '[Demonstração] Carreiras Administrativas (INSS + PF Adm + Bancos)',
+      isDemo: true,
+      demoType: 'adm',
+      banca: 'Exemplo — confira o edital',
+      vagas: 'Exemplo — confira o edital',
       requisitos: 'Ensino Médio / Superior Completo',
       carreira: [
         'Técnico do Seguro Social (INSS)',
@@ -325,32 +308,11 @@ I - Impessoalidade: Vedação à promoção pessoal e tratamento isonômico.
 M - Moralidade: Atuação com ética, boa-fé e probidade.
 P - Publicidade: Transparência dos atos oficiais (salvo sigilo constitucional).
 E - Eficiência: Busca por qualidade, presteza e rendimento funcional.`,
-          completed: true,
+          completed: false,
           createdAt: Date.now() - 300000,
         },
-        {
-          id: `mat-${Date.now()}-11`,
-          title: 'Focus LMS: Videoaula de Raciocínio Lógico & Porcentagem',
-          type: 'focus',
-          url: 'https://moodle.focusconcursos.com.br/watch?entry_id=1_rlmadm',
-          entryId: '1_rlmadm',
-          partnerId: '2608811',
-          category: 'Raciocínio Lógico',
-          completed: false,
-          createdAt: Date.now() - 200000,
-        },
-        {
-          id: `mat-${Date.now()}-12`,
-          title: 'Videoaula: Atendimento Qualificado & LGPD no Setor Público',
-          type: 'link',
-          // M5: link placeholder (rickroll) removido — aguardando videoaula real.
-          url: '',
-          category: 'Atendimento & Ética',
-          completed: false,
-          createdAt: Date.now() - 100000,
-        },
       ],
-      progress: 33,
+      progress: 0,
       updatedAt: Date.now(),
     };
 
@@ -364,9 +326,10 @@ E - Eficiência: Busca por qualidade, presteza e rendimento funcional.`,
       list: [
         {
           id: `sim-${id}-1`,
-          title: 'Simulado Unificado Carreiras Administrativas (Português + Admin)',
+          title: '[Demonstração] Simulado Unificado Carreiras Administrativas (Português + Admin)',
           dataCriacao: new Date().toISOString().split('T')[0],
           status: 'pending',
+          source: 'demonstracao',
           totalQuestions: 2,
           questoes: [
             {
@@ -402,7 +365,7 @@ E - Eficiência: Busca por qualidade, presteza e rendimento funcional.`,
     });
 
     saveMeta(id, 'notes', {
-      text: `CADERNO DE ESTUDOS UNIFICADO - CARREIRAS ADMINISTRATIVAS
+      text: `DEMONSTRAÇÃO (exemplo) — CADERNO DE ESTUDOS UNIFICADO - CARREIRAS ADMINISTRATIVAS
 
 📌 NÚCLEO COMUM:
 - Português, RLM, Informática e Direito Administrativo cobrem 70% da pontuação do INSS, PF Adm e Concursos Bancários.
@@ -415,10 +378,11 @@ E - Eficiência: Busca por qualidade, presteza e rendimento funcional.`,
     const id = `estacao-tribunais-${Date.now()}`;
     const course: CourseData = {
       id,
-      title: 'Estação Unificada Tribunais & MPU (TJ + TRT + MPU + Defensoria)',
-      banca: 'VUNESP / FCC / FGV',
-      vagas: '2.000+ Vagas Unificadas',
-      remuneracao: 'R$ 8.500,00 a R$ 14.800,00',
+      title: '[Demonstração] Tribunais & MPU (TJ + TRT + MPU + Defensoria)',
+      isDemo: true,
+      demoType: 'tribunais',
+      banca: 'Exemplo — confira o edital',
+      vagas: 'Exemplo — confira o edital',
       requisitos: 'Ensino Superior Completo (Qualquer Área ou Direito)',
       carreira: [
         'Escrevente Técnico Judiciário (TJ SP/RJ/MG)',
@@ -445,22 +409,11 @@ E - Eficiência: Busca por qualidade, presteza e rendimento funcional.`,
 1. Prazos Processuais: Contam-se somente em DIAS ÚTEIS (Art. 219 do CPC).
 2. Citação: Ato pelo qual se convoca o réu para integrar a relação processual.
 3. Intimação: Ato pelo qual se dá ciência de atos e termos do processo.`,
-          completed: true,
+          completed: false,
           createdAt: Date.now() - 200000,
         },
-        {
-          id: `mat-${Date.now()}-21`,
-          title: 'Focus LMS: Videoaula de Normas da Corregedoria Geral da Justiça',
-          type: 'focus',
-          url: 'https://moodle.focusconcursos.com.br/watch?entry_id=1_normastj',
-          entryId: '1_normastj',
-          partnerId: '2608811',
-          category: 'Normas da Corregedoria',
-          completed: false,
-          createdAt: Date.now() - 100000,
-        },
       ],
-      progress: 50,
+      progress: 0,
       updatedAt: Date.now(),
     };
 
@@ -474,12 +427,11 @@ E - Eficiência: Busca por qualidade, presteza e rendimento funcional.`,
       list: [
         {
           id: `sim-${id}-1`,
-          title: 'Simulado Unificado Tribunais (Processos e Direito)',
+          title: '[Demonstração] Simulado Unificado Tribunais (Processos e Direito)',
           dataCriacao: new Date().toISOString().split('T')[0],
-          status: 'completed',
-          lastScore: 90,
+          status: 'pending',
+          source: 'demonstracao',
           totalQuestions: 1,
-          correctAnswers: 1,
           questoes: [
             {
               id: 'sq-t1',
@@ -506,7 +458,7 @@ E - Eficiência: Busca por qualidade, presteza e rendimento funcional.`,
     });
 
     saveMeta(id, 'notes', {
-      text: `CADERNO DE ESTUDOS UNIFICADO - TRIBUNAIS E MPU
+      text: `DEMONSTRAÇÃO (exemplo) — CADERNO DE ESTUDOS UNIFICADO - TRIBUNAIS E MPU
 
 📌 NÚCLEO PROCESSUAL:
 - A disciplina de Direito Processual Civil e Penal é decisiva nas provas de Escrevente e Técnico Judiciário.

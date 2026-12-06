@@ -1,3 +1,13 @@
+import {
+  RATE_LIMITS,
+  applyCors,
+  authenticate,
+  enforceRateLimit,
+  sendApiError,
+} from '../_lib/security';
+
+// Apesar do nome histórico da rota, isto NÃO sincroniza nada: devolve o
+// catálogo local (seed) rotulado, sem timestamp de sincronização inventado.
 const SEED_CONCURSOS = [
   { orgao: 'Prefeitura de Belo Horizonte (PBH)', cargo: 'Professor, Técnico em Educação e Agente Administrativo', banca: 'Fundep', situacao: 'aberto', vagas: '115 Vagas', remuneracao: 'R$ 3.100,00 a R$ 6.800,00', uf: 'MG', dataLimiteInscricao: 'Inscrições Abertas', linkOficial: 'https://concursosnobrasil.com/concursos/mg/', resumo: 'Concurso da capital mineira com excelente plano de carreira.', fonte: 'Concursos no Brasil' },
   { orgao: 'Prefeitura de Contagem', cargo: 'Guarda Municipal, Agente e Professores', banca: 'Fundep', situacao: 'aberto', vagas: '272 Vagas', remuneracao: 'R$ 2.800,00 a R$ 7.200,00', uf: 'MG', dataLimiteInscricao: 'Inscrições Abertas', linkOficial: 'https://concursosnobrasil.com/concursos/mg/', resumo: 'Grande concurso na Região Metropolitana de Belo Horizonte.', fonte: 'Concursos no Brasil' },
@@ -10,16 +20,31 @@ const SEED_CONCURSOS = [
 ];
 
 export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  if (applyCors(req, res, 'GET, OPTIONS')) return;
+  try {
+    if (req.method !== 'GET') {
+      return res.status(405).json({
+        success: false,
+        erro: true,
+        error: { code: 'METHOD_NOT_ALLOWED', message: 'Método não permitido. Utilize GET.' },
+        mensagem: 'Método não permitido. Utilize GET.',
+      });
+    }
+    const auth = await authenticate(req, { required: false });
+    enforceRateLimit(req, res, 'concursos-auto-sync', auth, RATE_LIMITS.concursos);
 
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
+    return res.status(200).json({
+      erro: false,
+      data: SEED_CONCURSOS,
+      isSeed: true,
+      isFallback: true,
+      fonte: 'Catálogo local (seed) incluído no código do SYNAPSE',
+      coletadoEm: null,
+      syncedAt: null,
+      aviso:
+        'Catálogo local de demonstração (MG/federais), sem sincronização com portal oficial. Confira sempre o edital no link oficial.',
+    });
+  } catch (err) {
+    return sendApiError(res, err);
   }
-
-  return res.status(200).json({
-    erro: false,
-    data: SEED_CONCURSOS,
-    syncTimestamp: Date.now(),
-  });
 }

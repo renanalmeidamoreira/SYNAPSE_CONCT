@@ -14,7 +14,7 @@ import {
   createUnifiedStation,
   loadFromFirestore,
 } from './utils/storage';
-import { extractEmbedUrl, openCoupledWindow } from './utils/media';
+import { extractEmbedUrl, openCoupledWindow, isHttpUrl } from './utils/media';
 import { callGeminiAPI } from './utils/gemini';
 import { Header } from './components/Header';
 import { useAuth } from './components/AuthContext';
@@ -36,13 +36,14 @@ import { ConnectionsModal } from './components/ConnectionsModal';
 import { ServiceLoginModal } from './components/ServiceLoginModal';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
-export function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = (error) => reject(error);
-  });
+export async function fileToBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return `data:${file.type || 'application/octet-stream'};base64,${btoa(binary)}`;
 }
 
 interface ToastMessage {
@@ -72,6 +73,9 @@ export default function App() {
 
   // Modals & Floating Pomodoro
   const [showNewCourseModal, setShowNewCourseModal] = useState(false);
+  const [newCourseTitle, setNewCourseTitle] = useState('');
+  const [newCourseBanca, setNewCourseBanca] = useState('');
+  const [newCourseVagas, setNewCourseVagas] = useState('');
   const [showGeminiModal, setShowGeminiModal] = useState(false);
   const [showWorkspaceModal, setShowWorkspaceModal] = useState(false);
   const [showUserManagementModal, setShowUserManagementModal] = useState(false);
@@ -133,7 +137,7 @@ export default function App() {
 
     const handleOpenInAppWeb = (e: Event) => {
       const customEvent = e as CustomEvent<{ url: string; title?: string }>;
-      if (customEvent.detail && customEvent.detail.url) {
+      if (customEvent.detail && isHttpUrl(customEvent.detail.url)) {
         setInAppWebItem({
           url: customEvent.detail.url,
           title: customEvent.detail.title || 'Portal do Concurso',
@@ -281,13 +285,13 @@ export default function App() {
   );
 
   // Save Course Notes handler (saveCourseNotes)
-  const handleSaveCourseNotes = useCallback(() => {
+  // Salva EXATAMENTE o texto recebido via onSaveNotes(texto). Nunca lê o DOM:
+  // com o caderno flutuante aberto não há textarea na página e ler o DOM
+  // revertia a anotação para o texto antigo.
+  const handleSaveCourseNotes = useCallback((text?: string) => {
     const currentId = activeCourseIdRef.current || getActiveCourseId();
     if (!currentId) return;
-
-    const textarea = document.getElementById('cv-notes') as HTMLTextAreaElement | null;
-    const textToSave = textarea ? textarea.value : notesTextRef.current;
-
+    const textToSave = typeof text === 'string' ? text : notesTextRef.current;
     saveMeta(currentId, 'notes', { text: textToSave, updatedAt: Date.now() });
     setNotesText(textToSave);
     showToastRef.current('Caderno salvo!', 'success');
@@ -304,13 +308,13 @@ export default function App() {
     (window as any).extractEmbedUrl = extractEmbedUrl;
     (window as any).openCoupledWindow = (url: string) => {
       const ok = openCoupledWindow(url);
-      if (!ok) showToastRef.current('Permita pop-ups para abrir em janela acoplada.', 'warning');
+      if (!ok) showToastRef.current('Não foi possível abrir: link inválido ou pop-ups bloqueados.', 'warning');
       return ok;
     };
     (window as any).renderDashboard = refreshCourses;
     (window as any).showToast = showToastRef.current;
     (window as any).openInAppWeb = (url: string, title?: string) => {
-      setInAppWebItem({ url, title });
+      if (isHttpUrl(url)) setInAppWebItem({ url, title });
     };
   }, [handleCloseCourse, handleDeleteCourse, handleSaveCourseNotes, refreshCourses]);
 
@@ -335,7 +339,7 @@ export default function App() {
 
   const handleCreateCourse = (title: string, banca: string, vagas: string, extraData?: Partial<CourseData>) => {
     const newCourse: CourseData = {
-      id: `course-${Date.now()}`,
+      id: `course-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       title,
       banca,
       vagas,
@@ -353,10 +357,28 @@ export default function App() {
   };
 
   const handleLoadUnifiedModel = (type: 'policiais' | 'adm' | 'tribunais') => {
+    const existedBefore = getCoursesFromStorage().some(
+      (c) => c.demoType === type || c.id.startsWith(`estacao-${type}-`)
+    );
     const station = createUnifiedStation(type);
     refreshCourses();
     handleSelectCourse(station.id);
-    showToast(`Estação Unificada (${station.title}) criada e selecionada!`);
+    showToast(
+      existedBefore
+        ? 'Demonstração já existia — abrindo a mesma, sem duplicar.'
+        : 'Estação de demonstração criada (dados de exemplo, não é edital real).',
+      'info'
+    );
+  };
+
+  const handleSubmitGlobalNewCourse = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCourseTitle.trim()) return;
+    handleCreateCourse(newCourseTitle.trim(), newCourseBanca.trim(), newCourseVagas.trim());
+    setNewCourseTitle('');
+    setNewCourseBanca('');
+    setNewCourseVagas('');
+    setShowNewCourseModal(false);
   };
 
   return (
@@ -504,12 +526,77 @@ export default function App() {
           url={inAppWebItem.url}
           title={inAppWebItem.title}
           notesText={notesText}
-          onSaveNotes={(newNotes) => {
-            setNotesText(newNotes);
-            handleSaveCourseNotes();
-          }}
+          onSaveNotes={(newNotes) => handleSaveCourseNotes(newNotes)}
           onClose={() => setInAppWebItem(null)}
         />
+      )}
+
+      {/* Modal global de criação de estação — sempre acessível via Header/Sidebar/Dashboard,
+          inclusive para a segunda estação em diante. */}
+      {showNewCourseModal && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl">
+            <h3 className="text-xl font-bold text-slate-800 dark:text-white mb-2">Criar Nova Estação</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400 mb-6">
+              Crie a estação e depois importe o edital (PDF) ou cadastre os materiais dentro dela.
+            </p>
+            <form onSubmit={handleSubmitGlobalNewCourse} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-300 mb-1">
+                  Nome do Concurso / Estação *
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  placeholder="Ex: Polícia Civil / Inspetor 2026"
+                  value={newCourseTitle}
+                  onChange={(e) => setNewCourseTitle(e.target.value)}
+                  className="w-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-800 dark:text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-300 mb-1">
+                  Banca Organizadora
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: VUNESP, CEBRASPE, FGV"
+                  value={newCourseBanca}
+                  onChange={(e) => setNewCourseBanca(e.target.value)}
+                  className="w-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-800 dark:text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-300 mb-1">
+                  Número de Vagas
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: 150 + CR"
+                  value={newCourseVagas}
+                  onChange={(e) => setNewCourseVagas(e.target.value)}
+                  className="w-full bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-800 dark:text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-3 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setShowNewCourseModal(false)}
+                  className="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 transition-all"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm px-5 py-2.5 rounded-xl shadow-lg shadow-indigo-600/20 transition-all"
+                >
+                  Criar Estação
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* Gemini AI Assistant Modal */}

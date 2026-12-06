@@ -4,12 +4,12 @@ import {
   extractEmbedUrl,
   openCoupledWindow,
   openFloatingNotebookWindow,
-  supportsDocumentPiP,
-  isKnownFrameBlockedUrl,
+  buildKalturaEmbedUrl,
+  embedSandbox,
+  isHttpUrl,
+  isValidFocusEntryId,
 } from '../utils/media';
 import { FloatingNotebook } from './FloatingNotebook';
-import { WindowSnapAnimation } from './WindowSnapAnimation';
-import { getProviderBranding } from '../utils/providerBranding';
 import {
   X,
   ExternalLink,
@@ -18,15 +18,10 @@ import {
   BookOpen,
   FileText,
   Video,
-  Maximize2,
-  Sparkles,
-  GraduationCap,
-  ShieldCheck,
-  Lock,
   Pin,
   RotateCcw,
-  Layers,
   Info,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface MediaPanelProps {
@@ -48,8 +43,10 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
   const [isPiP, setIsPiP] = useState(false);
   const [showSnapHelp, setShowSnapHelp] = useState(false);
 
+  const notesDirtyRef = useRef(false);
   useEffect(() => {
-    setLocalNotes(courseNotes);
+    // Não reverte texto digitado (sidebar ou caderno flutuante) com a prop antiga.
+    if (!notesDirtyRef.current) setLocalNotes(courseNotes);
   }, [courseNotes]);
 
   // Clean up floating window on unmount if open
@@ -63,33 +60,34 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
     };
   }, [floatingWin]);
 
-  const rawUrl =
-    material.url ||
-    (material.entryId
-      ? `https://cdnapisec.kaltura.com/index.php/extwidget/preview/partner_id/${
-          material.partnerId || '2608811'
-        }/entry_id/${material.entryId}/embed/dynamic`
-      : '');
-
-  const embedUrl = extractEmbedUrl(rawUrl, material.partnerId || '2608811');
+  // Focus: Entry ID válido tem prioridade (embed oficial Kaltura).
+  // Sem Entry ID, usa a URL cadastrada como link direto (janela acoplada).
+  const focusEmbedUrl =
+    material.type === 'focus' || material.entryId
+      ? buildKalturaEmbedUrl(material.entryId, material.partnerId || '2608811')
+      : null;
+  const rawUrl = isHttpUrl(material.url) ? material.url!.trim() : '';
+  const embedUrl = focusEmbedUrl || (rawUrl ? extractEmbedUrl(rawUrl, material.partnerId || '2608811') : null);
+  const hasInvalidEntryId = !!material.entryId && !isValidFocusEntryId(material.entryId);
+  const hasText = material.type === 'text' && !!material.data?.trim();
 
   const handleSaveNotes = (textToSave?: string) => {
     const text = textToSave !== undefined ? textToSave : localNotes;
+    notesDirtyRef.current = false;
     setLocalNotes(text);
+    // Uma única via: onSaveNotes(texto). Nada de reler DOM nem salvar em dobro.
     onSaveNotes(text);
-    if (typeof (window as any).saveCourseNotes === 'function') {
-      (window as any).saveCourseNotes(text);
-    }
     setSaveToast(true);
     setTimeout(() => setSaveToast(false), 2500);
   };
 
   const handleCoupledOpen = () => {
-    if (rawUrl) {
-      const success = openCoupledWindow(rawUrl);
-      if (!success && (window as any).showToast) {
-        (window as any).showToast('Permita pop-ups para abrir em janela acoplada.', 'warning');
-      }
+    // Link direto da fonte; só com Entry ID (sem URL) abre o embed oficial.
+    const target = rawUrl || embedUrl || '';
+    if (!target) return;
+    const success = openCoupledWindow(target);
+    if (!success && (window as any).showToast) {
+      (window as any).showToast('Não foi possível abrir: link inválido ou pop-ups bloqueados.', 'warning');
     }
   };
 
@@ -165,7 +163,7 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {rawUrl && (
+          {(rawUrl || embedUrl) && (
             <>
               {/* Botão Conjugado: Aula + Caderno Flutuante Sempre no Topo */}
               <button
@@ -229,7 +227,7 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
       <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
         {/* Left Container: Media Player / Bridge UI */}
         <div id="mp-container" className="relative flex-1 bg-slate-50 dark:bg-slate-950 flex flex-col overflow-hidden border-r border-slate-200 dark:border-slate-800">
-          {material.type === 'text' ? (
+          {hasText ? (
             <div className="p-6 overflow-y-auto max-w-4xl mx-auto w-full text-slate-800 dark:text-slate-200 leading-relaxed text-sm space-y-4">
               <div className="border-b border-slate-200 dark:border-slate-800 pb-4 mb-4">
                 <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
@@ -238,33 +236,67 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
                 <h2 className="text-2xl font-bold text-slate-800 dark:text-white mt-1">{material.title}</h2>
               </div>
               <div className="whitespace-pre-wrap font-sans text-slate-800 dark:text-slate-300">
-                {material.data || 'Nenhum conteúdo de texto disponível.'}
+                {material.data}
               </div>
             </div>
           ) : embedUrl ? (
             <iframe
               src={embedUrl}
+              sandbox={embedSandbox(embedUrl)}
+              referrerPolicy="strict-origin-when-cross-origin"
               allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+              allowFullScreen
               className="w-full h-full border-0 absolute inset-0"
               title={material.title}
             />
-          ) : isKnownFrameBlockedUrl(rawUrl) ? (
-            <WindowSnapAnimation
-              url={rawUrl}
-              title={material.title}
-              category={material.category}
-              onOpenCoupled={handleCoupledOpen}
-              onOpenExternal={() => window.open(rawUrl, '_blank', 'noopener,noreferrer')}
-            />
+          ) : rawUrl ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-center p-8 space-y-4">
+              <Globe className="w-12 h-12 text-indigo-500" />
+              <div className="space-y-1 max-w-md">
+                <h4 className="text-base font-bold text-slate-800 dark:text-white">Fonte externa — abre fora do player</h4>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Este link não é um embed oficial permitido (YouTube, Drive preview ou Focus/Kaltura),
+                  então o SYNAPSE não o embute. Abra por link direto em janela acoplada e faça login
+                  direto no provedor (Drive/Focus), com a sua conta.
+                </p>
+                <p className="text-[11px] font-mono text-slate-500 break-all">{rawUrl}</p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  onClick={handleCoupledOpen}
+                  className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-all cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Abrir em janela acoplada</span>
+                </button>
+                <button
+                  onClick={() => window.open(rawUrl, '_blank', 'noopener,noreferrer')}
+                  className="flex items-center gap-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold px-4 py-2.5 rounded-xl transition-all cursor-pointer"
+                >
+                  <span>Abrir em nova guia</span>
+                </button>
+              </div>
+            </div>
           ) : (
-            <iframe
-              src={embedUrl || rawUrl}
-              referrerPolicy="no-referrer-when-downgrade"
-              allow="clipboard-read; clipboard-write; autoplay; fullscreen; encrypted-media; picture-in-picture; publickey-credentials-get *; identity-credentials-get *; camera; microphone; storage-access *"
-              allowFullScreen
-              className="w-full h-full border-0 absolute inset-0 bg-white"
-              title={material.title}
-            />
+            <div className="flex-1 flex flex-col items-center justify-center text-center p-8 space-y-4">
+              <AlertTriangle className="w-12 h-12 text-amber-500" />
+              <div className="space-y-1 max-w-md">
+                <h4 className="text-base font-bold text-slate-800 dark:text-white">Material sem fonte cadastrada</h4>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {hasInvalidEntryId
+                    ? `O Entry ID do Focus cadastrado ("${material.entryId}") é inválido e não há URL válida. Corrija o cadastro na Grade: informe um Entry ID válido (ex.: 1_abc12345) ou o link direto da aula no Focus.`
+                    : material.type === 'text'
+                      ? 'Este material de texto está vazio. Corrija o cadastro na Grade e cole o conteúdo.'
+                      : 'Este material não tem URL nem Entry ID válido, por isso não há player para abrir. Corrija o cadastro na Grade informando o link (Drive/YouTube/Focus) ou o Entry ID.'}
+                </p>
+              </div>
+              <button
+                onClick={onClose}
+                className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-all cursor-pointer"
+              >
+                Fechar e corrigir na Grade
+              </button>
+            </div>
           )}
         </div>
 
@@ -334,7 +366,7 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
               <textarea
                 id="cv-notes"
                 value={localNotes}
-                onChange={(e) => setLocalNotes(e.target.value)}
+                onChange={(e) => { notesDirtyRef.current = true; setLocalNotes(e.target.value); }}
                 placeholder="Digite aqui suas anotações, mapas mentais ou pontos importantes deste material..."
                 className="w-full flex-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 text-xs md:text-sm text-slate-800 dark:text-slate-200 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-500 resize-none font-mono"
               />
@@ -363,7 +395,7 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({
           title={material.title}
           category={material.category}
           notes={localNotes}
-          onChange={(text) => setLocalNotes(text)}
+          onChange={(text) => { notesDirtyRef.current = true; setLocalNotes(text); }}
           onSave={(text) => handleSaveNotes(text)}
           onClose={handleCloseFloatingNotebook}
         />

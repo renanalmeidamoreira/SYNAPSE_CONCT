@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CourseData, QuestionStructure } from '../types';
 import { callGeminiAPI } from '../utils/gemini';
+import { extractTextFromPDF } from '../utils/pdfParser';
 import {
   FileText,
   Calculator,
@@ -28,6 +29,9 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, onUpdateCourse }
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [loadingAi, setLoadingAi] = useState(false);
   const [aiError, setAiError] = useState('');
+  const [pendingQuestoes, setPendingQuestoes] = useState<QuestionStructure[] | null>(null);
+  const [extractedPreview, setExtractedPreview] = useState('');
+  const [extractedSource, setExtractedSource] = useState('');
 
   // Local state for editing subjects
   const [showAddSubject, setShowAddSubject] = useState(false);
@@ -78,16 +82,40 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, onUpdateCourse }
     onUpdateCourse(updated);
   };
 
+  const closeAiModal = () => {
+    setShowAiModal(false);
+    setPdfFile(null);
+    setRawText('');
+    setAiError('');
+    setPendingQuestoes(null);
+    setExtractedPreview('');
+    setExtractedSource('');
+  };
+
   const handleParseEditalAi = async () => {
-    if (!rawText.trim()) return;
+    if (!rawText.trim() && !pdfFile) return;
     setLoadingAi(true);
     setAiError('');
+    setPendingQuestoes(null);
 
     try {
+      // PDF do edital: extrai o texto de verdade antes de chamar a IA.
+      let sourceText = rawText.trim();
+      let sourceName = 'texto colado';
+      if (pdfFile) {
+        sourceText = await extractTextFromPDF(pdfFile);
+        sourceName = pdfFile.name;
+      }
+      if (!sourceText.trim()) {
+        throw new Error('Edital não lido: nenhum texto foi extraído. Nada foi alterado.');
+      }
+      setExtractedSource(sourceName);
+      setExtractedPreview(sourceText.slice(0, 1200));
+
       const prompt = `Analise o seguinte texto de edital de concurso e extraia a estrutura de disciplinas, quantidade de questões e pesos em formato JSON.
 Texto do Edital:
 """
-${rawText}
+${sourceText.slice(0, 150000)}
 """
 
 Responda ESTRITAMENTE em formato JSON com o seguinte schema:
@@ -102,39 +130,62 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
 
       const jsonStart = result.indexOf('[');
       const jsonEnd = result.lastIndexOf(']');
-      if (jsonStart >= 0 && jsonEnd > jsonStart) {
-        const jsonString = result.substring(jsonStart, jsonEnd + 1);
-        const parsed = JSON.parse(jsonString);
-
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const newQuestoes: QuestionStructure[] = parsed.map((item: any, idx: number) => ({
-            id: `ai-q-${Date.now()}-${idx}`,
-            materia: String(item.materia || `Disciplina ${idx + 1}`),
-            questoes: Number(item.questoes) || 10,
-            peso: Number(item.peso) || 1.0,
-          }));
-
-          onUpdateCourse({
-            ...course,
-            questoes: newQuestoes,
-          });
-          setShowAiModal(false);
-          setRawText('');
-        }
-      } else {
-        throw new Error('Não foi possível extrair a tabela do texto fornecido.');
+      if (jsonStart < 0 || jsonEnd <= jsonStart) {
+        throw new Error('A IA não retornou a tabela de disciplinas em JSON. Nada foi alterado.');
       }
+      let parsed: any;
+      try {
+        parsed = JSON.parse(result.substring(jsonStart, jsonEnd + 1));
+      } catch {
+        throw new Error('A IA retornou JSON inválido. Nada foi alterado; tente novamente.');
+      }
+      if (!Array.isArray(parsed)) {
+        throw new Error('A IA retornou formato inesperado. Nada foi alterado.');
+      }
+
+      const stamp = Date.now();
+      const valid: QuestionStructure[] = [];
+      parsed.forEach((item: any, idx: number) => {
+        const materia = typeof item?.materia === 'string' ? item.materia.trim() : '';
+        const questoes = Number(item?.questoes);
+        const peso = Number(item?.peso);
+        if (!materia || !Number.isFinite(questoes) || questoes <= 0 || !Number.isFinite(peso) || peso <= 0) {
+          return;
+        }
+        valid.push({ id: `ai-q-${stamp}-${idx}`, materia, questoes, peso });
+      });
+      if (valid.length === 0) {
+        throw new Error(
+          'Nenhuma disciplina válida foi extraída (nome, questões e peso). Nada foi alterado — confira se o texto é mesmo o edital.'
+        );
+      }
+
+      // Prévia: nada é salvo até o estudante confirmar substituir ou mesclar.
+      setPendingQuestoes(valid);
     } catch (err: any) {
-      setAiError(err.message || 'Erro ao processar edital com IA.');
+      setAiError(err?.message || 'Erro ao processar edital. Nada foi alterado.');
     } finally {
       setLoadingAi(false);
     }
   };
 
+  const confirmPendingQuestoes = (mode: 'replace' | 'merge') => {
+    if (!pendingQuestoes) return;
+    if (mode === 'replace') {
+      onUpdateCourse({ ...course, questoes: pendingQuestoes });
+    } else {
+      const existingNames = new Set(questionsList.map((q) => q.materia.trim().toLowerCase()));
+      const additions = pendingQuestoes.filter(
+        (q) => !existingNames.has(q.materia.trim().toLowerCase())
+      );
+      onUpdateCourse({ ...course, questoes: [...questionsList, ...additions] });
+    }
+    closeAiModal();
+  };
 
   const hasEditalData = course.resumoIA || course.banca || course.vagas || course.remuneracao || (course.questoes && course.questoes.length > 0) || (course.etapas && course.etapas.length > 0);
 
-  if (!hasEditalData) {
+  if (!hasEditalData && !showAiModal) {
     return (
       <div className="flex flex-col items-center justify-center py-20 px-4 text-center animate-in fade-in duration-300">
         <div className="w-16 h-16 bg-slate-100 dark:bg-slate-900 rounded-full flex items-center justify-center mb-4">
@@ -149,7 +200,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
           className="flex items-center gap-2 bg-indigo-600 dark:bg-indigo-600 hover:bg-indigo-500 dark:hover:bg-indigo-500 text-white font-bold px-6 py-3 rounded-xl transition-all shadow-lg shadow-indigo-500/20"
         >
           <Sparkles className="w-5 h-5 text-amber-300" />
-          <span>Extrair Edital (Texto) com IA</span>
+          <span>Extrair Edital (PDF ou texto) com IA</span>
         </button>
       </div>
     );
@@ -167,7 +218,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
           <div className="relative z-10">
             <h3 className="text-xl font-bold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-              Resumo Estratégico do Edital
+              Resumo salvo do Edital (confira no edital oficial)
             </h3>
             <div className="prose prose-sm dark:prose-invert max-w-none text-slate-800 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
               {course.resumoIA}
@@ -491,16 +542,63 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                 {aiError}
               </div>
             )}
+
+            {extractedPreview && (
+              <div className="mb-4 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl">
+                <p className="text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Texto extraído de: {extractedSource} (prévia)
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-pre-wrap max-h-28 overflow-y-auto">
+                  {extractedPreview}
+                </p>
+              </div>
+            )}
+
+            {pendingQuestoes && (
+              <div className="mb-4 p-4 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 rounded-xl">
+                <h4 className="text-sm font-bold text-emerald-800 dark:text-emerald-400 mb-1">
+                  Prévia — {pendingQuestoes.length} disciplina(s) extraída(s)
+                </h4>
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-500 mb-2">
+                  Nada foi salvo ainda. Confira e escolha substituir as disciplinas atuais ou mesclar (adicionar as novas).
+                </p>
+                <ul className="text-xs text-emerald-800 dark:text-emerald-300 space-y-1 max-h-40 overflow-y-auto mb-3">
+                  {pendingQuestoes.map((q) => (
+                    <li key={q.id}>
+                      {q.materia} <span className="opacity-70">({q.questoes}Q, peso {q.peso})</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => confirmPendingQuestoes('merge')}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2 rounded-xl transition-all"
+                  >
+                    Mesclar com as atuais
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => confirmPendingQuestoes('replace')}
+                    className="bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs px-4 py-2 rounded-xl transition-all"
+                  >
+                    Substituir disciplinas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingQuestoes(null)}
+                    className="text-xs font-semibold text-slate-600 dark:text-slate-400 px-3 py-2"
+                  >
+                    Descartar prévia
+                  </button>
+                </div>
+              </div>
+            )}
             
             <div className="flex items-center justify-end gap-3">
               <button
                 type="button"
-                onClick={() => {
-                  setShowAiModal(false);
-                  setPdfFile(null);
-                  setRawText('');
-                  setAiError('');
-                }}
+                onClick={closeAiModal}
                 className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-slate-200 dark:bg-slate-800 transition-all"
               >
                 Cancelar

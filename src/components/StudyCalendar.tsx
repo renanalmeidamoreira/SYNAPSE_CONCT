@@ -32,63 +32,25 @@ export interface StudyEvent {
 
 const STORAGE_KEY = 'synapse_study_agenda_events';
 
-const INITIAL_EVENTS: StudyEvent[] = [
-  {
-    id: 'evt-1',
-    title: 'Direito Constitucional - Direitos Fundamentais (Art. 5º)',
-    subject: 'Direito Constitucional',
-    type: 'study',
-    date: new Date().toISOString().split('T')[0],
-    startTime: '08:30',
-    durationMinutes: 60,
-    completed: true,
-    notes: 'Focar nos incisos sobre inviolabilidade de domicílio e sigilo das comunicações.',
-  },
-  {
-    id: 'evt-2',
-    title: 'Flashcards Diários - Lei 8.112/90',
-    subject: 'Direito Administrativo',
-    type: 'review',
-    date: new Date().toISOString().split('T')[0],
-    startTime: '10:00',
-    durationMinutes: 30,
-    completed: false,
-    notes: 'Revisão ativa com 25 repetições espaçadas.',
-  },
-  {
-    id: 'evt-3',
-    title: 'Resolução de 30 Questões - Raciocínio Lógico & Tabela Verdade',
-    subject: 'Raciocínio Lógico',
-    type: 'study',
-    date: new Date().toISOString().split('T')[0],
-    startTime: '14:00',
-    durationMinutes: 45,
-    completed: false,
-  },
-  {
-    id: 'evt-4',
-    title: 'Simulado Rápido de Português - FGV / Cebraspe',
-    subject: 'Língua Portuguesa',
-    type: 'simulado',
-    date: new Date().toISOString().split('T')[0],
-    startTime: '16:00',
-    durationMinutes: 40,
-    completed: false,
-    notes: 'Foco em crase, concordância e reescrita de frases.',
-  },
-];
+// IDs das tarefas de exemplo antigas: removidas na leitura para não
+// ressuscitarem como se fossem agenda do estudante.
+const LEGACY_EXAMPLE_EVENT_IDS = new Set(['evt-1', 'evt-2', 'evt-3', 'evt-4']);
+
+export function loadStudyEvents(): StudyEvent[] {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((ev) => ev && !LEGACY_EXAMPLE_EVENT_IDS.has(ev.id));
+      }
+    }
+  } catch (e) {}
+  return [];
+}
 
 export const StudyCalendar: React.FC = () => {
-  const [events, setEvents] = useState<StudyEvent[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return INITIAL_EVENTS;
-  });
+  const [events, setEvents] = useState<StudyEvent[]>(() => loadStudyEvents());
 
   const [selectedDate, setSelectedDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [filterType, setFilterType] = useState<string>('all');
@@ -114,7 +76,8 @@ export const StudyCalendar: React.FC = () => {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
-            setEvents((prev) => (JSON.stringify(prev) === raw ? prev : parsed));
+            const cleaned = parsed.filter((ev: any) => ev && !LEGACY_EXAMPLE_EVENT_IDS.has(ev.id));
+            setEvents((prev) => (JSON.stringify(prev) === JSON.stringify(cleaned) ? prev : cleaned));
           }
         }
       } catch (err) {}
@@ -629,16 +592,7 @@ export const StudyCalendar: React.FC = () => {
 };
 
 export const StudyAgendaCompactWidget: React.FC<{ onOpenFullCalendar?: () => void }> = ({ onOpenFullCalendar }) => {
-  const [events, setEvents] = useState<StudyEvent[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return INITIAL_EVENTS;
-  });
+  const [events, setEvents] = useState<StudyEvent[]>(() => loadStudyEvents());
 
   useEffect(() => {
     const handleSync = (e: any) => {
@@ -648,7 +602,7 @@ export const StudyAgendaCompactWidget: React.FC<{ onOpenFullCalendar?: () => voi
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
-            setEvents(parsed);
+            setEvents(parsed.filter((ev: any) => ev && !LEGACY_EXAMPLE_EVENT_IDS.has(ev.id)));
           }
         }
       } catch (err) {}

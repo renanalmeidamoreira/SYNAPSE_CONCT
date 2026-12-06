@@ -1,6 +1,20 @@
-import { useState, useEffect, useCallback } from 'react';
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup } from 'firebase/auth';
 import { auth } from '../lib/firebase';
+import {
+  TOKEN_CHANGED_EVENT,
+  YOUTUBE_SCOPES,
+  clearAllTokens,
+  clearToken,
+  getTokenRecord,
+  storeToken,
+} from '../utils/tokenStore';
+import { ensureLocalNamespace } from '../utils/localData';
+import {
+  AUTH_RECHECK_EVENT,
+  clearOAuthInProgress,
+  markOAuthInProgress,
+} from '../components/AuthContext';
 
 export interface GoogleMusicAuthState {
   isAuthenticated: boolean;
@@ -10,92 +24,117 @@ export interface GoogleMusicAuthState {
   userEmail: string | null;
 }
 
-const GOOGLE_MUSIC_TOKEN_KEY = 'synapse_google_music_token';
-const GOOGLE_MUSIC_EMAIL_KEY = 'synapse_google_music_email';
+const DISCONNECTED: GoogleMusicAuthState = {
+  isAuthenticated: false,
+  accessToken: null,
+  isLoading: false,
+  error: null,
+  userEmail: null,
+};
 
+/**
+ * Música/YouTube usa o mesmo tokenStore do restante do app: um único token
+ * da ferramenta 'youtube' (escopo youtube.readonly), com validade registrada
+ * e vinculado ao uid. Token base profile+email nunca autentica aqui, e token
+ * expirado ou de outra conta é ignorado/apagado.
+ */
 export function useGoogleMusicAuth() {
-  const [authState, setAuthState] = useState<GoogleMusicAuthState>(() => {
-    try {
-      const savedToken = localStorage.getItem(GOOGLE_MUSIC_TOKEN_KEY);
-      const savedEmail = localStorage.getItem(GOOGLE_MUSIC_EMAIL_KEY);
-      return {
-        isAuthenticated: Boolean(savedToken),
-        accessToken: savedToken,
-        isLoading: false,
-        error: null,
-        userEmail: savedEmail,
-      };
-    } catch {
-      return {
-        isAuthenticated: false,
-        accessToken: null,
-        isLoading: false,
-        error: null,
-        userEmail: null,
-      };
-    }
-  });
+  const [authState, setAuthState] = useState<GoogleMusicAuthState>(DISCONNECTED);
+  const uidRef = useRef<string | null>(null);
 
-  const checkExistingToken = useCallback(() => {
-    try {
-      const token = localStorage.getItem(GOOGLE_MUSIC_TOKEN_KEY);
-      const email = localStorage.getItem(GOOGLE_MUSIC_EMAIL_KEY);
-      if (token) {
-        setAuthState({
-          isAuthenticated: true,
-          accessToken: token,
-          isLoading: false,
-          error: null,
-          userEmail: email,
-        });
-      }
-    } catch (err) {
-      if (process.env.NODE_ENV !== 'production') {
-        console.warn('Erro ao carregar token Google Music:', err);
-      }
+  const refreshFromStore = useCallback(() => {
+    const uid = uidRef.current;
+    if (!uid) {
+      setAuthState((prev) => (prev.isLoading ? prev : DISCONNECTED));
+      return;
     }
+    const record = getTokenRecord('youtube', { uid, requiredScopes: YOUTUBE_SCOPES });
+    if (!record) {
+      setAuthState((prev) => (prev.isLoading ? prev : DISCONNECTED));
+      return;
+    }
+    setAuthState({
+      isAuthenticated: true,
+      accessToken: record.accessToken,
+      isLoading: false,
+      error: null,
+      userEmail: record.email,
+    });
   }, []);
 
+  // Só expõe o token quando a sessão Firebase confirma ser o mesmo usuário.
   useEffect(() => {
-    checkExistingToken();
-  }, [checkExistingToken]);
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      uidRef.current = currentUser?.uid || null;
+      refreshFromStore();
+    });
+    const onTokensChanged = () => refreshFromStore();
+    window.addEventListener(TOKEN_CHANGED_EVENT, onTokensChanged);
+    window.addEventListener('focus', onTokensChanged);
+    const intervalId = setInterval(onTokensChanged, 30 * 1000);
+    return () => {
+      unsubscribe();
+      window.removeEventListener(TOKEN_CHANGED_EVENT, onTokensChanged);
+      window.removeEventListener('focus', onTokensChanged);
+      clearInterval(intervalId);
+    };
+  }, [refreshFromStore]);
 
   const loginGoogleMusic = async (): Promise<string | null> => {
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'consent' });
-      provider.addScope('https://www.googleapis.com/auth/youtube.readonly');
+      YOUTUBE_SCOPES.forEach((scope) => provider.addScope(scope));
 
+      // Segura a troca de namespace do AuthContext até o token ser guardado.
+      markOAuthInProgress();
       const result = await signInWithPopup(auth, provider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       const token = credential?.accessToken || null;
       const email = result.user?.email || null;
 
-      if (token) {
-        try {
-          localStorage.setItem(GOOGLE_MUSIC_TOKEN_KEY, token);
-          localStorage.setItem('synapse_youtube_token', token);
-          if (email) localStorage.setItem(GOOGLE_MUSIC_EMAIL_KEY, email);
-        } catch (storageErr) {
-          if (process.env.NODE_ENV !== 'production') {
-            console.warn('Erro ao persistir token Google Music:', storageErr);
-          }
-        }
-
-        setAuthState({
-          isAuthenticated: true,
-          accessToken: token,
-          isLoading: false,
-          error: null,
-          userEmail: email,
-        });
-        return token;
-      } else {
+      if (!token) {
+        clearOAuthInProgress();
+        window.dispatchEvent(new CustomEvent(AUTH_RECHECK_EVENT));
         setAuthState((prev) => ({ ...prev, isLoading: false }));
         return null;
       }
+
+      // Troca de conta: tokens da conta anterior não sobrevivem.
+      const previousGoogle = getTokenRecord('google');
+      if (previousGoogle && previousGoogle.uid !== result.user.uid) {
+        clearAllTokens({ revoke: true });
+      }
+      storeToken('youtube', {
+        accessToken: token,
+        scopes: YOUTUBE_SCOPES,
+        uid: result.user.uid,
+        email,
+      });
+      uidRef.current = result.user.uid;
+      setAuthState({
+        isAuthenticated: true,
+        accessToken: token,
+        isLoading: false,
+        error: null,
+        userEmail: email,
+      });
+
+      // Se o popup também trocou a identidade (visitante -> conta), separa
+      // os dados locais e recarrega para o App reler o namespace certo.
+      // O token sobrevive em sessionStorage.
+      clearOAuthInProgress();
+      const namespace = ensureLocalNamespace(result.user.uid);
+      if (namespace.ok && namespace.changed) {
+        window.location.reload();
+      } else {
+        window.dispatchEvent(new CustomEvent(AUTH_RECHECK_EVENT));
+      }
+      return token;
     } catch (err: unknown) {
+      clearOAuthInProgress();
+      window.dispatchEvent(new CustomEvent(AUTH_RECHECK_EVENT));
       const errorObj = err as { code?: string; message?: string };
       const code = errorObj?.code || '';
       const rawMsg = String(errorObj?.message || '');
@@ -112,12 +151,7 @@ export function useGoogleMusicAuth() {
         rawMsg.includes('POPUP_BLOCKED');
 
       if (isClosedByUser) {
-        // User closed or dismissed the popup window - clear loading without error
-        setAuthState((prev) => ({
-          ...prev,
-          isLoading: false,
-          error: null,
-        }));
+        setAuthState((prev) => ({ ...prev, isLoading: false, error: null }));
         return null;
       }
 
@@ -128,38 +162,21 @@ export function useGoogleMusicAuth() {
         message = rawMsg;
       }
 
-      setAuthState((prev) => ({
-        ...prev,
-        isLoading: false,
-        error: message,
-      }));
+      setAuthState((prev) => ({ ...prev, isLoading: false, error: message }));
       return null;
     }
   };
 
-  const logoutGoogleMusic = () => {
-    try {
-      localStorage.removeItem(GOOGLE_MUSIC_TOKEN_KEY);
-      localStorage.removeItem('synapse_youtube_token');
-      localStorage.removeItem(GOOGLE_MUSIC_EMAIL_KEY);
-    } catch (err) {
-      if (process.env.NODE_ENV !== 'production') {
-        console.warn('Erro ao limpar dados Google Music:', err);
-      }
-    }
-    setAuthState({
-      isAuthenticated: false,
-      accessToken: null,
-      isLoading: false,
-      error: null,
-      userEmail: null,
-    });
-  };
+  const logoutGoogleMusic = useCallback(() => {
+    // Apaga e revoga o token do YouTube/Music e as chaves legadas.
+    clearToken('youtube', { revoke: true });
+    setAuthState(DISCONNECTED);
+  }, []);
 
   return {
     ...authState,
     loginGoogleMusic,
     logoutGoogleMusic,
-    refreshGoogleMusic: checkExistingToken,
+    refreshGoogleMusic: refreshFromStore,
   };
 }

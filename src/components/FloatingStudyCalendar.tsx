@@ -18,7 +18,7 @@ import {
   Minimize2,
   Maximize2
 } from 'lucide-react';
-import { StudyEvent } from './StudyCalendar';
+import { StudyEvent, loadStudyEvents } from './StudyCalendar';
 import { useTheme } from './ThemeProvider';
 
 const STORAGE_KEY = 'synapse_study_agenda_events';
@@ -30,43 +30,20 @@ export const FloatingStudyCalendar: React.FC = () => {
 
   const [isOpen, setIsOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-  const [events, setEvents] = useState<StudyEvent[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return [];
-  });
+  const [events, setEvents] = useState<StudyEvent[]>(() => loadStudyEvents());
 
   const [isAdding, setIsAdding] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newSubject, setNewSubject] = useState('');
   const [newStartTime, setNewStartTime] = useState('09:00');
   const [newDuration, setNewDuration] = useState('60');
-  const [newType, setNewType] = useState<'study' | 'review' | 'exam'>('study');
+  const [newType, setNewType] = useState<'study' | 'review' | 'simulado'>('study');
   const [newNotes, setNewNotes] = useState('');
 
   // Sync with localStorage and cross-component events
   const loadEvents = () => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          setEvents((prev) => {
-            if (JSON.stringify(prev) === saved) return prev;
-            return parsed;
-          });
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
+    const cleaned = loadStudyEvents();
+    setEvents((prev) => (JSON.stringify(prev) === JSON.stringify(cleaned) ? prev : cleaned));
   };
 
   useEffect(() => {
@@ -381,7 +358,7 @@ export const FloatingStudyCalendar: React.FC = () => {
                     >
                       <option value="study">📖 Teoria</option>
                       <option value="review">⚡ Revisão</option>
-                      <option value="exam">🎯 Simulado</option>
+                      <option value="simulado">🎯 Simulado</option>
                     </select>
                   </div>
                 </div>
@@ -497,7 +474,7 @@ export const FloatingStudyCalendar: React.FC = () => {
           <div className="px-4 py-2 bg-slate-50 dark:bg-slate-950/90 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-400">
             <span className="flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Sincronizado com Dashboard
+              Mesma agenda local do Dashboard
             </span>
             <span>{events.length} eventos no total</span>
           </div>
