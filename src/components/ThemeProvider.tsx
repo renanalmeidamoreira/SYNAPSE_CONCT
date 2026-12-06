@@ -86,7 +86,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
         setThemeState(localTheme);
       }
 
-      if (user) {
+      if (user && user.uid !== 'guest_synapse_user' && !(user as any).isGuest) {
         try {
           const docRef = doc(db, 'users', user.uid);
           const snap = await getDoc(docRef);
@@ -123,7 +123,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
 
   const setTheme = async (newTheme: Theme) => {
     setThemeState(newTheme);
-    if (user) {
+    if (user && user.uid !== 'guest_synapse_user' && !(user as any).isGuest) {
       try {
         const docRef = doc(db, 'users', user.uid);
         await updateDoc(docRef, { theme: newTheme });
