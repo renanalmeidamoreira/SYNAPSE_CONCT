@@ -48,14 +48,32 @@ export interface AuthContextType {
 }
 
 const GUEST_STORAGE_KEY = 'synapse_guest_session_active';
+const GUEST_EMAIL = 'visitante@synapse.edu.br';
+
+// Entrada direta sem login: o estado padrão do SYNAPSE é o visitante local.
+// A conta Google é uma conexão opcional, pedida depois, dentro do app, só
+// para player/YouTube, ferramentas Google, administração e sincronização.
+const createGuestUser = (): User =>
+  ({
+    uid: 'guest_synapse_user',
+    email: GUEST_EMAIL,
+    displayName: 'Estudante Convidado',
+    photoURL: '',
+    emailVerified: true,
+    isAnonymous: true,
+    isGuest: true,
+  }) as unknown as User;
+
+const isGuestUser = (u: User | null | undefined): boolean =>
+  !u || u.uid === 'guest_synapse_user' || Boolean((u as any).isGuest);
 
 const AuthContext = createContext<AuthContextType>({
-  user: null,
-  loading: true,
-  isAuthorized: false,
+  user: createGuestUser(),
+  loading: false,
+  isAuthorized: true,
   isSuperAdmin: false,
   role: 'guest',
-  userEmail: '',
+  userEmail: GUEST_EMAIL,
   googleAccessToken: null,
   sessionExpiredMessage: null,
   isRefreshingToken: false,
@@ -73,9 +91,9 @@ const AuthContext = createContext<AuthContextType>({
 export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isAuthorized, setIsAuthorized] = useState(false);
+  const [user, setUser] = useState<User | null>(() => createGuestUser());
+  const [loading, setLoading] = useState(false);
+  const [isAuthorized, setIsAuthorized] = useState(true);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [role, setRole] = useState<'admin' | 'student' | 'guest'>('guest');
   const [isRefreshingToken, setIsRefreshingToken] = useState(false);
@@ -104,6 +122,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSessionExpiredMessage(null);
   };
 
+  // Volta (ou permanece) no modo local/visitante, sem tela de login.
+  const applyGuestLocal = () => {
+    setUser(createGuestUser());
+    setIsAuthorized(true);
+    setIsSuperAdmin(false);
+    setRole('guest');
+    setLoading(false);
+  };
+
   const notifySessionExpired = async (
     customMessage = 'Sua sessão expirou (Token expirado - 401 Não Autorizado). Por motivos de segurança, faça login novamente para revalidar seu acesso.'
   ) => {
@@ -122,12 +149,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (e) {
       console.warn('Erro ao deslogar após expiração:', e);
     } finally {
-      setUser(null);
-      setIsAuthorized(false);
-      setIsSuperAdmin(false);
-      setRole('guest');
+      // Sessão Google expirada não bloqueia o SYNAPSE: volta ao modo local.
       setGoogleAccessToken(null);
-      setLoading(false);
+      applyGuestLocal();
     }
   };
 
@@ -281,35 +305,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const verifyUserAccess = async (currentUser: User | null) => {
-    if (!currentUser) {
-      setUser(null);
-      setIsAuthorized(false);
-      setIsSuperAdmin(false);
-      setRole('guest');
-      setLoading(false);
-      return;
-    }
-
-    setUser(currentUser);
-    const email = currentUser.email || '';
-    const superAdmin = isSuperAdminEmail(email);
-    setIsSuperAdmin(superAdmin);
-
+  // Timeout curto para consultas ao Firestore: a UI nunca espera a nuvem.
+  const withTimeout = async <T,>(promise: Promise<T>, ms = 4000): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const authResult = await checkEmailAuthorization(email);
-      const isUserAuthorized = superAdmin || Boolean(authResult.authorized);
-      const userRole = superAdmin ? 'admin' : (authResult.role || 'student');
-      
-      setIsAuthorized(isUserAuthorized);
-      setRole(userRole);
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Firestore timeout')), ms);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
 
-      // Salva perfil no Firestore se for a primeira vez
-      try {
-        const userRef = doc(db, 'users', currentUser.uid);
-        const snap = await getDoc(userRef);
-        if (!snap.exists()) {
-          await setDoc(userRef, {
+  // Sincroniza o perfil na nuvem sem bloquear a entrada (fire-and-forget).
+  const syncUserProfile = async (
+    currentUser: User,
+    userRole: 'admin' | 'student' | 'guest'
+  ) => {
+    try {
+      const userRef = doc(db, 'users', currentUser.uid);
+      const snap = await withTimeout(getDoc(userRef));
+      if (!snap.exists()) {
+        await withTimeout(
+          setDoc(userRef, {
             uid: currentUser.uid,
             email: currentUser.email || '',
             displayName: currentUser.displayName || 'Estudante SYNAPSE',
@@ -317,21 +338,59 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             role: userRole,
             createdAt: new Date().toISOString(),
             lastLoginAt: new Date().toISOString(),
-          });
-        } else {
-          await setDoc(
-            userRef,
-            { lastLoginAt: new Date().toISOString() },
-            { merge: true }
-          );
-        }
-      } catch (e) {
-        console.warn('Sync do perfil no Firestore:', e);
+          })
+        );
+      } else {
+        await withTimeout(
+          setDoc(userRef, { lastLoginAt: new Date().toISOString() }, { merge: true })
+        );
+      }
+    } catch (e) {
+      console.warn('Sync do perfil no Firestore:', e);
+    }
+  };
+
+  // Nunca bloqueia a UI: visitante entra direto; usuário Google real é
+  // reconhecido em segundo plano. isAuthorized significa "pode usar o app"
+  // (modo local liberado); administração/nuvem dependem de role/isSuperAdmin.
+  const verifyUserAccess = async (currentUser: User | null) => {
+    if (!currentUser || isGuestUser(currentUser)) {
+      applyGuestLocal();
+      return;
+    }
+
+    const email = currentUser.email || '';
+    const superAdmin = isSuperAdminEmail(email);
+    setUser(currentUser);
+    setIsSuperAdmin(superAdmin);
+    setIsAuthorized(true);
+    setRole(superAdmin ? 'admin' : 'guest');
+    setLoading(false);
+
+    try {
+      const authResult = await withTimeout(checkEmailAuthorization(email));
+      // Se a sessão mudou (logout/troca de conta) durante a consulta, ignora.
+      if (auth.currentUser?.uid !== currentUser.uid) return;
+      const cloudAuthorized = superAdmin || Boolean(authResult.authorized);
+      const userRole = superAdmin
+        ? 'admin'
+        : cloudAuthorized
+          ? authResult.role || 'student'
+          : 'guest';
+      setRole(userRole);
+      setIsAuthorized(true);
+      if (cloudAuthorized) {
+        void syncUserProfile(currentUser, userRole);
       }
     } catch (err) {
       console.warn('Erro ao verificar lista de autorizados:', err);
-      setIsAuthorized(superAdmin);
+      if (auth.currentUser?.uid !== currentUser.uid) return;
+      // Sem whitelist/nuvem, continua no modo local, sem UnauthorizedScreen.
+      setIsAuthorized(true);
       setRole(superAdmin ? 'admin' : 'guest');
+      if (superAdmin) {
+        void syncUserProfile(currentUser, 'admin');
+      }
     } finally {
       setLoading(false);
     }
@@ -495,28 +554,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // B6 — Visitante público: autorizado sem consultar o Firestore.
-  // Decisão: o visitante navega com o conteúdo local (localStorage) e
-  // NÃO tem acesso a dados de outros usuários (não lê/escreve em
-  // users/{uid} de terceiros nem na whitelist). Não há consulta a
-  // checkEmailAuthorization aqui de propósito: com o banco fora, a
-  // consulta sempre falhava e o visitante caía em UnauthorizedScreen.
+  // Visitante local: é o modo padrão de entrada, sem consultar o Firestore
+  // e sem acesso a dados de outros usuários. O Google é conectado depois,
+  // dentro do app, só para as ferramentas que precisam dele.
   const loginAsGuestHandler = async () => {
     clearSessionExpiredMessage();
-    setLoading(true);
-    const guestEmail = 'visitante@synapse.edu.br';
-    setUser({
-      uid: 'guest_synapse_user',
-      email: guestEmail,
-      displayName: 'Estudante Convidado',
-      photoURL: '',
-      emailVerified: true,
-      isAnonymous: true,
-    } as unknown as User);
-    setIsAuthorized(true);
-    setIsSuperAdmin(false);
-    setRole('guest');
-    setLoading(false);
+    setGoogleAccessToken(null);
+    applyGuestLocal();
+    if (auth.currentUser) {
+      try {
+        await signOut(auth);
+      } catch (e) {
+        console.warn('Erro ao sair da conta Google para o modo local:', e);
+      } finally {
+        applyGuestLocal();
+      }
+    }
   };
 
   const logoutHandler = async () => {
@@ -529,20 +582,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (e) {
       console.warn('Erro ao deslogar:', e);
     } finally {
-      setUser(null);
-      setIsAuthorized(false);
-      setIsSuperAdmin(false);
-      setRole('guest');
+      // Desconectar o Google volta ao modo local, não à tela de login.
       setGoogleAccessToken(null);
-      setLoading(false);
+      applyGuestLocal();
     }
   };
 
   const recheckAccessHandler = async () => {
-    if (user) {
-      setLoading(true);
-      await verifyUserAccess(user);
-    }
+    // Rechecagem em segundo plano, sem travar a tela.
+    await verifyUserAccess(auth.currentUser);
   };
 
   return (

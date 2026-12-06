@@ -19,8 +19,6 @@ import { callGeminiAPI } from './utils/gemini';
 import { Header } from './components/Header';
 import { useAuth } from './components/AuthContext';
 import { isSuperAdminEmail } from './lib/firebase';
-import { LoginScreen } from './components/LoginScreen';
-import { UnauthorizedScreen } from './components/UnauthorizedScreen';
 import { UserManagementModal } from './components/UserManagementModal';
 import { FloatingAIAssistant } from './components/FloatingAIAssistant';
 import { Dashboard } from './components/Dashboard';
@@ -54,7 +52,7 @@ interface ToastMessage {
 }
 
 export default function App() {
-  const { user, loading, isAuthorized, isSuperAdmin, role } = useAuth();
+  const { user, isSuperAdmin, role } = useAuth();
   const isAdmin = (isSuperAdmin && isSuperAdminEmail(user?.email)) || role === 'admin' || isSuperAdminEmail(user?.email);
   const [courses, setCourses] = useState<CourseData[]>(() => getCoursesFromStorage());
   const [activeCourseId, setActiveCourseIdState] = useState<string | null>(() => getActiveCourseId());
@@ -207,12 +205,14 @@ export default function App() {
   // Load from Firestore ONCE per user authentication session (prevents cyclic re-fetching)
   const loadedUidRef = useRef<string | null>(null);
   useEffect(() => {
-    if (user && user.uid && loadedUidRef.current !== user.uid) {
+    const isGuest = !user || user.uid === 'guest_synapse_user' || Boolean((user as any).isGuest);
+    if (!isGuest && user?.uid && loadedUidRef.current !== user.uid) {
       loadedUidRef.current = user.uid;
       loadFromFirestore(user.uid).then(() => {
         refreshCourses();
       });
-    } else if (!user) {
+    } else if (isGuest) {
+      // Visitante local não consulta o Firestore.
       loadedUidRef.current = null;
     }
   }, [user, refreshCourses]);
@@ -358,37 +358,6 @@ export default function App() {
     handleSelectCourse(station.id);
     showToast(`Estação Unificada (${station.title}) criada e selecionada!`);
   };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-950 text-white gap-3 font-sans">
-        <div className="w-10 h-10 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-        <span className="text-xs font-semibold text-slate-400">Autenticando no SYNAPSE...</span>
-      </div>
-    );
-  }
-
-  if (!user || !isAuthorized) {
-    return (
-      <div className="relative min-h-screen">
-        {/* O Player e o Chatbot de IA ficam acessíveis independentemente de quem esteja logado */}
-        <MusicWidget />
-        <div id="HUD-layer-unauth" className="HUD-layer fixed inset-0 z-40 pointer-events-none overflow-hidden print:hidden">
-          <FloatingAIAssistant courses={courses} flashcards={flashcards} simulados={simulados} />
-        </div>
-
-        {showGeminiModal && (
-          <GeminiAssistantModal
-            courseTitle={activeCourse?.title}
-            initialMessage={geminiInitialMessage}
-            onClose={() => setShowGeminiModal(false)}
-          />
-        )}
-
-        {!user ? <LoginScreen /> : <UnauthorizedScreen />}
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans flex flex-col antialiased selection:bg-indigo-500 selection:text-slate-800 dark:text-white">

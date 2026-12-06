@@ -30,7 +30,13 @@ const firebaseConfig = {
 
 export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 export const auth = getAuth(app);
-export const db = getFirestore(app, config.firestoreDatabaseId); /* CRITICAL: The app will break without this line */
+// O SYNAPSE usa um banco Firestore NOMEADO, não o (default). Se o ambiente
+// (ex.: AI Studio) gerar o config sem firestoreDatabaseId, usa o ID conhecido
+// para nunca cair silenciosamente no banco (default), que não existe.
+const FIRESTORE_DATABASE_ID =
+  (config as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
+  'ai-studio-synapseestaodees-8a0aeae7-7e78-495b-8c0b-4ded7a7e6529';
+export const db = getFirestore(app, FIRESTORE_DATABASE_ID);
 
 export const googleProvider = new GoogleAuthProvider();
 

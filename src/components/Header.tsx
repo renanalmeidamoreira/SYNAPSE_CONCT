@@ -67,6 +67,8 @@ export const Header: React.FC<HeaderProps> = ({
   const isPink = theme === 'pink';
   const isSuperUser = isSuperAdmin && isSuperAdminEmail(user?.email);
   const isAdmin = isSuperUser || role === 'admin' || isSuperAdminEmail(user?.email);
+  const isGuestUser =
+    !user || user.uid === 'guest_synapse_user' || Boolean((user as any).isGuest);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
   const toolsMenuRef = useRef<HTMLDivElement>(null);
 
@@ -503,7 +505,8 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           )}
 
-          {/* Logout Button */}
+          {/* Logout Button (só com conta Google conectada) */}
+          {!isGuestUser && (
           <button
             onClick={logout}
             className={`flex items-center justify-center w-8.5 h-8.5 border rounded-xl transition-all cursor-pointer ${
@@ -517,6 +520,7 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <LogOut className="w-4 h-4" />
           </button>
+          )}
         </div>
       </div>
     </header>

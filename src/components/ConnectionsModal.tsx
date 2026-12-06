@@ -33,7 +33,11 @@ export type ConnectionStatus =
   | 'ERROR';
 
 export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) => {
-  const { user, googleAccessToken, authorizeYouTube, logout } = useAuth();
+  const { user, googleAccessToken, loginWithGoogle, authorizeYouTube, logout } = useAuth();
+  const isGuest =
+    !user || user.uid === 'guest_synapse_user' || Boolean((user as any).isGuest);
+  const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
+  const [googleError, setGoogleError] = useState<string | null>(null);
 
   const [youtubeStatus, setYoutubeStatus] = useState<ConnectionStatus>(() => {
     const token = googleAccessToken || localStorage.getItem('synapse_youtube_token');
@@ -81,6 +85,21 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
         });
     }
   }, []);
+
+  const handleConnectGoogle = async () => {
+    setIsConnectingGoogle(true);
+    setGoogleError(null);
+    try {
+      // Conexão base (profile + email). YouTube e demais ferramentas pedem
+      // suas permissões depois, sob demanda.
+      await loginWithGoogle();
+    } catch (err: any) {
+      console.warn('[ConnectionsModal Google]:', err);
+      setGoogleError('Não foi possível conectar o Google no momento. Você continua no modo local.');
+    } finally {
+      setIsConnectingGoogle(false);
+    }
+  };
 
   const handleConnectYouTube = async () => {
     setIsConnectingYT(true);
@@ -160,31 +179,60 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
 
         {/* Content List */}
         <div className="flex-1 overflow-y-auto pr-1 space-y-3 custom-scrollbar text-xs">
-          {/* 1. Conta SYNAPSE / Google Auth */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
-                <ShieldCheck className="w-4.5 h-4.5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
-                    Conta SYNAPSE / Google
-                  </span>
-                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.2 rounded-full">
-                    ✓ Ativo
-                  </span>
+          {/* 1. Conta Google (opcional, conectada dentro do app) */}
+          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
+                  <ShieldCheck className="w-4.5 h-4.5" />
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  {user?.email ? `Sessão ativa: ${user.email}` : 'Modo visitante local ativo (sem bloqueio de estudos)'}
-                </p>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
+                      Conta Google
+                    </span>
+                    {isGuest ? (
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-200 dark:bg-slate-800 px-2 py-0.2 rounded-full">
+                        ○ Modo local
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.2 rounded-full">
+                        ✓ Conectado
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    {isGuest
+                      ? 'Você está usando o SYNAPSE sem conta Google. Conecte só para player/YouTube, Classroom, Drive/Slides, calendário, administração e sincronização.'
+                      : `Sessão ativa: ${user?.email || ''}`}
+                  </p>
+                </div>
+              </div>
+              <div className="shrink-0">
+                {isGuest ? (
+                  <button
+                    onClick={handleConnectGoogle}
+                    disabled={isConnectingGoogle}
+                    className="text-[11px] font-bold bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-xl transition-all shadow-sm shadow-indigo-600/20 cursor-pointer disabled:opacity-50"
+                  >
+                    {isConnectingGoogle ? 'Conectando...' : 'Conectar Google'}
+                  </button>
+                ) : (
+                  <button
+                    onClick={logout}
+                    className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 px-2.5 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer"
+                  >
+                    Desconectar
+                  </button>
+                )}
               </div>
             </div>
-            <div className="shrink-0">
-              <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">
-                Núcleo Principal
-              </span>
-            </div>
+            {googleError && (
+              <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 text-[11px] flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{googleError}</span>
+              </div>
+            )}
           </div>
 
           {/* 2. YouTube (Opcional - Playlists Pessoais) */}
