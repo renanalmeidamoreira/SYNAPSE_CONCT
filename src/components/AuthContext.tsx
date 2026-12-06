@@ -1,8 +1,10 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   User,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut,
   onAuthStateChanged,
   onIdTokenChanged,
@@ -91,6 +93,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return null;
     }
   });
+
+  // Evita processar o resultado do redirect duas vezes (ex.: StrictMode em dev).
+  const redirectHandledRef = useRef(false);
 
   const clearSessionExpiredMessage = () => {
     try {
@@ -340,6 +345,59 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, []);
 
+  // B2 — Detecta se o app está embutido em um iframe (ex.: preview do AI Studio).
+  // Popups do Google são bloqueados ou se comportam mal nesse contexto; o
+  // redirect é o fluxo suportado pelo Firebase dentro de iframes.
+  const isEmbeddedInIframe = () => {
+    try {
+      return window.self !== window.top;
+    } catch {
+      // Acesso a window.top bloqueado por cross-origin = estamos em iframe.
+      return true;
+    }
+  };
+
+  const buildGoogleProvider = (scopes: string[]) => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    scopes.forEach((scope) => provider.addScope(scope));
+    return provider;
+  };
+
+  // Persiste o accessToken do Google exatamente como o login atual já faz:
+  // synapse_google_access_token + synapse_youtube_token +
+  // synapse_google_music_token + synapse_google_music_email.
+  const persistGoogleAccessToken = (token: string | null, email?: string | null) => {
+    if (!token) return;
+    setGoogleAccessToken(token);
+    try {
+      localStorage.setItem(GOOGLE_TOKEN_KEY, token);
+      localStorage.setItem('synapse_youtube_token', token);
+      localStorage.setItem('synapse_google_music_token', token);
+      if (email) {
+        localStorage.setItem('synapse_google_music_email', email);
+      }
+    } catch (e) {}
+  };
+
+  // B2 — Captura o resultado do login por redirect ao carregar o app.
+  // Sem isso, o accessToken obtido após o redirect seria perdido.
+  useEffect(() => {
+    if (redirectHandledRef.current) return;
+    redirectHandledRef.current = true;
+    getRedirectResult(auth)
+      .then(async (result) => {
+        if (!result?.user) return;
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        persistGoogleAccessToken(credential?.accessToken || null, result.user.email);
+        await verifyUserAccess(result.user);
+      })
+      .catch((err) => {
+        console.warn('[AuthContext] Falha ao processar resultado do redirect:', err);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const loginWithGoogleHandler = async () => {
     try {
       clearSessionExpiredMessage();
@@ -348,36 +406,53 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.removeItem(GUEST_STORAGE_KEY);
       } catch (e) {}
 
-      // Invoke signInWithPopup directly to preserve user gesture context
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      provider.addScope('https://www.googleapis.com/auth/userinfo.profile');
-      provider.addScope('https://www.googleapis.com/auth/userinfo.email');
-      provider.addScope('https://www.googleapis.com/auth/youtube.readonly');
+      // B2 — O login principal pede SÓ profile + email. O escopo
+      // youtube.readonly foi removido daqui: ele forçava uma tela extra de
+      // consentimento (e um novo 2FA) a cada login. O YouTube continua sendo
+      // autorizado sob demanda em authorizeYouTubeHandler.
+      const provider = buildGoogleProvider([
+        'https://www.googleapis.com/auth/userinfo.profile',
+        'https://www.googleapis.com/auth/userinfo.email',
+      ]);
 
-      const result = await signInWithPopup(auth, provider);
-      const credential = GoogleAuthProvider.credentialFromResult(result);
-      const token = credential?.accessToken || null;
-
-      if (token) {
-        setGoogleAccessToken(token);
-        try {
-          localStorage.setItem(GOOGLE_TOKEN_KEY, token);
-          localStorage.setItem('synapse_youtube_token', token);
-          localStorage.setItem('synapse_google_music_token', token);
-          if (result.user?.email) {
-            localStorage.setItem('synapse_google_music_email', result.user.email);
-          }
-        } catch (e) {}
+      // B2 — Dentro de iframe (preview do AI Studio), o popup do Google é
+      // bloqueado ou se comporta mal: usa redirect. O resultado é capturado
+      // pelo getRedirectResult na inicialização; a página recarrega e o
+      // onAuthStateChanged completa o login ao voltar.
+      if (isEmbeddedInIframe()) {
+        await signInWithRedirect(auth, provider);
+        return;
       }
 
-      await verifyUserAccess(result.user);
+      // Fora de iframe, tenta o popup (preserva o contexto do gesto do usuário).
+      try {
+        const result = await signInWithPopup(auth, provider);
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        persistGoogleAccessToken(credential?.accessToken || null, result.user?.email);
+        await verifyUserAccess(result.user);
+      } catch (popupErr: any) {
+        const code = popupErr?.code || '';
+        const msg = String(popupErr?.message || '');
+        const popupFailed =
+          code === 'auth/popup-blocked' ||
+          code === 'auth/popup-closed-by-user' ||
+          code === 'auth/cancelled-popup-request' ||
+          msg.includes('popup-blocked') ||
+          msg.includes('popup-closed-by-user') ||
+          msg.includes('cancelled-popup-request');
+        if (!popupFailed) throw popupErr;
+        // B2 — Fallback: popup falhou/bloqueado/fechado, tenta por redirect.
+        console.warn('[AuthContext] Popup de login falhou, tentando por redirect:', code || msg);
+        await signInWithRedirect(auth, provider);
+      }
     } catch (err: any) {
       console.error('Erro no login Google:', err);
       throw err;
     }
   };
 
+  // B2 — O escopo youtube.readonly fica SÓ aqui, sob demanda, quando o usuário
+  // abrir Música/YouTube. O login principal não o pede mais.
   const authorizeYouTubeHandler = async (): Promise<string | null> => {
     try {
       const provider = new GoogleAuthProvider();
@@ -420,11 +495,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  // B6 — Visitante público: autorizado sem consultar o Firestore.
+  // Decisão: o visitante navega com o conteúdo local (localStorage) e
+  // NÃO tem acesso a dados de outros usuários (não lê/escreve em
+  // users/{uid} de terceiros nem na whitelist). Não há consulta a
+  // checkEmailAuthorization aqui de propósito: com o banco fora, a
+  // consulta sempre falhava e o visitante caía em UnauthorizedScreen.
   const loginAsGuestHandler = async () => {
     clearSessionExpiredMessage();
     setLoading(true);
     const guestEmail = 'visitante@synapse.edu.br';
-    const authResult = await checkEmailAuthorization(guestEmail);
     setUser({
       uid: 'guest_synapse_user',
       email: guestEmail,
@@ -433,9 +513,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       emailVerified: true,
       isAnonymous: true,
     } as unknown as User);
-    setIsAuthorized(Boolean(authResult.authorized));
+    setIsAuthorized(true);
     setIsSuperAdmin(false);
-    setRole(authResult.authorized ? (authResult.role || 'student') : 'guest');
+    setRole('guest');
     setLoading(false);
   };
 

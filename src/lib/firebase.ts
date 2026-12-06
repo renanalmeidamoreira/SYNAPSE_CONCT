@@ -2,7 +2,6 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
-  signInWithPopup,
   signOut as fbSignOut,
   onAuthStateChanged,
   User,
@@ -282,19 +281,6 @@ export async function listAuthorizedUsers(): Promise<AuthorizedUserRecord[]> {
         status: 'active',
       },
     ];
-  }
-}
-
-/**
- * Realiza login com o Google
- */
-export async function signInWithGoogle(): Promise<User> {
-  try {
-    const result = await signInWithPopup(auth, googleProvider);
-    return result.user;
-  } catch (err) {
-    console.error('Erro no login Google:', err);
-    throw err;
   }
 }
 

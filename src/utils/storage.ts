@@ -116,7 +116,7 @@ export function getDailyTime(): { totalSeconds: number; targetSeconds: number; d
     }
   } catch (e) {}
 
-  return { totalSeconds: 1800, targetSeconds: 10800, date: todayStr }; // 30m default progress, 3h goal
+  return { totalSeconds: 0, targetSeconds: 10800, date: todayStr }; // sem registro hoje: 0s estudados, meta 3h
 }
 
 export function addDailyTimeSeconds(sec: number) {
@@ -172,7 +172,8 @@ export function createUnifiedStation(type: 'policiais' | 'adm' | 'tribunais'): C
           id: `mat-${Date.now()}-2`,
           title: 'Videoaula: Crimes Contra a Administração Pública (CP Arts. 312 a 327)',
           type: 'link',
-          url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+          // M5: link placeholder (rickroll) removido — aguardando videoaula real.
+          url: '',
           category: 'Direito Penal',
           completed: false,
           createdAt: Date.now() - 200000,
@@ -342,7 +343,8 @@ E - Eficiência: Busca por qualidade, presteza e rendimento funcional.`,
           id: `mat-${Date.now()}-12`,
           title: 'Videoaula: Atendimento Qualificado & LGPD no Setor Público',
           type: 'link',
-          url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+          // M5: link placeholder (rickroll) removido — aguardando videoaula real.
+          url: '',
           category: 'Atendimento & Ética',
           completed: false,
           createdAt: Date.now() - 100000,

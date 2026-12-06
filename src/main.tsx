@@ -14,8 +14,7 @@ window.addEventListener('unhandledrejection', (event) => {
     reasonStr.includes('WebSocket') ||
     reasonStr.includes('vite') ||
     reasonStr.includes('failed to connect to websocket') ||
-    reasonStr.includes('Failed to get document because the client is offline') ||
-    reasonStr.includes('Database (default) not found')
+    reasonStr.includes('Failed to get document because the client is offline')
   ) {
     event.preventDefault();
     event.stopPropagation();
@@ -28,8 +27,7 @@ window.addEventListener('error', (event) => {
     msg.includes('WebSocket') ||
     msg.includes('vite') ||
     msg.includes('failed to connect to websocket') ||
-    msg.includes('Failed to get document because the client is offline') ||
-    msg.includes('Database (default) not found')
+    msg.includes('Failed to get document because the client is offline')
   ) {
     event.preventDefault();
     event.stopPropagation();
