@@ -18,6 +18,8 @@ import {
   ListTodo,
 } from 'lucide-react';
 import { getValidToken } from '../utils/tokenStore';
+import { MarkdownText } from './MarkdownText';
+import { useModalDismiss } from './ui';
 
 interface GoogleWorkspaceModalProps {
   onClose: () => void;
@@ -52,6 +54,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
   onClose,
   onImportFlashcards,
 }) => {
+  const modalDismiss = useModalDismiss(onClose);
   const [activeTab, setActiveTab] = useState<'classroom' | 'slides' | 'notebooklm'>('classroom');
 
   // Classroom state
@@ -200,8 +203,8 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-5xl h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md animate-in fade-in" {...modalDismiss.backdropProps}>
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-5xl h-[90vh] flex flex-col shadow-2xl overflow-hidden" {...modalDismiss.panelProps}>
         {/* Modal Top Navigation Bar */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/90">
           <div className="flex items-center gap-3">
@@ -474,9 +477,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                         <FileText className="w-4 h-4" />
                         Resumo Executivo & Pontos Vitais
                       </h4>
-                      <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
-                        {synthesizedNotebook.summary}
-                      </p>
+                      <MarkdownText text={synthesizedNotebook.summary} className="text-xs text-slate-300" />
 
                       <div className="pt-2 border-t border-slate-800 space-y-2">
                         <span className="text-[11px] font-bold text-slate-400">Tópicos de Fixação:</span>
@@ -484,7 +485,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                           {synthesizedNotebook.keyTakeaways?.map((item, idx) => (
                             <li key={idx} className="text-xs text-slate-300 flex items-start gap-2">
                               <span className="text-indigo-400 font-bold">•</span>
-                              <span>{item}</span>
+                              <MarkdownText text={item} />
                             </li>
                           ))}
                         </ul>
@@ -528,7 +529,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                               <span className="font-extrabold text-[10px] uppercase tracking-wider block">
                                 {dialogue.speaker}
                               </span>
-                              <p className="leading-relaxed">{dialogue.line}</p>
+                              <MarkdownText text={dialogue.line} />
                             </div>
                           ))}
                         </div>
@@ -555,7 +556,7 @@ export const GoogleWorkspaceModal: React.FC<GoogleWorkspaceModalProps> = ({
                       {synthesizedNotebook.faq?.map((item, idx) => (
                         <div key={idx} className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
                           <h5 className="font-bold text-xs text-amber-200">{item.question}</h5>
-                          <p className="text-xs text-slate-300 leading-relaxed">{item.answer}</p>
+                          <MarkdownText text={item.answer} className="text-xs text-slate-300" />
                         </div>
                       ))}
                     </div>

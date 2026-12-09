@@ -26,6 +26,7 @@ import {
   Info,
 } from 'lucide-react';
 import { useServiceAuthContext } from '../context/ServiceAuthContext';
+import { useModalDismiss } from './ui';
 
 interface ServiceLoginModalProps {
   onClose: () => void;
@@ -36,6 +37,7 @@ export const ServiceLoginModal: React.FC<ServiceLoginModalProps> = ({
   onClose,
   initialTab = 'music',
 }) => {
+  const modalDismiss = useModalDismiss(onClose);
   const { googleMusic, gemini, getServiceStatusList } = useServiceAuthContext();
   const [activeTab, setActiveTab] = useState<'music' | 'gemini' | 'llamafile'>(initialTab);
 
@@ -135,8 +137,8 @@ export const ServiceLoginModal: React.FC<ServiceLoginModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-slate-900 border border-slate-700/80 rounded-3xl p-5 sm:p-6 max-w-xl w-full shadow-2xl text-slate-100 font-sans flex flex-col max-h-[90vh] overflow-hidden">
+    <div className="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" {...modalDismiss.backdropProps}>
+      <div className="bg-slate-900 border border-slate-700/80 rounded-3xl p-5 sm:p-6 max-w-xl w-full shadow-2xl text-slate-100 font-sans flex flex-col max-h-[90vh] overflow-hidden" {...modalDismiss.panelProps}>
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3.5 mb-4 shrink-0">
           <div className="flex items-center gap-3">

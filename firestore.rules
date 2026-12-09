@@ -14,6 +14,14 @@ service cloud.firestore {
     //   o padrão é negar.
     // Publicação é manual (Firebase Console ou firebase deploy --only
     // firestore:rules); este arquivo sozinho não muda o banco no ar.
+    //
+    // Fase 1 (estações publicadas, decisões do Renan em 2026-12-07):
+    // - stations/{id} é o CONTEÚDO da estação. Publicada: qualquer um lê
+    //   (catálogo do visitante). Rascunho/pendente: só autor e super admin.
+    // - Aluno cria como draft/pending; só o super admin publica (aprova).
+    //   Autor editando estação já publicada volta para pending/draft.
+    // - users/{uid}/progress/{stationId} é o progresso PRIVADO do aluno:
+    //   só o dono, nem o super admin lê.
 
     function isAuthenticated() {
       return request.auth != null;
@@ -162,6 +170,87 @@ service cloud.firestore {
           && (!('checklists' in request.resource.data)
             || request.resource.data.checklists is string);
       }
+
+      // Progresso privado numa estação publicada: só o dono.
+      match /progress/{stationId} {
+        allow read, delete: if isSelf(userId);
+        allow create, update: if isSelf(userId)
+          && request.resource.data.keys().hasOnly(
+            ['userId', 'stationId', 'completedMaterialIds', 'enrolledAt', 'updatedAt']
+          )
+          && request.resource.data.userId == userId
+          && request.resource.data.stationId == stationId
+          && request.resource.data.completedMaterialIds is list
+          && request.resource.data.completedMaterialIds.size() <= 1000
+          && request.resource.data.enrolledAt is number
+          && request.resource.data.updatedAt is number;
+      }
+    }
+
+    function isValidStationWrite() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'id', 'title', 'banca', 'vagas', 'remuneracao', 'requisitos',
+          'carreira', 'etapas', 'questoes', 'disciplines', 'materials',
+          'status', 'authorId', 'authorEmail', 'createdAt', 'updatedAt',
+          'publishedAt', 'approvedBy'
+        ])
+        && d.keys().hasAll(
+          ['id', 'title', 'materials', 'status', 'authorId', 'authorEmail', 'createdAt', 'updatedAt']
+        )
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && d.materials is list && d.materials.size() <= 500
+        && d.status in ['draft', 'pending', 'published']
+        && d.authorId is string && d.authorId.size() >= 1 && d.authorId.size() <= 128
+        && isShortString(d.authorEmail, 254)
+        && d.createdAt is number && d.updatedAt is number
+        && (!('banca' in d) || isShortString(d.banca, 120))
+        && (!('vagas' in d) || isShortString(d.vagas, 60))
+        && (!('remuneracao' in d) || isShortString(d.remuneracao, 120))
+        && (!('requisitos' in d) || isShortString(d.requisitos, 2000))
+        && (!('carreira' in d) || (d.carreira is list && d.carreira.size() <= 20))
+        && (!('etapas' in d) || (d.etapas is list && d.etapas.size() <= 50))
+        && (!('questoes' in d) || (d.questoes is list && d.questoes.size() <= 100))
+        && (!('disciplines' in d) || (d.disciplines is list && d.disciplines.size() <= 100))
+        && (!('publishedAt' in d) || d.publishedAt is number)
+        && (!('approvedBy' in d) || isShortString(d.approvedBy, 254));
+    }
+
+    // Conteúdo das estações (catálogo). Sem progresso de aluno aqui dentro.
+    match /stations/{stationId} {
+      // Catálogo: publicada é pública (visitante vê); demais só autor/super admin.
+      // List exige consulta compatível (where status == 'published',
+      // where authorId == uid, ou super admin listando pendentes).
+      allow get, list: if resource.data.status == 'published'
+        || isSuperAdmin()
+        || isSelf(resource.data.authorId);
+
+      // Aluno cria rascunho/pendente em nome próprio; publicar direto é
+      // só do super admin (ele é quem aprova).
+      allow create: if isAuthenticated()
+        && isValidStationWrite()
+        && request.resource.data.id == stationId
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.authorEmail.lower() == tokenEmail()
+        && (request.resource.data.status in ['draft', 'pending'] || isSuperAdmin());
+
+      // Autor edita a própria estação, mas nunca se publica sozinho nem
+      // troca de autor; super admin aprova (pending -> published),
+      // devolve (pending -> draft) e edita qualquer uma.
+      allow update: if isValidStationWrite()
+        && request.resource.data.id == stationId
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          isSuperAdmin()
+          || (
+            isSelf(resource.data.authorId)
+            && request.resource.data.status in ['draft', 'pending']
+          )
+        );
+
+      allow delete: if isSuperAdmin()
+        || (isSelf(resource.data.authorId) && resource.data.status != 'published');
     }
 
     // Qualquer outra coleção/documento (inclui o antigo test/connection):

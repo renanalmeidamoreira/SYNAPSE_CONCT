@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CourseData, QuestionStructure } from '../types';
 import { callGeminiAPI } from '../utils/gemini';
 import { extractTextFromPDF } from '../utils/pdfParser';
+import { MarkdownText } from './MarkdownText';
 import {
   FileText,
   Calculator,
@@ -220,9 +221,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
               <Sparkles className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
               Resumo salvo do Edital (confira no edital oficial)
             </h3>
-            <div className="prose prose-sm dark:prose-invert max-w-none text-slate-800 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
-              {course.resumoIA}
-            </div>
+            <MarkdownText text={course.resumoIA} className="text-slate-800 dark:text-slate-300" />
           </div>
         </div>
       )}

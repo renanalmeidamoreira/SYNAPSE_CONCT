@@ -9,6 +9,7 @@ import {
 import { queryLlamafile } from '../utils/llamafileClient';
 import { useServiceAuthContext } from '../context/ServiceAuthContext';
 import { useTheme } from './ThemeProvider';
+import { useModalDismiss } from './ui';
 import {
   Sparkles,
   Bot,
@@ -34,6 +35,7 @@ import {
 } from 'lucide-react';
 import { VeoVideoStudioModal } from './VeoVideoStudioModal';
 import { AudioStudyTranscriberModal } from './AudioStudyTranscriberModal';
+import { MarkdownText } from './MarkdownText';
 
 interface GeminiAssistantModalProps {
   courseTitle?: string;
@@ -46,6 +48,7 @@ export const GeminiAssistantModal: React.FC<GeminiAssistantModalProps> = ({
   onClose,
   initialMessage,
 }) => {
+  const modalDismiss = useModalDismiss(onClose);
   const { gemini: geminiService } = useServiceAuthContext();
   const { theme } = useTheme();
   const isSwat = theme === 'swat';
@@ -362,7 +365,7 @@ export const GeminiAssistantModal: React.FC<GeminiAssistantModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200" {...modalDismiss.backdropProps}>
       <div
         className={`rounded-3xl p-4 sm:p-6 max-w-3xl w-full h-[90vh] flex flex-col shadow-2xl text-slate-100 font-sans overflow-hidden border ${
           isSwat
@@ -370,7 +373,7 @@ export const GeminiAssistantModal: React.FC<GeminiAssistantModalProps> = ({
             : isPink
             ? 'bg-[#150a1c] border-rose-500/40'
             : 'bg-slate-900 border-slate-700/70'
-        }`}
+        }`} {...modalDismiss.panelProps}
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-3 shrink-0">
@@ -575,7 +578,7 @@ export const GeminiAssistantModal: React.FC<GeminiAssistantModalProps> = ({
 
                 <div className="max-w-[85%] space-y-1.5">
                   <div
-                    className={`p-3.5 rounded-2xl leading-relaxed whitespace-pre-wrap ${
+                    className={`p-3.5 rounded-2xl leading-relaxed ${msg.sender === 'user' ? 'whitespace-pre-wrap' : ''} ${
                       msg.sender === 'user'
                         ? isSwat
                           ? 'bg-cyan-600/90 text-white rounded-tr-none shadow-md shadow-cyan-600/20'
@@ -586,7 +589,11 @@ export const GeminiAssistantModal: React.FC<GeminiAssistantModalProps> = ({
                     }`}
                   >
                     {msg.text ? (
-                      msg.text
+                      isAi ? (
+                        <MarkdownText text={msg.text} />
+                      ) : (
+                        msg.text
+                      )
                     ) : isCurrentlyStreamingThis ? (
                       <span className="flex items-center gap-1.5 text-slate-400 italic">
                         <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />

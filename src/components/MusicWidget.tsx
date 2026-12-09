@@ -13,7 +13,6 @@ import {
   Sparkles,
   AlertCircle,
   Headphones,
-  GripVertical,
   Search,
   Loader2,
   ListMusic,
@@ -272,19 +271,6 @@ export const MusicWidget: React.FC = () => {
     currentIndexRef.current = currentIndex;
   }, [currentIndex]);
 
-  // Position state for dragging (default placed safely clear of sidebar)
-  const [position, setPosition] = useState<{ x: number; y: number }>({
-    x: 304,
-    y: 72,
-  });
-  const [isDragging, setIsDragging] = useState<boolean>(false);
-  const dragStartRef = useRef<{ startX: number; startY: number; posX: number; posY: number }>({
-    startX: 0,
-    startY: 0,
-    posX: 304,
-    posY: 72,
-  });
-
   // Audio player state
   const [currentItem, setCurrentItem] = useState<YouTubeAudioItem>({
     type: 'video',
@@ -358,8 +344,11 @@ export const MusicWidget: React.FC = () => {
     return () => clearTimeout(t);
   }, [successToast]);
 
-  // Load YouTube IFrame API
+  // Player leve: a API do YouTube só carrega depois que o usuário abre o
+  // player pela primeira vez. Fechar/minimizar não desmonta o iframe,
+  // então o que já estava tocando continua tocando.
   useEffect(() => {
+    if (!isOpen) return;
     if (!window.YT) {
       const tag = document.createElement('script');
       tag.src = 'https://www.youtube.com/iframe_api';
@@ -442,7 +431,7 @@ export const MusicWidget: React.FC = () => {
         initPlayer();
       };
     }
-  }, []);
+  }, [isOpen]);
 
   // Status honesto: só token com escopo youtube.readonly ainda válido
   // (tokenStore, via hook ou AuthContext). Token base profile+email não
@@ -474,9 +463,9 @@ export const MusicWidget: React.FC = () => {
         },
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (res.ok && data.success) {
+      if (res.ok && data?.success) {
         if (Array.isArray(data.playlists)) {
           setUserPlaylists(data.playlists);
         }
@@ -484,17 +473,29 @@ export const MusicWidget: React.FC = () => {
           setRecentActivities(data.recentActivities);
         }
         setPlaylistAuthError(false);
+      } else if (
+        res.status === 401 ||
+        res.status === 403 ||
+        data?.error?.code === 'AUTH_EXPIRED' ||
+        data?.error?.code === 'FORBIDDEN_SCOPE'
+      ) {
+        // Token expirado/sem escopo: mostra "Conectar YouTube" para
+        // reconectar. NÃO desconecta/revoga aqui — revogar destruía a
+        // autorização e fazia a conexão parecer quebrada.
+        setPlaylistAuthError(true);
+        setErrorToast(
+          data?.error?.message ||
+            'Sessão do YouTube expirada. Toque em Conectar YouTube para reconectar.'
+        );
       } else {
-        if (res.status === 401 || data?.error?.code === 'AUTH_EXPIRED') {
-          setPlaylistAuthError(true);
-          void disconnectYouTube();
-        } else {
-          setErrorToast(data?.error?.message || 'Erro ao carregar dados do YouTube Music.');
-        }
+        setErrorToast(
+          data?.error?.message ||
+            'Não foi possível carregar sua biblioteca do YouTube agora. Tente sincronizar de novo.'
+        );
       }
     } catch (err: any) {
       console.error('Erro ao buscar biblioteca do YouTube:', err);
-      setPlaylistAuthError(true);
+      setErrorToast('Erro de conexão ao buscar sua biblioteca do YouTube.');
     } finally {
       setLoadingPlaylists(false);
     }
@@ -507,12 +508,14 @@ export const MusicWidget: React.FC = () => {
     }
   }, [activeTab, effectiveToken, playlistAuthError]);
 
-  // Auto-fetch when user logs in via googleMusic
+  // Ao abrir o player já conectado (hook ou AuthContext, inclusive após
+  // voltar do redirect de autorização), sincroniza a biblioteca uma vez.
   useEffect(() => {
-    if (googleMusic.isAuthenticated && googleMusic.accessToken) {
-      fetchUserPlaylists(googleMusic.accessToken);
+    if (isOpen && effectiveToken && !playlistAuthError && userPlaylists.length === 0) {
+      fetchUserPlaylists(effectiveToken);
     }
-  }, [googleMusic.isAuthenticated, googleMusic.accessToken]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, effectiveToken]);
 
   // Unified Connect Action
   const handleConnectYouTube = async () => {
@@ -654,21 +657,12 @@ export const MusicWidget: React.FC = () => {
         if (match) targetId = match[1];
       }
 
-      // Handle Liked Music (LM)
-      if (targetId === 'LM') {
-        setDirectEmbedPlaylistId('LM');
-        setIsDirectEmbedMode(true);
-        setCurrentItem({
-          type: 'playlist',
-          id: 'LM',
-          title: 'Músicas que gostei (YouTube Music)',
-          listId: 'LM',
-        });
-        safeCall('loadPlaylist', { list: 'LM', listType: 'playlist', index: 0 });
-        setIsPlaying(true);
-        setSuccessToast('Iniciando Músicas Curtidas do YouTube Music!');
-        setPlaylistLinkInput('');
-        setActiveTab('player');
+      // Músicas curtidas (LM): o embed direto da lista LM não toca sem a
+      // sessão do YouTube, então as faixas vêm da API com o token do
+      // usuário (playlist especial LL no servidor). Sem conexão, erro
+      // honesto em vez de sucesso fingido.
+      if ((targetId === 'LM' || targetId === 'LL') && !effectiveToken) {
+        setErrorToast('Conecte o YouTube no player para ouvir suas músicas curtidas.');
         return;
       }
 
@@ -782,20 +776,10 @@ export const MusicWidget: React.FC = () => {
     setLoadingPlaylistId(playlist.id);
     const token = effectiveToken;
 
-    // Suporte especial a Músicas Curtidas (LM)
-    if (playlist.id === 'LM' || playlist.isLikedList) {
-      setDirectEmbedPlaylistId('LM');
-      setIsDirectEmbedMode(true);
-      setCurrentItem({
-        type: 'playlist',
-        id: 'LM',
-        title: 'Músicas que gostei (YouTube Music)',
-        listId: 'LM',
-      });
-      safeCall('loadPlaylist', { list: 'LM', listType: 'playlist', index: 0 });
-      setIsPlaying(true);
-      setSuccessToast('Reproduzindo Músicas Curtidas do YouTube Music!');
-      setActiveTab('player');
+    // Músicas curtidas (LM): faixas reais via API com o token do usuário
+    // (LL no servidor); o embed direto da LM não reproduz sem sessão.
+    if ((playlist.id === 'LM' || playlist.isLikedList) && !token) {
+      setErrorToast('Conecte o YouTube no player para ouvir suas músicas curtidas.');
       setLoadingPlaylistId(null);
       return;
     }
@@ -847,6 +831,10 @@ export const MusicWidget: React.FC = () => {
 
         setSuccessToast(`Playlist "${playlist.title}" carregada com ${newQueue.length} faixas!`);
         setActiveTab('player');
+      } else if (playlist.id === 'LM' || playlist.isLikedList) {
+        setErrorToast(
+          'Não foi possível carregar suas músicas curtidas. Reconecte o YouTube no player e tente de novo.'
+        );
       } else {
         // Direct embed fallback sem sugestões falsas
         setDirectEmbedPlaylistId(playlist.id);
@@ -880,44 +868,6 @@ export const MusicWidget: React.FC = () => {
     }
   };
 
-  // Drag logic
-  const handlePointerDown = (e: React.PointerEvent) => {
-    const target = e.target as HTMLElement;
-    if (target.closest('button') || target.closest('input') || target.closest('select')) {
-      return;
-    }
-
-    setIsDragging(true);
-    dragStartRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      posX: position.x,
-      posY: position.y,
-    };
-
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent) => {
-    if (!isDragging) return;
-    const dx = e.clientX - dragStartRef.current.startX;
-    const dy = e.clientY - dragStartRef.current.startY;
-
-    const newX = Math.max(10, Math.min(window.innerWidth - 100, dragStartRef.current.posX + dx));
-    const newY = Math.max(10, Math.min(window.innerHeight - 80, dragStartRef.current.posY + dy));
-
-    setPosition({ x: newX, y: newY });
-  };
-
-  const handlePointerUp = (e: React.PointerEvent) => {
-    if (isDragging) {
-      setIsDragging(false);
-      try {
-        (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-      } catch (err) {}
-    }
-  };
-
   const playQueueIndex = (index: number) => {
     if (index < 0 || index >= queue.length) return;
     const target = queue[index];
@@ -942,16 +892,36 @@ export const MusicWidget: React.FC = () => {
     try {
       const res = await fetch('/api/music-search', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          // Com o YouTube conectado, a busca usa o token do usuário e
+          // funciona mesmo sem YOUTUBE_API_KEY no servidor.
+          ...(effectiveToken ? { Authorization: `Bearer ${effectiveToken}` } : {}),
+        },
         body: JSON.stringify({ theme: query }),
       });
 
-      const data = await res.json();
-      if (res.ok && data.results && Array.isArray(data.results) && data.results.length > 0) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data && !data.isFallback && Array.isArray(data.results) && data.results.length > 0) {
         setSearchResults(data.results);
         setActiveTab('search');
+      } else if (data?.isFallback) {
+        // Defesa contra servidor antigo: catálogo curado nunca é
+        // apresentado como resultado da busca.
+        setSearchResults(null);
+        setErrorToast(
+          data.aviso ||
+            'Busca do YouTube indisponível. Conecte o YouTube no player ou configure a YOUTUBE_API_KEY no servidor.'
+        );
+      } else if (!res.ok) {
+        setSearchResults(null);
+        setErrorToast(
+          data?.error?.message ||
+            'Busca do YouTube indisponível agora. Conecte o YouTube no player e tente de novo.'
+        );
       } else {
-        setErrorToast('Nenhuma faixa encontrada para este termo. Tente outro tema de estudo.');
+        setSearchResults(null);
+        setErrorToast('Nenhuma faixa encontrada para este termo no YouTube.');
       }
     } catch (err) {
       console.warn('[Music Search] Erro na busca:', err);
@@ -1160,17 +1130,11 @@ export const MusicWidget: React.FC = () => {
 
   return (
     <>
-      <div
-        style={{ left: `${position.x}px`, top: `${position.y}px` }}
-        className="fixed z-[95] touch-none select-none font-sans"
-      >
+      <div className="fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-[95] select-none font-sans print:hidden">
         {/* Floating Capsule Trigger */}
         {!isOpen && (
           <div
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            className={`flex items-center gap-1.5 backdrop-blur-xl px-2.5 py-2 rounded-full shadow-2xl cursor-grab active:cursor-grabbing transition-all hover:scale-105 border ${
+            className={`flex items-center backdrop-blur-xl p-1.5 rounded-full shadow-2xl transition-all hover:scale-105 border ${
               isSwat
                 ? 'bg-[#070b12]/95 border-cyan-500/40 text-cyan-200 shadow-cyan-500/20'
                 : isPink
@@ -1178,9 +1142,9 @@ export const MusicWidget: React.FC = () => {
                 : 'bg-slate-900/85 hover:bg-slate-800/90 text-white border-slate-700/60'
             }`}
           >
-            <GripVertical className="w-3.5 h-3.5 opacity-60 shrink-0" />
             <button
               onClick={() => setIsOpen(true)}
+              aria-label="Abrir Música e Foco"
               className={`flex items-center gap-2 px-3 py-1 rounded-full font-bold text-xs transition-all cursor-pointer ${
                 isPlaying
                   ? isSwat
@@ -1206,7 +1170,7 @@ export const MusicWidget: React.FC = () => {
 
         {/* Floating Modal Window with Glassmorphism */}
         <div
-          className={`w-[340px] sm:w-[400px] rounded-3xl shadow-2xl backdrop-blur-2xl transition-all animate-in fade-in overflow-hidden border ${
+          className={`w-[min(400px,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-3xl shadow-2xl backdrop-blur-2xl transition-all animate-in fade-in border ${
             isOpen ? 'block' : 'hidden'
           } ${
             isSwat
@@ -1217,14 +1181,8 @@ export const MusicWidget: React.FC = () => {
           }`}
         >
           {/* Header */}
-          <div
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/60 cursor-grab active:cursor-grabbing"
-          >
+          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/60">
             <div className="flex items-center gap-2.5">
-              <GripVertical className="w-4 h-4 text-slate-500 shrink-0" />
               <div className="w-8 h-8 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
                 <Headphones className="w-4 h-4 text-cyan-400" />
               </div>

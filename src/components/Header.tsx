@@ -17,6 +17,7 @@ import {
   Info,
   Users,
   ShieldCheck,
+  Menu,
 } from 'lucide-react';
 import { useTheme } from './ThemeProvider';
 import { ThemeSelector } from './ThemeSelector';
@@ -33,8 +34,8 @@ interface HeaderProps {
   onOpenWorkspaceModal?: () => void;
   onOpenUserManagement?: () => void;
   onOpenConnectionsModal?: () => void;
-  isSidebarCollapsed?: boolean;
-  onToggleSidebar?: () => void;
+  isMobileSidebarOpen?: boolean;
+  onToggleMobileSidebar?: () => void;
   dailySeconds: number;
   dailyTargetSeconds: number;
   pomodoroState?: {
@@ -54,8 +55,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenWorkspaceModal,
   onOpenUserManagement,
   onOpenConnectionsModal,
-  isSidebarCollapsed,
-  onToggleSidebar,
+  isMobileSidebarOpen,
+  onToggleMobileSidebar,
   dailySeconds,
   dailyTargetSeconds,
   pomodoroState,
@@ -162,6 +163,16 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
         {/* Brand & Active Station Selector */}
         <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
+          {/* Menu (gaveta) só em tela estreita; em tela larga a sidebar fica em linha. */}
+          <button
+            type="button"
+            onClick={onToggleMobileSidebar}
+            aria-label="Abrir menu"
+            aria-expanded={Boolean(isMobileSidebarOpen)}
+            className="lg:hidden p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
           <div
             onClick={() => {
               if (typeof (window as any).closeCourse === 'function') {
@@ -190,19 +201,6 @@ export const Header: React.FC<HeaderProps> = ({
                 <span className="font-extrabold text-base tracking-tight text-slate-900 dark:text-white">
                   SYNAPSE
                 </span>
-                {isSwat ? (
-                  <span className="text-[9px] font-mono font-bold tracking-wider text-cyan-300 bg-cyan-950/80 border border-cyan-500/40 px-1.5 py-0.2 rounded-full uppercase">
-                    HUD v5.0
-                  </span>
-                ) : isPink ? (
-                  <span className="text-[9px] font-bold tracking-wider text-rose-300 bg-rose-950/80 border border-rose-500/40 px-1.5 py-0.2 rounded-full uppercase">
-                    v5.0
-                  </span>
-                ) : (
-                  <span className="text-[9px] font-bold tracking-wider text-cyan-600 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800/60 px-1.5 py-0.2 rounded-full uppercase">
-                    v5.0
-                  </span>
-                )}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-0.5 font-medium">Estação de Estudos</p>
             </div>

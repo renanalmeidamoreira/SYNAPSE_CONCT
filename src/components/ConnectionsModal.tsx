@@ -8,6 +8,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
+import { useModalDismiss } from './ui';
 
 interface ConnectionsModalProps {
   onClose: () => void;
@@ -37,6 +38,7 @@ const formatExpiry = (expiresAt: number | null): string | null => {
  * verdade não aparece aqui como conectado.
  */
 export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) => {
+  const modalDismiss = useModalDismiss(onClose);
   const {
     user,
     googleAccessToken,
@@ -145,8 +147,8 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 max-w-xl w-full flex flex-col shadow-2xl text-slate-900 dark:text-slate-100 font-sans max-h-[90vh] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" {...modalDismiss.backdropProps}>
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 max-w-xl w-full flex flex-col shadow-2xl text-slate-900 dark:text-slate-100 font-sans max-h-[90vh] overflow-hidden" {...modalDismiss.panelProps}>
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4 shrink-0">
           <div className="flex items-center gap-3">

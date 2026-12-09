@@ -1,7 +1,7 @@
-// Busca/validação de música compartilhadas entre server.ts e api/**.
-// Usa somente YOUTUBE_API_KEY (chave própria e restrita); nunca reaproveita
-// a GEMINI_API_KEY. Sem chave/cota, o catálogo curado volta rotulado como
-// fallback, nunca como resultado de busca.
+// Busca/validação de música e biblioteca do YouTube, compartilhadas entre
+// server.ts e api/**. Usa o token OAuth do usuário ou a YOUTUBE_API_KEY
+// própria; nunca reaproveita a GEMINI_API_KEY e nunca devolve resultado
+// fictício disfarçado de busca real.
 import { ApiError, youtubeApiKey } from './security';
 
 export interface MusicResult {
@@ -11,50 +11,201 @@ export interface MusicResult {
   thumbnail: string;
 }
 
-export const FALLBACK_MUSIC_CATALOG: MusicResult[] = [
-  { videoId: 'WPni755-Krg', titulo: 'Lofi Study Beats & Chill (Continuous Stream)', canal: 'Synapse Study Focus', thumbnail: 'https://i.ytimg.com/vi/WPni755-Krg/hqdefault.jpg' },
-  { videoId: '5qap5aO4i9A', titulo: 'Música Clássica para Estudo & Concentração', canal: 'HALIDONMUSIC', thumbnail: 'https://i.ytimg.com/vi/5qap5aO4i9A/hqdefault.jpg' },
-  { videoId: 'eKFTSSKCzWA', titulo: 'Sons da Chuva & Tempestade Suave para Foco', canal: 'Calm Sounds', thumbnail: 'https://i.ytimg.com/vi/eKFTSSKCzWA/hqdefault.jpg' },
-  { videoId: '4xDzrJKXOOY', titulo: 'Synthwave / Retrô Beats para Foco e Produtividade', canal: 'Lofi Girl', thumbnail: 'https://i.ytimg.com/vi/4xDzrJKXOOY/hqdefault.jpg' },
-  { videoId: 'f02gHuu5K2I', titulo: 'Coffee Shop BGM - Relaxing Jazz Music', canal: 'Cafe Music BGM', thumbnail: 'https://i.ytimg.com/vi/f02gHuu5K2I/hqdefault.jpg' },
-  { videoId: 'TURbeWK2wwg', titulo: 'Bossa Nova Guitar Instrumental para Estudos', canal: 'Relaxing Bossa', thumbnail: 'https://i.ytimg.com/vi/TURbeWK2wwg/hqdefault.jpg' },
-  { videoId: 'kgx4WGK0oNU', titulo: 'Jazz Hop & Lofi Beats Collection', canal: 'ChilledCow', thumbnail: 'https://i.ytimg.com/vi/kgx4WGK0oNU/hqdefault.jpg' },
-  { videoId: 'lP26UCnoHso', titulo: 'Deep Focus Ambient Music for Work & Coding', canal: 'Music for Body and Spirit', thumbnail: 'https://i.ytimg.com/vi/lP26UCnoHso/hqdefault.jpg' },
-];
-
+/**
+ * Busca real no YouTube Data API. Ordem: token OAuth do usuário conectado
+ * (youtube.readonly) e, se não houver, a YOUTUBE_API_KEY do servidor.
+ * Sem nenhum dos dois — ou se a API falhar — lança erro honesto: NUNCA
+ * devolve catálogo curado disfarçado de resultado da busca (regra de
+ * confiança: nada fictício). Resultado vazio da API volta vazio.
+ */
 export async function searchMusic(
-  query: string
-): Promise<{ results: MusicResult[]; isFallback: boolean }> {
+  query: string,
+  oauthToken?: string | null
+): Promise<{ results: MusicResult[]; isFallback: false }> {
   const ytKey = youtubeApiKey();
-  if (ytKey) {
-    try {
-      const ytUrl =
-        'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video' +
-        `&videoEmbeddable=true&videoCategoryId=10&maxResults=10&q=${encodeURIComponent(query)}` +
-        `&key=${encodeURIComponent(ytKey)}`;
-      const ytRes = await fetch(ytUrl, { signal: AbortSignal.timeout(8000) });
-      if (ytRes.ok) {
-        const ytData: any = await ytRes.json();
-        const results: MusicResult[] = (Array.isArray(ytData.items) ? ytData.items : [])
-          .map((item: any) => ({
-            videoId: item.id?.videoId,
-            titulo: item.snippet?.title || 'Faixa de Estudo',
-            canal: item.snippet?.channelTitle || 'YouTube',
-            thumbnail:
-              item.snippet?.thumbnails?.medium?.url ||
-              item.snippet?.thumbnails?.default?.url ||
-              `https://i.ytimg.com/vi/${item.id?.videoId}/hqdefault.jpg`,
-          }))
-          .filter((x: MusicResult) => Boolean(x.videoId));
-        if (results.length > 0) return { results, isFallback: false };
-      } else {
-        console.warn('[Music Search] YouTube Data API respondeu', ytRes.status);
-      }
-    } catch (err) {
-      console.warn('[Music Search] Busca no YouTube indisponível:', String(err).slice(0, 200));
-    }
+  if (!oauthToken && !ytKey) {
+    throw new ApiError(
+      503,
+      'CONFIG_ERROR',
+      'Busca do YouTube indisponível: conecte sua conta do YouTube no player ou configure a YOUTUBE_API_KEY no servidor.'
+    );
   }
-  return { results: FALLBACK_MUSIC_CATALOG, isFallback: true };
+  const params = new URLSearchParams({
+    part: 'snippet',
+    type: 'video',
+    videoEmbeddable: 'true',
+    videoCategoryId: '10',
+    maxResults: '10',
+    q: query,
+  });
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (oauthToken) {
+    headers.Authorization = `Bearer ${oauthToken}`;
+  } else {
+    params.set('key', ytKey as string);
+  }
+  let ytRes: Response;
+  try {
+    ytRes = await fetch(`https://www.googleapis.com/youtube/v3/search?${params.toString()}`, {
+      headers,
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    throw new ApiError(502, 'YOUTUBE_API_ERROR', 'Não foi possível falar com o YouTube agora. Tente novamente.');
+  }
+  const ytData: any = await ytRes.json().catch(() => ({}));
+  if (!ytRes.ok) {
+    if (ytRes.status === 401) {
+      throw new ApiError(401, 'AUTH_EXPIRED', 'Sua sessão do YouTube expirou. Reconecte o YouTube no player.');
+    }
+    if (ytRes.status === 403) {
+      throw new ApiError(
+        403,
+        'FORBIDDEN_SCOPE',
+        'O YouTube recusou a busca (permissão ou cota). Reconecte o YouTube concedendo a permissão, ou tente mais tarde.'
+      );
+    }
+    throw new ApiError(502, 'YOUTUBE_API_ERROR', 'O YouTube recusou a busca agora. Tente novamente.');
+  }
+  const results: MusicResult[] = (Array.isArray(ytData.items) ? ytData.items : [])
+    .map((item: any) => ({
+      videoId: item.id?.videoId,
+      titulo: item.snippet?.title || 'Faixa de Estudo',
+      canal: item.snippet?.channelTitle || 'YouTube',
+      thumbnail:
+        item.snippet?.thumbnails?.medium?.url ||
+        item.snippet?.thumbnails?.default?.url ||
+        `https://i.ytimg.com/vi/${item.id?.videoId}/hqdefault.jpg`,
+    }))
+    .filter((x: MusicResult) => Boolean(x.videoId));
+  return { results, isFallback: false };
+}
+
+export interface YouTubeLibrary {
+  playlists: any[];
+  recentActivities: any[];
+  totalPlaylists: number;
+  totalRecents: number;
+  channel: { title?: string; thumbnail?: string } | null;
+}
+
+/**
+ * Biblioteca real do usuário (playlists mine=true, curtidas LL/LM e
+ * atividades recentes) com o token OAuth dele. Compartilhada entre
+ * server.ts e api/youtube-library.ts para os dois ambientes responderem
+ * igual. Token expirado/sem escopo vira erro explícito, nunca lista vazia
+ * disfarçada de sucesso.
+ */
+export async function fetchYouTubeLibrary(token: string): Promise<YouTubeLibrary> {
+  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
+  const get = async (url: string) => {
+    const r = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
+    const data: any = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, data };
+  };
+
+  const [playlistsRes, channelRes, activitiesRes, likesRes] = await Promise.all([
+    get('https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=50'),
+    get('https://www.googleapis.com/youtube/v3/channels?part=snippet,contentDetails,statistics&mine=true'),
+    get('https://www.googleapis.com/youtube/v3/activities?part=snippet,contentDetails&mine=true&maxResults=30'),
+    // Contagem real das curtidas (playlist especial LL).
+    get('https://www.googleapis.com/youtube/v3/playlists?part=contentDetails&id=LL'),
+  ]);
+
+  const authFailure = [playlistsRes, channelRes].find((r) => r.status === 401 || r.status === 403);
+  if (authFailure) {
+    throw new ApiError(
+      authFailure.status,
+      authFailure.status === 401 ? 'AUTH_EXPIRED' : 'FORBIDDEN_SCOPE',
+      authFailure.status === 401
+        ? 'Sessão do YouTube expirada. Reconecte sua conta no player.'
+        : 'Permissão insuficiente para ler sua biblioteca (escopo youtube.readonly necessário). Reconecte concedendo a permissão.'
+    );
+  }
+  if (!playlistsRes.ok && !channelRes.ok) {
+    throw new ApiError(502, 'YOUTUBE_API_ERROR', 'O YouTube não respondeu à leitura da biblioteca. Tente novamente.');
+  }
+
+  const channelItem = channelRes.data?.items?.[0];
+  const channelThumbnail =
+    channelItem?.snippet?.thumbnails?.medium?.url ||
+    channelItem?.snippet?.thumbnails?.default?.url;
+  const likesCount = likesRes.ok
+    ? likesRes.data?.items?.[0]?.contentDetails?.itemCount
+    : undefined;
+
+  const playlists: any[] = [
+    {
+      id: 'LM',
+      title: 'Músicas que gostei',
+      description: 'Suas faixas curtidas no YouTube Music',
+      thumbnail: channelThumbnail || '',
+      itemCount: typeof likesCount === 'number' ? likesCount : 0,
+      isLikedList: true,
+      link: 'https://music.youtube.com/playlist?list=LM',
+      deepLink: 'vnd.youtube.music://music.youtube.com/playlist?list=LM',
+    },
+  ];
+  for (const item of Array.isArray(playlistsRes.data?.items) ? playlistsRes.data.items : []) {
+    playlists.push({
+      id: item.id,
+      title: item.snippet?.title || 'Playlist sem título',
+      description: item.snippet?.description || '',
+      thumbnail:
+        item.snippet?.thumbnails?.high?.url ||
+        item.snippet?.thumbnails?.medium?.url ||
+        item.snippet?.thumbnails?.default?.url ||
+        '',
+      itemCount: item.contentDetails?.itemCount || 0,
+      link: `https://music.youtube.com/playlist?list=${item.id}`,
+      deepLink: `vnd.youtube.music://music.youtube.com/playlist?list=${item.id}`,
+    });
+  }
+
+  const recentActivities: any[] = [];
+  for (const act of Array.isArray(activitiesRes.data?.items) ? activitiesRes.data.items : []) {
+    const videoId =
+      act.contentDetails?.upload?.videoId ||
+      act.contentDetails?.like?.resourceId?.videoId ||
+      act.contentDetails?.playlistItem?.resourceId?.videoId ||
+      act.contentDetails?.bulletin?.resourceId?.videoId;
+    const playlistId = act.contentDetails?.playlistItem?.playlistId;
+    if (!videoId && !playlistId) continue;
+    recentActivities.push({
+      id: act.id,
+      title: act.snippet?.title || 'Música / Atividade recente',
+      description: act.snippet?.description || '',
+      publishedAt: act.snippet?.publishedAt,
+      type: act.snippet?.type || 'activity',
+      channelTitle: act.snippet?.channelTitle || 'YouTube Music',
+      thumbnail:
+        act.snippet?.thumbnails?.medium?.url ||
+        act.snippet?.thumbnails?.default?.url ||
+        (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : undefined),
+      videoId: videoId || null,
+      playlistId: playlistId || null,
+      link: videoId
+        ? `https://music.youtube.com/watch?v=${videoId}`
+        : playlistId
+          ? `https://music.youtube.com/playlist?list=${playlistId}`
+          : 'https://music.youtube.com/library',
+      deepLink: videoId
+        ? `vnd.youtube.music://music.youtube.com/watch?v=${videoId}`
+        : playlistId
+          ? `vnd.youtube.music://music.youtube.com/playlist?list=${playlistId}`
+          : 'vnd.youtube.music://music.youtube.com/library',
+    });
+  }
+
+  return {
+    playlists,
+    recentActivities,
+    totalPlaylists: playlists.length,
+    totalRecents: recentActivities.length,
+    channel: channelItem
+      ? { title: channelItem.snippet?.title, thumbnail: channelThumbnail }
+      : null,
+  };
 }
 
 export function extractVideoId(videoId: unknown, url: unknown): string {

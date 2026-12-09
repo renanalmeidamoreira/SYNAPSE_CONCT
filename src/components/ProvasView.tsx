@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CourseData, SimuladoItem, ExamQuestion } from '../types';
 import { ManualSimuladoModal } from './ManualSimuladoModal';
 import { callGeminiAPI } from '../utils/gemini';
+import { MarkdownText } from './MarkdownText';
 import {
   FileCheck,
   Award,
@@ -527,7 +528,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                         <span className="font-bold text-indigo-300 flex items-center gap-1">
                           <BookOpen className="w-3.5 h-3.5" /> {isAnulada ? 'Sem gabarito:' : 'Gabarito Comentado:'}
                         </span>
-                        <p className="leading-relaxed text-slate-600 dark:text-slate-400">{q.explicacao}</p>
+                        <MarkdownText text={q.explicacao} className="text-slate-600 dark:text-slate-400" />
                       </div>
                     )}
                   </div>

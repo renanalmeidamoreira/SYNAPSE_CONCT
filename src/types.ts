@@ -1,5 +1,13 @@
 export type MaterialType = 'text' | 'link' | 'focus' | 'pdf' | 'notebooklm';
 
+/** Origem do material. Drive = arquivo do Drive compartilhado do Renan;
+ *  focus = link direto do Focus (login do próprio aluno, sem proxy). */
+export type MaterialProvider = 'drive' | 'focus' | 'youtube' | 'link' | 'text';
+
+/** Ciclo de publicação da estação (Fase 1): rascunho do autor ->
+ *  pendente de aprovação do super admin -> publicada no catálogo. */
+export type StationStatus = 'draft' | 'pending' | 'published';
+
 export interface MaterialItem {
   id: string;
   title: string;
@@ -8,7 +16,9 @@ export interface MaterialItem {
   entryId?: string;
   partnerId?: string;
   data?: string; // Text body content or Base64/PDF key
+  /** Progresso PRIVADO do aluno. Nunca vai no documento público da estação. */
   completed?: boolean;
+  provider?: MaterialProvider;
   category?: string;
   createdAt?: number;
 }
@@ -47,6 +57,16 @@ export interface CourseData {
   disciplines?: DisciplineItem[];
   progress?: number;
   updatedAt?: number;
+  /** Publicação (Fase 1). Ausente = estação local legada, só do dono. */
+  status?: StationStatus;
+  authorId?: string;
+  authorEmail?: string;
+  createdAt?: number;
+  publishedAt?: number;
+  approvedBy?: string;
+  /** 'catalog' = cópia local de estação publicada; conteúdo é do autor,
+   *  o aluno só altera o próprio progresso. */
+  source?: 'local' | 'catalog';
   /** Estação-modelo de demonstração (dados de exemplo, não é edital real). */
   isDemo?: boolean;
   demoType?: 'policiais' | 'adm' | 'tribunais';

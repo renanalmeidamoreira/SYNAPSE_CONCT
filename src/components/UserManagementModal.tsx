@@ -24,12 +24,14 @@ import {
   isSuperAdminEmail,
 } from '../lib/firebase';
 import { useAuth } from './AuthContext';
+import { useModalDismiss } from './ui';
 
 interface UserManagementModalProps {
   onClose: () => void;
 }
 
 export const UserManagementModal: React.FC<UserManagementModalProps> = ({ onClose }) => {
+  const modalDismiss = useModalDismiss(onClose);
   const { userEmail, isSuperAdmin, role } = useAuth();
   const isAdmin = isSuperAdmin || role === 'admin' || isSuperAdminEmail(userEmail);
   // Regras do Firestore (Fase 0): admin comum lê a lista para gestão,
@@ -119,8 +121,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ onClos
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200" {...modalDismiss.backdropProps}>
+      <div className="w-full max-w-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]" {...modalDismiss.panelProps}>
         {/* Header */}
         <div className="p-5 md:p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-950/50">
           <div className="flex items-center gap-3">

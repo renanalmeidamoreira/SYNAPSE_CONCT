@@ -22,6 +22,14 @@ import { isSuperAdminEmail } from './lib/firebase';
 import { UserManagementModal } from './components/UserManagementModal';
 import { FloatingAIAssistant } from './components/FloatingAIAssistant';
 import { Dashboard } from './components/Dashboard';
+import { StationCatalog } from './components/StationCatalog';
+import {
+  StationDoc,
+  courseFromStation,
+  loadStationProgress,
+  saveStationProgress,
+  submitStationForApproval,
+} from './utils/stations';
 import { CourseView } from './components/CourseView';
 import { MediaPanel } from './components/MediaPanel';
 import { GeminiAssistantModal } from './components/GeminiAssistantModal';
@@ -35,6 +43,7 @@ import { NotebookLMSynapseBridge } from './components/NotebookLMSynapseBridge';
 import { ConnectionsModal } from './components/ConnectionsModal';
 import { ServiceLoginModal } from './components/ServiceLoginModal';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
+import { ModalShell, btnPrimary, btnGhost } from './components/ui';
 
 export async function fileToBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -55,6 +64,11 @@ interface ToastMessage {
 export default function App() {
   const { user, isSuperAdmin, role } = useAuth();
   const isAdmin = (isSuperAdmin && isSuperAdminEmail(user?.email)) || role === 'admin' || isSuperAdminEmail(user?.email);
+  // Fase 1 (decisão do Renan): visitante vê o catálogo, só estuda cadastrado.
+  // Exceção (07/12/2026): estação de demonstração fica aberta ao visitante.
+  const isGuest = !user || user.uid === 'guest_synapse_user' || Boolean((user as any).isGuest);
+  const isDemoCourse = (c: CourseData | null | undefined) =>
+    Boolean(c?.isDemo && c.source !== 'catalog');
   const [courses, setCourses] = useState<CourseData[]>(() => getCoursesFromStorage());
   const [activeCourseId, setActiveCourseIdState] = useState<string | null>(() => getActiveCourseId());
 
@@ -107,6 +121,10 @@ export default function App() {
       return next;
     });
   }, []);
+
+  // Gaveta da sidebar em tela estreita (< lg): fechada por padrão para o
+  // conteúdo ocupar a largura toda; abre pelo botão de menu do Header.
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   // Keep references for stable window and event callbacks
   const activeCourseIdRef = useRef(activeCourseId);
@@ -256,9 +274,19 @@ export default function App() {
 
   // Handle Station Switch
   const handleSelectCourse = useCallback((id: string) => {
+    const guest = !user || user.uid === 'guest_synapse_user' || Boolean((user as any).isGuest);
+    // Visitante só abre demonstração (local, sem progresso no servidor).
+    if (guest && !isDemoCourse(getCourse(id))) {
+      showToastRef.current(
+        'Visitante vê o catálogo, mas estudar exige cadastro. Conecte o Google para o seu progresso ficar salvo e privado.',
+        'warning'
+      );
+      setShowConnectionsModal(true);
+      return;
+    }
     setActiveCourseId(id);
     setActiveCourseIdState(id);
-  }, []);
+  }, [user]);
 
   // Close Station handler (closeCourse)
   const handleCloseCourse = useCallback(() => {
@@ -320,9 +348,120 @@ export default function App() {
 
   // Station Updates
   const handleUpdateActiveCourse = (updated: CourseData) => {
+    // Estação do catálogo: o conteúdo é do autor. Aluno que não é autor
+    // (nem super admin) só altera o próprio progresso (completed), que vai
+    // para users/{uid}/progress — nunca para o documento da estação.
+    if (updated.source === 'catalog' && !isGuest && user) {
+      const canEditContent = updated.authorId === user.uid || isSuperAdmin;
+      let toSave = updated;
+      if (!canEditContent && activeCourse) {
+        const completedById = new Map(
+          (updated.materials || []).map((m) => [m.id, Boolean(m.completed)])
+        );
+        const materials = (activeCourse.materials || []).map((m) => ({
+          ...m,
+          completed: completedById.get(m.id) ?? Boolean(m.completed),
+        }));
+        const done = materials.filter((m) => m.completed).length;
+        toSave = {
+          ...activeCourse,
+          materials,
+          progress: materials.length ? Math.round((done / materials.length) * 100) : 0,
+        };
+        const strip = (c: CourseData) =>
+          JSON.stringify({
+            ...c,
+            progress: undefined,
+            updatedAt: undefined,
+            materials: (c.materials || []).map(({ completed: _c, ...rest }) => rest),
+          });
+        if (strip(updated) !== strip(activeCourse)) {
+          showToast(
+            'O conteúdo da estação publicada não pode ser alterado pelo aluno. Só o seu progresso foi salvo.',
+            'info'
+          );
+        }
+      }
+      saveCourse(toSave);
+      setActiveCourse(toSave);
+      refreshCourses();
+      const completedIds = (toSave.materials || [])
+        .filter((m) => m.completed)
+        .map((m) => m.id);
+      saveStationProgress(user.uid, toSave.id, completedIds).catch((e) =>
+        console.warn('Progresso privado não sincronizou (offline?):', e)
+      );
+      return;
+    }
     saveCourse(updated);
     setActiveCourse(updated);
     refreshCourses();
+  };
+
+  // Abre estação publicada: matrícula + progresso privado do aluno.
+  const handleOpenCatalogStation = async (station: StationDoc) => {
+    if (isGuest || !user) {
+      showToast(
+        'Visitante vê o catálogo, mas estudar exige cadastro. Conecte o Google para entrar nesta estação.',
+        'warning'
+      );
+      setShowConnectionsModal(true);
+      return;
+    }
+    try {
+      const progress = await loadStationProgress(user.uid, station.id);
+      const local = getCourse(station.id);
+      const localCompleted = (local?.materials || [])
+        .filter((m) => m.completed)
+        .map((m) => m.id);
+      const completedIds = Array.from(
+        new Set([...(progress?.completedMaterialIds || []), ...localCompleted])
+      );
+      const course = courseFromStation(station, completedIds);
+      saveCourse(course);
+      if (!progress) {
+        await saveStationProgress(user.uid, station.id, completedIds);
+      }
+      refreshCourses();
+      handleSelectCourse(course.id);
+    } catch (e) {
+      console.warn(e);
+      showToast('Não foi possível abrir a estação agora. Tente de novo.', 'warning');
+    }
+  };
+
+  // Aluno envia a própria estação para aprovação do Renan;
+  // super admin publica direto (é ele quem aprova).
+  const handleSubmitStation = async (course: CourseData) => {
+    if (isGuest || !user?.email) {
+      showToast('Conecte o Google para enviar uma estação para aprovação.', 'warning');
+      setShowConnectionsModal(true);
+      return;
+    }
+    try {
+      const submitted = await submitStationForApproval(
+        course,
+        { uid: user.uid, email: user.email },
+        { publishDirectly: isSuperAdmin }
+      );
+      saveCourse({
+        ...course,
+        status: submitted.status,
+        authorId: user.uid,
+        authorEmail: user.email,
+        publishedAt: submitted.publishedAt,
+        approvedBy: submitted.approvedBy,
+      });
+      refreshCourses();
+      showToast(
+        submitted.status === 'published'
+          ? 'Estação publicada no catálogo.'
+          : 'Estação enviada. Ela entra no catálogo depois da aprovação do Renan.'
+      );
+    } catch (e: any) {
+      console.warn(e);
+      showToast(e?.message || 'Não foi possível enviar a estação agora.', 'warning');
+    }
   };
 
   const handleUpdateSimulados = (updatedList: SimuladoItem[]) => {
@@ -338,6 +477,14 @@ export default function App() {
   };
 
   const handleCreateCourse = (title: string, banca: string, vagas: string, extraData?: Partial<CourseData>) => {
+    if (isGuest) {
+      showToast(
+        'Criar e estudar numa estação exige cadastro. Conecte o Google para começar.',
+        'warning'
+      );
+      setShowConnectionsModal(true);
+      return;
+    }
     const newCourse: CourseData = {
       id: `course-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       title,
@@ -346,6 +493,11 @@ export default function App() {
       progress: 0,
       materials: [],
       questoes: [],
+      status: 'draft',
+      authorId: user?.uid,
+      authorEmail: user?.email || undefined,
+      createdAt: Date.now(),
+      source: 'local',
       updatedAt: Date.now(),
       ...extraData,
     };
@@ -357,6 +509,7 @@ export default function App() {
   };
 
   const handleLoadUnifiedModel = (type: 'policiais' | 'adm' | 'tribunais') => {
+    // Demonstração aberta ao visitante (exceção decidida em 07/12/2026).
     const existedBefore = getCoursesFromStorage().some(
       (c) => c.demoType === type || c.id.startsWith(`estacao-${type}-`)
     );
@@ -425,8 +578,8 @@ export default function App() {
         onOpenWorkspaceModal={() => setShowWorkspaceModal(true)}
         onOpenUserManagement={() => setShowUserManagementModal(true)}
         onOpenConnectionsModal={() => setShowConnectionsModal(true)}
-        isSidebarCollapsed={isSidebarCollapsed}
-        onToggleSidebar={handleToggleSidebar}
+        isMobileSidebarOpen={isMobileSidebarOpen}
+        onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
         onOpenPomodoro={() => {
           setShowPomodoroModal(true);
           setIsPomodoroMinimized(false);
@@ -441,6 +594,8 @@ export default function App() {
         <Sidebar
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={handleToggleSidebar}
+          isMobileOpen={isMobileSidebarOpen}
+          onCloseMobile={() => setIsMobileSidebarOpen(false)}
           courses={courses}
           activeCourseId={activeCourseId}
           activeCourse={activeCourse}
@@ -460,10 +615,10 @@ export default function App() {
         />
 
         {/* Main Body */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 xl:px-10 py-4">
+        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-24">
           <div className="max-w-7xl mx-auto w-full">
             <AnimatePresence mode="wait">
-              {activeCourseId && activeCourse ? (
+              {activeCourseId && activeCourse && (!isGuest || isDemoCourse(activeCourse)) ? (
                 <motion.div
                   key={`course-${activeCourseId}`}
                   initial={{ opacity: 0, y: 12, scale: 0.995 }}
@@ -493,11 +648,28 @@ export default function App() {
                   transition={{ duration: 0.22, ease: [0.25, 1, 0.5, 1] }}
                 >
                   <Dashboard
+                    isGuest={isGuest}
+                    catalogSlot={
+                      <StationCatalog
+                        courses={courses}
+                        onOpenStation={handleOpenCatalogStation}
+                        onSubmitStation={handleSubmitStation}
+                        onToast={showToast}
+                      />
+                    }
                     courses={courses}
                     onOpenCourse={handleSelectCourse}
                     onDeleteCourse={(id) => handleDeleteCourse(id, undefined, true)}
                     onCreateCourse={handleCreateCourse}
                     onUpdateCourse={(c) => {
+                      // Mesma proteção do catálogo: aluno não altera conteúdo publicado.
+                      if (c.source === 'catalog' && c.authorId !== user?.uid && !isSuperAdmin) {
+                        showToast(
+                          'O conteúdo da estação publicada não pode ser alterado pelo aluno.',
+                          'info'
+                        );
+                        return;
+                      }
                       saveCourse(c);
                       refreshCourses();
                     }}
@@ -534,8 +706,8 @@ export default function App() {
       {/* Modal global de criação de estação — sempre acessível via Header/Sidebar/Dashboard,
           inclusive para a segunda estação em diante. */}
       {showNewCourseModal && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-          <div className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl">
+        <ModalShell onClose={() => setShowNewCourseModal(false)} size="md" label="Criar Nova Estação" zClass="z-[110]">
+          <div className="p-6 md:p-8">
             <h3 className="text-xl font-bold text-slate-800 dark:text-white mb-2">Criar Nova Estação</h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 mb-6">
               Crie a estação e depois importe o edital (PDF) ou cadastre os materiais dentro dela.
@@ -580,23 +752,16 @@ export default function App() {
                 />
               </div>
               <div className="flex items-center justify-end gap-3 mt-6">
-                <button
-                  type="button"
-                  onClick={() => setShowNewCourseModal(false)}
-                  className="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 transition-all"
-                >
+                <button type="button" onClick={() => setShowNewCourseModal(false)} className={btnGhost}>
                   Cancelar
                 </button>
-                <button
-                  type="submit"
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm px-5 py-2.5 rounded-xl shadow-lg shadow-indigo-600/20 transition-all"
-                >
+                <button type="submit" className={btnPrimary}>
                   Criar Estação
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* Gemini AI Assistant Modal */}
@@ -653,8 +818,8 @@ export default function App() {
         />
       </div>
 
-      {/* HUD-layer - Dedicated overlay for floating widgets with pointer-events-none to prevent overlapping layout conflicts */}
-      <div id="HUD-layer" className="HUD-layer fixed inset-0 z-40 pointer-events-none overflow-hidden print:hidden">
+      {/* floating-layer - Dedicated overlay for floating widgets with pointer-events-none to prevent overlapping layout conflicts */}
+      <div id="floating-layer" className="floating-layer fixed inset-0 z-40 pointer-events-none overflow-hidden print:hidden">
         <FloatingStudyCalendar />
         <FloatingAIAssistant courses={courses} flashcards={flashcards} simulados={simulados} />
       </div>

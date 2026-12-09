@@ -476,9 +476,15 @@ export async function syncToFirestore(uid: string) {
     const batch = writeBatch(db);
 
     for (const course of courses) {
-      const courseRef = doc(db, 'users', uid, 'courses', course.id);
-      const courseDataToSave = { ...course, userId: uid };
-      batch.set(courseRef, courseDataToSave);
+      // Estação do catálogo não é copiada para a conta do aluno: o conteúdo
+      // vive em stations/{id} e o progresso em users/{uid}/progress/{id}.
+      if (course.source !== 'catalog') {
+        const courseRef = doc(db, 'users', uid, 'courses', course.id);
+        const courseDataToSave = { ...course, userId: uid };
+        batch.set(courseRef, courseDataToSave);
+      }
+      // Meta privada (simulados/flashcards/notas) sincroniza também para
+      // estação do catálogo: é do aluno, não do conteúdo publicado.
 
       const simulados = getMeta(course.id, 'simulados', { list: [] });
       const flashcards = getMeta(course.id, 'flashcards', { list: [] });

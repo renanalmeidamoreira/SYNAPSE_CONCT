@@ -56,10 +56,13 @@ export const FloatingStudyCalendar: React.FC = () => {
     window.addEventListener('storage', handleEventsUpdated);
     const handleOpenCalendar = () => setIsOpen(true);
     window.addEventListener('open-floating-calendar', handleOpenCalendar);
+    const handleEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsOpen(false); };
+    window.addEventListener('keydown', handleEsc);
     return () => {
       window.removeEventListener('study-events-updated', handleEventsUpdated);
       window.removeEventListener('storage', handleEventsUpdated);
       window.removeEventListener('open-floating-calendar', handleOpenCalendar);
+      window.removeEventListener('keydown', handleEsc);
     };
   }, []);
 
@@ -127,40 +130,15 @@ export const FloatingStudyCalendar: React.FC = () => {
     setIsAdding(false);
   };
 
+  // Sem botão flutuante permanente: o calendário abre pela agenda do
+  // painel (evento 'open-floating-calendar'). Só a IA flutua.
+  if (!isOpen) return null;
   return (
-    <div className={`fixed bottom-6 ${isOpen ? 'right-4 sm:right-6' : 'right-20 sm:right-22'} z-40 print:hidden font-sans pointer-events-auto transition-all`}>
-      {/* Floating Trigger Button */}
-      {!isOpen && (
-        <button
-          onClick={() => setIsOpen(true)}
-          className={`group flex items-center gap-2.5 font-bold px-4 py-3 rounded-2xl shadow-xl hover:scale-105 active:scale-95 transition-all cursor-pointer ${
-            isSwat
-              ? 'bg-cyan-500 hover:bg-cyan-400 text-black shadow-cyan-500/25 border border-cyan-400/60 font-extrabold'
-              : isPink
-              ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/25 border border-rose-400/40 font-extrabold'
-              : 'bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white shadow-indigo-600/30 border border-white/20'
-          }`}
-          title="Abrir Calendário Flutuante & Agenda"
-        >
-          <div className="relative">
-            <CalendarIcon className={`w-5 h-5 ${isSwat ? 'text-black' : isPink ? 'text-rose-100' : 'text-cyan-200'}`} />
-            {todayPendingCount > 0 && (
-              <span className={`absolute -top-2 -right-2.5 w-5 h-5 text-[10px] font-extrabold rounded-full flex items-center justify-center border-2 border-white dark:border-slate-900 shadow-sm animate-pulse ${
-                isSwat ? 'bg-cyan-400 text-black' : 'bg-rose-500 text-white'
-              }`}>
-                {todayPendingCount}
-              </span>
-            )}
-          </div>
-          <span className="text-xs hidden sm:inline tracking-wide font-semibold">
-            Calendário de Estudos
-          </span>
-        </button>
-      )}
+    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 print:hidden font-sans pointer-events-auto transition-all">
 
       {/* Floating Modal / Panel */}
       {isOpen && (
-        <div className={`w-[360px] sm:w-[420px] max-h-[85vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200 border ${
+        <div className={`w-[min(420px,calc(100vw-2rem))] max-h-[calc(100dvh-7rem)] rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200 border ${
           isSwat
             ? 'bg-[#070b12] text-slate-100 border-cyan-500/30'
             : isPink

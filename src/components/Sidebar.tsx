@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
   BookOpen,
@@ -23,6 +23,8 @@ import {
   HelpCircle,
   FolderOpen,
   Crosshair,
+  LibraryBig,
+  X,
 } from 'lucide-react';
 import { CourseData } from '../types';
 import { useAuth } from './AuthContext';
@@ -32,6 +34,11 @@ import { isSuperAdminEmail } from '../lib/firebase';
 interface SidebarProps {
   isCollapsed: boolean;
   onToggleCollapse: () => void;
+  // Tela estreita (< lg): a sidebar vira gaveta sobreposta, fechada por
+  // padrão, para não cobrir/espremer os cards. Em tela larga ela segue
+  // em linha, colapsável, como antes.
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
   courses: CourseData[];
   activeCourseId: string | null;
   onSelectCourse: (id: string | null) => void;
@@ -47,6 +54,8 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({
   isCollapsed,
   onToggleCollapse,
+  isMobileOpen = false,
+  onCloseMobile,
   courses,
   activeCourseId,
   onSelectCourse,
@@ -63,9 +72,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isAdmin = isSuperUser || role === 'admin' || isSuperAdminEmail(user?.email);
   const { theme } = useTheme();
   const [coursesExpanded, setCoursesExpanded] = useState(true);
-  const [modelsExpanded, setModelsExpanded] = useState(true);
-  const [toolsExpanded, setToolsExpanded] = useState(true);
-  const [backupExpanded, setBackupExpanded] = useState(true);
+  const [modelsExpanded, setModelsExpanded] = useState(false);
+  const [toolsExpanded, setToolsExpanded] = useState(false);
+  const [backupExpanded, setBackupExpanded] = useState(false);
+
+  const [isNarrow, setIsNarrow] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const onChange = (e: MediaQueryListEvent) => setIsNarrow(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // Na gaveta estreita os rótulos sempre aparecem, mesmo se o modo
+  // colapsado de tela larga estiver salvo.
+  const effectiveCollapsed = isCollapsed && !isNarrow;
+
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isMobileOpen, onCloseMobile]);
 
   const handleExportBackup = () => {
     const data: Record<string, any> = {
@@ -122,22 +154,44 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isPink = theme === 'pink';
 
   return (
+    <>
+      {/* Fundo da gaveta em tela estreita: tocar fora fecha o menu. */}
+      {isMobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-950/50 lg:hidden"
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
+      )}
     <aside
-      className={`relative z-20 flex flex-col shrink-0 border-r transition-all duration-300 select-none ${
+      aria-hidden={isNarrow && !isMobileOpen ? true : undefined}
+      inert={isNarrow && !isMobileOpen}
+      onClickCapture={(e) => {
+        // Ao navegar/abrir uma ferramenta na gaveta, ela fecha e o
+        // conteúdo volta a ocupar a tela toda.
+        if (isNarrow && (e.target as HTMLElement).closest('button')) {
+          onCloseMobile?.();
+        }
+      }}
+      className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-72 max-w-[85vw] flex-col shrink-0 border-r select-none transition-transform duration-300 lg:static lg:z-20 lg:h-[calc(100vh-61px)] lg:max-w-none lg:translate-x-0 ${
+        isMobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+      } ${
         isSwat
           ? 'bg-[#070b12] border-cyan-500/25 text-slate-200'
           : isPink
           ? 'bg-[#120718] border-rose-500/25 text-rose-100'
           : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-      } ${isCollapsed ? 'w-18' : 'w-72'}`}
-      style={{ height: 'calc(100vh - 61px)' }}
+      } ${effectiveCollapsed ? 'lg:w-18' : 'lg:w-72'}`}
     >
       {/* Sidebar Header & Collapse Toggle */}
       <div className="flex items-center justify-between p-3 border-b border-inherit">
-        {!isCollapsed && (
+        {!effectiveCollapsed && (
           <div className="flex items-center gap-2.5 min-w-0">
             <div
-              onClick={() => onSelectCourse(null)}
+              onClick={() => {
+                onSelectCourse(null);
+                if (isNarrow) onCloseMobile?.();
+              }}
               className="flex items-center gap-2 cursor-pointer group"
               title="Ir para o Painel Geral"
             >
@@ -157,15 +211,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span className="font-extrabold text-sm tracking-tight text-slate-900 dark:text-white">
                     SYNAPSE
                   </span>
-                  {isSwat ? (
-                    <span className="text-[9px] font-mono font-bold text-cyan-400 bg-cyan-950/80 border border-cyan-500/40 px-1 py-0.2 rounded">
-                      HUD
-                    </span>
-                  ) : (
-                    <span className="text-[9px] font-bold text-indigo-500 dark:text-cyan-400 bg-indigo-50 dark:bg-slate-800 px-1 py-0.2 rounded">
-                      v5.0
-                    </span>
-                  )}
                 </div>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                   Estação de Estudos
@@ -176,7 +221,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
 
         <button
-          onClick={onToggleCollapse}
+          onClick={() => (isNarrow ? onCloseMobile?.() : onToggleCollapse())}
           className={`p-1.5 rounded-xl border transition-colors cursor-pointer ml-auto ${
             isSwat
               ? 'border-cyan-500/30 text-cyan-400 hover:bg-cyan-950/50'
@@ -184,9 +229,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               ? 'border-rose-500/30 text-rose-400 hover:bg-rose-950/50'
               : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
           }`}
-          title={isCollapsed ? 'Expandir Menu Lateral' : 'Ocultar Menu Lateral'}
+          title={isNarrow ? 'Fechar Menu' : effectiveCollapsed ? 'Expandir Menu Lateral' : 'Ocultar Menu Lateral'}
+          aria-label={isNarrow ? 'Fechar Menu' : effectiveCollapsed ? 'Expandir Menu Lateral' : 'Ocultar Menu Lateral'}
         >
-          {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          {isNarrow ? (
+            <X className="w-4 h-4" />
+          ) : effectiveCollapsed ? (
+            <ChevronRight className="w-4 h-4" />
+          ) : (
+            <ChevronLeft className="w-4 h-4" />
+          )}
         </button>
       </div>
 
@@ -197,7 +249,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {/* Painel Geral / Início */}
           <button
             onClick={() => onSelectCourse(null)}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold min-h-11 transition-all cursor-pointer ${
               !activeCourseId
                 ? isSwat
                   ? 'bg-cyan-950/60 border border-cyan-500/50 text-cyan-300 shadow-[0_0_12px_rgba(0,240,255,0.2)]'
@@ -209,7 +261,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
             title="Painel Geral (Dashboard)"
           >
             <LayoutDashboard className="w-4 h-4 shrink-0" />
-            {!isCollapsed && <span>Painel Geral</span>}
+            {!effectiveCollapsed && <span>Painel Geral</span>}
+          </button>
+
+          <button
+            onClick={() => {
+              onSelectCourse(null);
+              setTimeout(() => document.getElementById('station-catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+            }}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300 border border-transparent min-h-11"
+            title="Catálogo de Estações"
+          >
+            <LibraryBig className="w-4 h-4 shrink-0" />
+            {!effectiveCollapsed && <span>Catálogo</span>}
           </button>
 
           {/* Active Course Quick Focus (if a station is active) */}
@@ -223,7 +287,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
               }`}
             >
-              {!isCollapsed ? (
+              {!effectiveCollapsed ? (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
@@ -248,14 +312,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Estações de Estudo List */}
         <div className="space-y-1.5">
-          {!isCollapsed ? (
+          {!effectiveCollapsed ? (
             <div
               onClick={() => setCoursesExpanded(!coursesExpanded)}
               className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer select-none group"
             >
               <span className="flex items-center gap-1.5">
                 <Layers className={`w-3 h-3 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-indigo-400'}`} />
-                <span>Suas Estações ({courses.length})</span>
+                <span>Minhas Estações ({courses.length})</span>
               </span>
               <div className="flex items-center gap-1">
                 <button
@@ -296,7 +360,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
 
-          {(!isCollapsed ? coursesExpanded : true) && (
+          {(!effectiveCollapsed ? coursesExpanded : true) && (
             <div className="space-y-1 animate-fade-in">
               {courses.slice(0, 8).map((c) => {
                 const isSelected = activeCourseId === c.id;
@@ -330,12 +394,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           : 'bg-slate-400/50'
                       }`}
                     />
-                    {!isCollapsed && <span className="truncate">{c.title}</span>}
+                    {!effectiveCollapsed && <span className="truncate">{c.title}</span>}
                   </button>
                 );
               })}
 
-              {courses.length === 0 && !isCollapsed && (
+              {courses.length === 0 && !effectiveCollapsed && (
                 <p className="text-[11px] text-slate-400 px-3 py-1 italic">Nenhuma estação criada.</p>
               )}
             </div>
@@ -345,14 +409,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Carreiras & Modelos Prontos */}
         {onLoadUnifiedModel && (
           <div className="space-y-1.5">
-            {!isCollapsed ? (
+            {!effectiveCollapsed ? (
               <div
                 onClick={() => setModelsExpanded(!modelsExpanded)}
                 className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer select-none group"
               >
                 <span className="flex items-center gap-1.5">
                   <Award className={`w-3 h-3 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-amber-400'}`} />
-                  <span>Modelos de Carreiras</span>
+                  <span>Demonstrações</span>
                 </span>
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${modelsExpanded ? '' : '-rotate-90'}`} />
               </div>
@@ -362,7 +426,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             )}
 
-            {(!isCollapsed ? modelsExpanded : true) && (
+            {(!effectiveCollapsed ? modelsExpanded : true) && (
               <div className="space-y-1 animate-fade-in">
                 <button
                   onClick={() => onLoadUnifiedModel('policiais')}
@@ -376,7 +440,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   title="Criar Estação para Carreiras Policiais (PF / PRF / PC)"
                 >
                   <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-blue-400'}`} />
-                  {!isCollapsed && <span>Carreiras Policiais</span>}
+                  {!effectiveCollapsed && <span>Carreiras Policiais</span>}
                 </button>
                 <button
                   onClick={() => onLoadUnifiedModel('adm')}
@@ -390,7 +454,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   title="Criar Estação Administrativa & Fiscal"
                 >
                   <FolderOpen className={`w-3.5 h-3.5 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-emerald-400'}`} />
-                  {!isCollapsed && <span>Administrativa & Fiscal</span>}
+                  {!effectiveCollapsed && <span>Administrativa & Fiscal</span>}
                 </button>
                 <button
                   onClick={() => onLoadUnifiedModel('tribunais')}
@@ -404,7 +468,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   title="Criar Estação Tribunais & Judiciário"
                 >
                   <Award className={`w-3.5 h-3.5 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-purple-400'}`} />
-                  {!isCollapsed && <span>Tribunais & Jurídico</span>}
+                  {!effectiveCollapsed && <span>Tribunais & Jurídico</span>}
                 </button>
               </div>
             )}
@@ -413,14 +477,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Ferramentas & Ecossistema de Estudos */}
         <div className="space-y-1.5">
-          {!isCollapsed ? (
+          {!effectiveCollapsed ? (
             <div
               onClick={() => setToolsExpanded(!toolsExpanded)}
               className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer select-none group"
             >
               <span className="flex items-center gap-1.5">
                 <Sparkles className={`w-3 h-3 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-indigo-400'}`} />
-                <span>Ferramentas & IA</span>
+                <span>Mais Ferramentas</span>
               </span>
               <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${toolsExpanded ? '' : '-rotate-90'}`} />
             </div>
@@ -430,7 +494,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
 
-          {(!isCollapsed ? toolsExpanded : true) && (
+          {(!effectiveCollapsed ? toolsExpanded : true) && (
             <div className="space-y-1 animate-fade-in">
               {/* Assistente IA */}
               <button
@@ -445,7 +509,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 title="Abrir Assistente Inteligente Synapse (Gemini / IA Local)"
               >
                 <Sparkles className={`w-4 h-4 shrink-0 group-hover:scale-110 transition-transform ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-amber-400'}`} />
-                {!isCollapsed && <span>Assistente IA Synapse</span>}
+                {!effectiveCollapsed && <span>Assistente IA Synapse</span>}
               </button>
 
               {/* Google NotebookLM (link externo) */}
@@ -462,9 +526,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <BookOpen className={`w-4 h-4 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-emerald-400'}`} />
-                  {!isCollapsed && <span className="truncate">Google NotebookLM</span>}
+                  {!effectiveCollapsed && <span className="truncate">Google NotebookLM</span>}
                 </div>
-                {!isCollapsed && (
+                {!effectiveCollapsed && (
                   <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
                     isSwat
                       ? 'bg-cyan-500/15 text-cyan-300'
@@ -491,7 +555,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   title="Google Workspace, Drive & Slides"
                 >
                   <GraduationCap className={`w-4 h-4 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-cyan-400'}`} />
-                  {!isCollapsed && <span>Google Workspace</span>}
+                  {!effectiveCollapsed && <span>Google Workspace</span>}
                 </button>
               )}
 
@@ -511,7 +575,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 title="Central de Conexões & Autorizações"
               >
                 <SlidersHorizontal className="w-4 h-4 shrink-0" />
-                {!isCollapsed && <span>Central de Conexões</span>}
+                {!effectiveCollapsed && <span>Central de Conexões</span>}
               </button>
 
               {/* Gestão de Acesso (Whitelist) - Exclusivo Administradores */}
@@ -528,7 +592,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   title="Gestão de Usuários e Whitelist de Acesso"
                 >
                   <ShieldCheck className="w-4 h-4 text-amber-500 shrink-0" />
-                  {!isCollapsed && <span>Gestão de Acesso</span>}
+                  {!effectiveCollapsed && <span>Gestão de Acesso</span>}
                 </button>
               )}
             </div>
@@ -537,7 +601,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Dados & Backup */}
         <div className="space-y-1.5 border-t border-inherit pt-3">
-          {!isCollapsed ? (
+          {!effectiveCollapsed ? (
             <div
               onClick={() => setBackupExpanded(!backupExpanded)}
               className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer select-none group"
@@ -554,7 +618,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
 
-          {(!isCollapsed ? backupExpanded : true) && (
+          {(!effectiveCollapsed ? backupExpanded : true) && (
             <div className="space-y-1 animate-fade-in">
               <button
                 onClick={handleExportBackup}
@@ -568,7 +632,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 title="Exportar Backup dos seus Dados em JSON"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" />
-                {!isCollapsed && <span>Exportar Backup (JSON)</span>}
+                {!effectiveCollapsed && <span>Exportar Backup (JSON)</span>}
               </button>
 
             </div>
@@ -578,13 +642,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Sidebar Footer */}
       <div className="p-3 border-t border-inherit bg-slate-50/50 dark:bg-slate-950/50">
-        {!isCollapsed ? (
+        {!effectiveCollapsed ? (
           <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono">
             <span className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              {isSwat ? '[ HUD TÁTICO ]' : 'SYNAPSE ONLINE'}
+              'SYNAPSE ONLINE'
             </span>
-            <span className="text-[10px] opacity-70">v5.0</span>
           </div>
         ) : (
           <div className="flex justify-center" title="Status: Online">
@@ -593,5 +656,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
     </aside>
+    </>
   );
 };

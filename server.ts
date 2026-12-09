@@ -29,6 +29,7 @@ import {
 } from './api/_lib/synthesis';
 import {
   extractVideoId,
+  fetchYouTubeLibrary,
   optionalGoogleOAuthToken,
   requireGoogleOAuthToken,
   searchMusic,
@@ -1152,11 +1153,11 @@ Retorne APENAS um array JSON de objetos com as vagas encontradas nas fontes. Nã
     }
   });
 
-  // Busca de música: rate-limit (cota da YouTube Data API), cache de 24h
-  // só para resultado real e catálogo curado sempre rotulado.
+  // Busca de música real: token OAuth do usuário ou YOUTUBE_API_KEY;
+  // sem nenhum dos dois, erro honesto (nada de catálogo disfarçado).
   app.post('/api/music-search', async (req, res) => {
     try {
-      const auth = await authenticate(req, { required: false });
+      const auth = await authenticate(req, { required: false, allowAuthorization: false });
       enforceRateLimit(req, res, 'music-search', auth, RATE_LIMITS.youtube);
       const theme = assertShortString(req.body?.theme, 'theme', 120, true).trim();
       if (!theme) {
@@ -1177,21 +1178,15 @@ Retorne APENAS um array JSON de objetos com as vagas encontradas nas fontes. Nã
             : undefined,
         });
       }
-      const { results, isFallback } = await searchMusic(theme);
-      if (!isFallback) {
+      const { results } = await searchMusic(theme, optionalGoogleOAuthToken(req));
+      if (results.length > 0) {
         musicSearchCache.set(cacheKey, { timestamp: Date.now(), results });
       }
       return res.json({
         success: true,
         erro: false,
         results,
-        isFallback,
-        ...(isFallback
-          ? {
-              aviso:
-                'Busca do YouTube indisponível ou sem YOUTUBE_API_KEY configurada; mostrando catálogo curado do SYNAPSE.',
-            }
-          : {}),
+        isFallback: false,
         title: results[0]?.titulo,
         url: results[0] ? `https://www.youtube.com/watch?v=${results[0].videoId}` : undefined,
       });
@@ -1225,149 +1220,16 @@ Retorne APENAS um array JSON de objetos com as vagas encontradas nas fontes. Nã
   });
 
   // YouTube Playlists & Library Endpoint (OAuth Protected)
+  // Mesma implementação de api/youtube-library.ts (fetchYouTubeLibrary).
   app.get(['/api/youtube-playlists', '/api/youtube-library'], async (req, res) => {
     try {
       const auth = await authenticate(req, { required: false, allowAuthorization: false });
       enforceRateLimit(req, res, 'youtube-library', auth, RATE_LIMITS.youtube);
       const token = requireGoogleOAuthToken(req);
-      const headers = {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-      };
-
-      // 1. Busca playlists criadas/salvas na biblioteca (playlists.list mine=true)
-      let authExpired = false;
-      const safeFetch = async (url: string) => {
-        try {
-          const r = await fetch(url, { headers });
-          if (r.status === 401 || r.status === 403) {
-            authExpired = true;
-            return null;
-          }
-          if (!r.ok) return null;
-          return await r.json();
-        } catch {
-          return null;
-        }
-      };
-
-      const [playlistsData, channelData, activitiesData] = await Promise.all([
-        safeFetch('https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=50'),
-        safeFetch('https://www.googleapis.com/youtube/v3/channels?part=snippet,contentDetails,statistics&mine=true'),
-        safeFetch('https://www.googleapis.com/youtube/v3/activities?part=snippet,contentDetails&mine=true&maxResults=30'),
-      ]);
-
-      if (authExpired || (!playlistsData && !channelData && !activitiesData)) {
-        return res.status(401).json({
-          success: false,
-          error: {
-            code: 'AUTH_EXPIRED',
-            message: 'Sessão do YouTube expirada ou permissão insuficiente (escopo youtube.readonly necessário). Por favor, reconecte sua conta.',
-          },
-        });
-      }
-
-      const channelItem = channelData?.items?.[0];
-      const channelThumbnail =
-        channelItem?.snippet?.thumbnails?.medium?.url ||
-        channelItem?.snippet?.thumbnails?.default?.url;
-
-      // Monta lista de playlists reais da biblioteca
-      const realPlaylists: any[] = [];
-
-      // Adiciona o card padrão de "Músicas que gostei" (list=LM no YouTube Music)
-      realPlaylists.push({
-        id: 'LM',
-        title: 'Músicas que gostei',
-        description: 'Sua coleção oficial de faixas curtidas no YouTube Music (list=LM)',
-        thumbnail:
-          channelThumbnail ||
-          'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&q=80',
-        itemCount: channelItem?.contentDetails?.relatedPlaylists?.likes ? 1 : 0,
-        isLikedList: true,
-        link: 'https://music.youtube.com/playlist?list=LM',
-        deepLink: 'vnd.youtube.music://music.youtube.com/playlist?list=LM',
-      });
-
-      if (playlistsData?.items && Array.isArray(playlistsData.items)) {
-        for (const item of playlistsData.items) {
-          realPlaylists.push({
-            id: item.id,
-            title: item.snippet?.title || 'Playlist sem título',
-            description: item.snippet?.description || '',
-            thumbnail:
-              item.snippet?.thumbnails?.high?.url ||
-              item.snippet?.thumbnails?.medium?.url ||
-              item.snippet?.thumbnails?.default?.url ||
-              `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`,
-            itemCount: item.contentDetails?.itemCount || 0,
-            link: `https://music.youtube.com/playlist?list=${item.id}`,
-            deepLink: `vnd.youtube.music://music.youtube.com/playlist?list=${item.id}`,
-          });
-        }
-      }
-
-      // Monta lista de atividades recentes reais
-      const realActivities: any[] = [];
-      if (activitiesData?.items && Array.isArray(activitiesData.items)) {
-        for (const act of activitiesData.items) {
-          const videoId =
-            act.contentDetails?.upload?.videoId ||
-            act.contentDetails?.like?.resourceId?.videoId ||
-            act.contentDetails?.playlistItem?.resourceId?.videoId ||
-            act.contentDetails?.bulletin?.resourceId?.videoId;
-          const playlistId = act.contentDetails?.playlistItem?.playlistId;
-
-          if (videoId || playlistId) {
-            realActivities.push({
-              id: act.id,
-              title: act.snippet?.title || 'Música / Atividade recente',
-              description: act.snippet?.description || '',
-              publishedAt: act.snippet?.publishedAt,
-              type: act.snippet?.type || 'activity',
-              channelTitle: act.snippet?.channelTitle || 'YouTube Music',
-              thumbnail:
-                act.snippet?.thumbnails?.medium?.url ||
-                act.snippet?.thumbnails?.default?.url ||
-                (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : undefined),
-              videoId: videoId || null,
-              playlistId: playlistId || null,
-              link: videoId
-                ? `https://music.youtube.com/watch?v=${videoId}`
-                : playlistId
-                ? `https://music.youtube.com/playlist?list=${playlistId}`
-                : 'https://music.youtube.com/library',
-              deepLink: videoId
-                ? `vnd.youtube.music://music.youtube.com/watch?v=${videoId}`
-                : playlistId
-                ? `vnd.youtube.music://music.youtube.com/playlist?list=${playlistId}`
-                : 'https://music.youtube.com/library',
-            });
-          }
-        }
-      }
-
-      return res.status(200).json({
-        success: true,
-        playlists: realPlaylists,
-        recentActivities: realActivities,
-        totalPlaylists: realPlaylists.length,
-        totalRecents: realActivities.length,
-        channel: channelItem ? {
-          title: channelItem.snippet?.title,
-          thumbnail: channelThumbnail,
-        } : null,
-      });
-    } catch (err: any) {
-      if (err instanceof ApiError) return sendApiError(res, err);
-      console.error('Erro na API de biblioteca do YouTube:', err);
-      return res.status(500).json({
-        success: false,
-        error: {
-          code: 'INTERNAL_ERROR',
-          message: 'Falha interna ao buscar playlists e atividades recentes.',
-        },
-      });
+      const library = await fetchYouTubeLibrary(token);
+      return res.status(200).json({ success: true, ...library });
+    } catch (err) {
+      return sendApiError(res, err);
     }
   });
 

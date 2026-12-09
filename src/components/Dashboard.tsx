@@ -29,9 +29,13 @@ import {
 import { ConcursosSearch, ConcursoResult } from './ConcursosSearch';
 import { callGeminiAPI } from '../utils/gemini';
 import { openCoupledWindow } from '../utils/media';
+import { ModalShell, btnPrimary, btnSecondary, btnGhost } from './ui';
 
 interface DashboardProps {
   courses: CourseData[];
+  /** Visitante: catálogo primeiro. Aluno: estudo de hoje primeiro. */
+  isGuest?: boolean;
+  catalogSlot?: React.ReactNode;
   onOpenCourse: (id: string) => void;
   onDeleteCourse: (id: string) => void;
   onCreateCourse: (title: string, banca: string, vagas: string, extraData?: Partial<CourseData>) => void;
@@ -41,6 +45,8 @@ interface DashboardProps {
 
 export const Dashboard: React.FC<DashboardProps> = ({
   courses,
+  isGuest = false,
+  catalogSlot,
   onOpenCourse,
   onDeleteCourse,
   onCreateCourse,
@@ -66,6 +72,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [step, setStep] = useState<'initial' | 'review'>('initial');
   
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [showDemos, setShowDemos] = useState(false);
+  const ownStations = courses.filter((c) => !c.isDemo && !c.id.startsWith('estacao-'));
+  const hasOwnStation = ownStations.length > 0;
+  const demosVisible = !hasOwnStation || showDemos;
+  const continueCourse = [...ownStations].sort(
+    (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
+  )[0];
   const [showConcursos, setShowConcursos] = useState(false);
 
   // NotebookLM URL state
@@ -261,28 +274,43 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
           }}
         />
       ) : (
-        <>
-          {/* Welcome & Stats Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950/80 to-slate-900 border border-slate-200 dark:border-slate-800 p-5 md:p-6 shadow-xl space-y-4">
-        <div className="absolute top-0 right-0 -mt-8 -mr-8 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="flex flex-col gap-6">
+          {/* Continuar estudando: primeira coisa para o aluno cadastrado */}
+          {!isGuest && continueCourse && (
+            <section className="order-1 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 md:p-6">
+              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Continuar estudando</p>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-xl font-bold text-slate-900 dark:text-white">{continueCourse.title}</h1>
+                <button onClick={() => onOpenCourse(continueCourse.id)} className={btnPrimary}>
+                  Continuar <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                {continueCourse.materials?.filter((m) => m.completed).length || 0} de{' '}
+                {continueCourse.materials?.length || 0} materiais concluídos
+              </p>
+            </section>
+          )}
+
+          {/* Catálogo: primeiro para visitante, depois das estações do aluno */}
+          {catalogSlot && <div className={isGuest ? 'order-1' : 'order-4'}>{catalogSlot}</div>}
+
+          {/* Welcome & Stats Banner (Radar) */}
+      <div className="order-6 relative overflow-hidden rounded-3xl bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 md:p-6 space-y-4">
         <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-1.5 bg-indigo-950/80 border border-indigo-700/50 text-indigo-300 text-xs font-semibold px-2.5 py-0.5 rounded-full mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Estações de Estudos Unificadas</span>
-            </div>
             <h1 className="text-xl md:text-2xl font-extrabold text-white tracking-tight font-display mb-1">
-              Central de Estudos de Alto Desempenho
+              Radar de Concursos
             </h1>
             <p className="text-xs md:text-sm text-slate-300 flex items-center gap-1.5">
-              <span>Agrupe seus concursos com editais afins e potencialize seu rendimento diário.</span>
+              <span>Acompanhe editais e concursos quando quiser planejar a próxima estação.</span>
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               onClick={() => openRadarWithFilter('todos')}
-              className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-md shadow-indigo-600/30 transition-all flex items-center gap-2 group cursor-pointer"
+              className={`${btnSecondary} group`}
             >
               <Search className="w-4 h-4 text-cyan-300 group-hover:scale-110 transition-transform" />
               <span>Radar de Concursos</span>
@@ -333,19 +361,25 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
         </div>
       </div>
 
-      {/* Modelos de Estações de Estudo Unificadas (Limpo e sem poluição) */}
-      <div>
+      {/* Demonstrações: discretas depois que o aluno tem estação própria */}
+      <div className={isGuest ? 'order-2' : 'order-5'}>
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
               <Layers className="w-4 h-4 text-indigo-500" />
-              <span>Modelos de Demonstração (dados de exemplo)</span>
+              <span>Demonstrações (dados de exemplo)</span>
             </h2>
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400">Demonstração — não é edital real e não duplica</span>
+          {hasOwnStation ? (
+            <button onClick={() => setShowDemos((v) => !v)} className={btnGhost} aria-expanded={showDemos}>
+              {showDemos ? 'Ocultar demonstrações' : 'Mostrar demonstrações'}
+            </button>
+          ) : (
+            <span className="text-sm text-slate-500 dark:text-slate-400">Não é edital real</span>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        <div className={demosVisible ? "grid grid-cols-1 md:grid-cols-3 gap-3.5" : "hidden"}>
           {/* Model 1: Carreiras Policiais */}
           <div className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-indigo-500/40 rounded-2xl p-4 flex flex-col justify-between transition-all group shadow-xs">
             <div>
@@ -353,7 +387,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                 <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800">
                   Com TAF Físico
                 </span>
-                <span className="text-[10px] text-slate-400 font-mono">Modelo #1</span>
+                <span className="text-[10px] text-slate-400 font-mono"></span>
               </div>
               <h3 className="text-sm font-bold text-slate-800 dark:text-white group-hover:text-indigo-500 transition-colors mb-1">
                 Policial & Segurança
@@ -378,7 +412,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                 <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
                   Sem TAF
                 </span>
-                <span className="text-[10px] text-slate-400 font-mono">Modelo #2</span>
+                <span className="text-[10px] text-slate-400 font-mono"></span>
               </div>
               <h3 className="text-sm font-bold text-slate-800 dark:text-white group-hover:text-indigo-500 transition-colors mb-1">
                 Administrativa & Bancos
@@ -403,7 +437,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                 <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-cyan-50 text-cyan-700 border border-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800">
                   Sem TAF
                 </span>
-                <span className="text-[10px] text-slate-400 font-mono">Modelo #3</span>
+                <span className="text-[10px] text-slate-400 font-mono"></span>
               </div>
               <h3 className="text-sm font-bold text-slate-800 dark:text-white group-hover:text-indigo-500 transition-colors mb-1">
                 Tribunais & MPU
@@ -423,8 +457,8 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
         </div>
       </div>
 
-      {/* Hub de Ferramentas Estratégicas (Tutor IA Gemini, Radar de Editais, Google NotebookLM) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+      {/* Ferramentas: um caminho por ação (Radar fica só no banner acima) */}
+      <div className="order-7 grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {/* Tutor IA Gemini */}
         <div className="bg-slate-50/90 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between space-y-3">
           <div className="flex items-start gap-3">
@@ -434,9 +468,6 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
             <div>
               <div className="flex items-center gap-2">
                 <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">Tutor IA Gemini</h4>
-                <span className="text-[9px] bg-indigo-500/10 text-indigo-500 font-bold px-1.5 py-0.2 rounded-full border border-indigo-500/20">
-                  Flash 3.5
-                </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 Tire dúvidas doutrinárias, esquematize jurisprudências e resolva questões comentadas.
@@ -452,33 +483,6 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
           </button>
         </div>
 
-        {/* Radar de Editais */}
-        <div className="bg-slate-50/90 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between space-y-3">
-          <div className="flex items-start gap-3">
-            <div className="p-2 rounded-xl bg-teal-500/10 text-teal-500 shrink-0">
-              <Search className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">Radar de Editais</h4>
-                <span className="text-[9px] bg-teal-500/10 text-teal-500 font-bold px-1.5 py-0.2 rounded-full border border-teal-500/20">
-                  Catálogo de exemplo
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Catálogo local de exemplo (MG/federais), sem sincronização verificada — confira sempre a fonte oficial.
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => setShowConcursos(true)}
-            className="w-full text-xs font-bold bg-teal-500/10 hover:bg-teal-500/20 text-teal-700 dark:text-teal-300 border border-teal-300 dark:border-teal-800/60 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Search className="w-3.5 h-3.5" />
-            <span>Buscar no Radar</span>
-          </button>
-        </div>
-
         {/* NotebookLM Bridge */}
         <div className="bg-slate-50/90 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between space-y-3">
           <div className="flex items-start gap-3">
@@ -488,9 +492,6 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
             <div>
               <div className="flex items-center gap-2">
                 <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">Google NotebookLM</h4>
-                <span className="text-[9px] bg-amber-500/10 text-amber-500 font-bold px-1.5 py-0.2 rounded-full border border-amber-500/20">
-                  Ecossistema
-                </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 Link externo oficial do Google (abre em janela acoplada; login direto lá).
@@ -508,16 +509,17 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
       </div>
 
       {/* Study Agenda Compact Widget */}
-      <div className="mb-6">
+      <div className={isGuest ? 'order-3' : 'order-2'}>
         <StudyAgendaCompactWidget onOpenFullCalendar={() => window.dispatchEvent(new CustomEvent('open-floating-calendar'))} />
       </div>
 
-      {/* Courses Grid Section */}
+      {/* Minhas Estações */}
+      <section className={isGuest ? 'order-4' : 'order-3'}>
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            Minhas Estações de Estudo ({courses.length})
+            Minhas Estações ({courses.length})
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400">
             Selecione uma estação para abrir a grade de estudos acoplada
@@ -526,15 +528,9 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
         <div className="flex items-center gap-2">
           <button
             onClick={() => { setEditCourseId(null); setShowNewModal(true); setStep('initial'); }}
-            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-4 py-2 rounded-xl transition-all shadow-md shadow-indigo-600/20"
+            className={btnPrimary}
           >
             <Plus className="w-4 h-4" /> Nova Estação
-          </button>
-          <button
-            onClick={() => setShowConcursos(true)}
-            className="hidden md:flex items-center gap-2 bg-indigo-100 dark:bg-indigo-900/50 hover:bg-indigo-200 dark:hover:bg-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold text-xs px-4 py-2 rounded-xl transition-all"
-          >
-            <Search className="w-4 h-4" /> Buscar Concursos
           </button>
         </div>
       </div>
@@ -551,31 +547,9 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
           <div className="flex flex-wrap items-center justify-center gap-3 max-w-lg mx-auto">
             <button
               onClick={() => setShowNewModal(true)}
-              className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl transition-all shadow-md shadow-indigo-600/20 flex items-center gap-2 cursor-pointer"
+              className={btnPrimary}
             >
               <Plus className="w-4 h-4" /> Criar Minha Estação
-            </button>
-            {onLoadUnifiedModel && (
-              <>
-                <button
-                  onClick={() => onLoadUnifiedModel('adm')}
-                  className="bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4 text-amber-500" /> Modelo Administrativo
-                </button>
-                <button
-                  onClick={() => onLoadUnifiedModel('policiais')}
-                  className="bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4 text-cyan-500" /> Modelo Policial
-                </button>
-              </>
-            )}
-            <button
-              onClick={() => setShowConcursos(true)}
-              className="bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 cursor-pointer"
-            >
-              <Search className="w-4 h-4" /> Radar de Editais
             </button>
           </div>
         </div>
@@ -677,7 +651,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                   {/* Action Button */}
                   <button
                     onClick={() => onOpenCourse(course.id)}
-                    className="w-full flex items-center justify-center gap-2 bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-700/60 text-indigo-200 font-bold text-sm py-2.5 rounded-2xl transition-all group-hover:border-indigo-500"
+                    className={`${btnSecondary} w-full`}
                   >
                     <span>Entrar na Estação</span>
                     <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -689,10 +663,12 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
         </div>
       )}
 
+      </section>
+
       {/* New Course Modal */}
       {showNewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-50/80 dark:bg-slate-950/80 backdrop-blur-sm">
-          <div className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl animate-in fade-in zoom-in-95 duration-200 overflow-y-auto max-h-[90vh]">
+        <ModalShell onClose={resetModal} size="md" label={editCourseId ? 'Editar Estação' : 'Criar Nova Estação'}>
+          <div className="p-6 md:p-8">
             <h3 className="text-xl font-bold text-slate-800 dark:text-white mb-2">
               {editCourseId ? 'Editar Estação' : 'Criar Nova Estação'}
             </h3>
@@ -855,13 +831,13 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
               </div>
             </form>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* Delete Confirmation Modal */}
       {deleteConfirmId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-50/80 dark:bg-slate-950/80 backdrop-blur-sm">
-          <div className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-sm w-full shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+        <ModalShell onClose={() => setDeleteConfirmId(null)} size="sm" label="Excluir esta estação?">
+          <div className="p-6">
             <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-2">Excluir esta estação?</h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 mb-6">
               Todos os materiais, flashcards e dados salvos nesta estação serão permanentemente perdidos.
@@ -884,9 +860,9 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
               </button>
             </div>
           </div>
-        </div>
+        </ModalShell>
       )}
-        </>
+        </div>
       )}
     </div>
   );

@@ -17,6 +17,7 @@ import {
 import { CourseData, Flashcard, SimuladoItem } from '../types';
 import { useTheme } from './ThemeProvider';
 import { callGeminiStream, ChatMessageItem } from '../utils/gemini';
+import { MarkdownText } from './MarkdownText';
 
 interface FloatingAIAssistantProps {
   courses?: CourseData[];
@@ -270,12 +271,12 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
   if (!isEnabled) return null;
 
   return (
-    <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end print:hidden font-sans pointer-events-auto">
+    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end print:hidden font-sans pointer-events-auto">
       {/* Inline Chatbot Widget */}
       {isOpen && (
         <div
           id="synapse-chatbot-widget"
-          className={`mb-3 w-[340px] sm:w-[400px] h-[520px] max-h-[85vh] flex flex-col rounded-3xl border shadow-2xl backdrop-blur-xl animate-in zoom-in-95 origin-bottom-right overflow-hidden transition-all duration-300 ${
+          className={`mb-3 w-[min(400px,calc(100vw-2rem))] h-[520px] max-h-[calc(100dvh-7rem)] flex flex-col rounded-3xl border shadow-2xl backdrop-blur-xl animate-in zoom-in-95 origin-bottom-right overflow-hidden transition-all duration-300 ${
             isSwat
               ? 'bg-[#060b13]/95 border-cyan-500/30 text-slate-100 shadow-cyan-500/15'
               : isPink
@@ -371,7 +372,11 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
                     }`}
                   >
                     {/* Message Content */}
-                    <div className="whitespace-pre-wrap break-words">{msg.text}</div>
+                    {isUser ? (
+                      <div className="whitespace-pre-wrap break-words">{msg.text}</div>
+                    ) : (
+                      <MarkdownText text={msg.text} />
+                    )}
 
                     {/* Copy Button for AI Messages */}
                     {!isUser && msg.text && (

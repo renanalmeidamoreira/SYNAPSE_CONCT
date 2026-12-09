@@ -1,5 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+} from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import {
   TOKEN_CHANGED_EVENT,
@@ -86,6 +91,23 @@ export function useGoogleMusicAuth() {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'consent' });
       YOUTUBE_SCOPES.forEach((scope) => provider.addScope(scope));
+
+      // Dentro de iframe (preview do AI Studio) o popup do Google falha:
+      // redirect com marcador, e o AuthContext guarda o token da
+      // ferramenta 'youtube' na volta.
+      let embedded = false;
+      try {
+        embedded = window.self !== window.top;
+      } catch {
+        embedded = true;
+      }
+      if (embedded) {
+        try {
+          sessionStorage.setItem('synapse_pending_oauth_tool', 'youtube');
+        } catch (e) {}
+        await signInWithRedirect(auth, provider);
+        return null;
+      }
 
       // Segura a troca de namespace do AuthContext até o token ser guardado.
       markOAuthInProgress();

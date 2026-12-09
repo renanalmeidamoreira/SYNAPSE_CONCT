@@ -677,11 +677,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // youtube.readonly só aqui, sob demanda, quando o usuário abrir
   // Música/YouTube. O token vai só para a ferramenta 'youtube'.
   const authorizeYouTubeHandler = async (): Promise<string | null> => {
-    try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'consent' });
-      YOUTUBE_SCOPES.forEach((scope) => provider.addScope(scope));
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'consent' });
+    YOUTUBE_SCOPES.forEach((scope) => provider.addScope(scope));
 
+    // Dentro de iframe (preview do AI Studio) o popup do Google falha;
+    // usa redirect como o login principal. O marcador diz ao retorno que
+    // o escopo concedido foi youtube.readonly (ferramenta 'youtube').
+    if (isEmbeddedInIframe()) {
+      try {
+        sessionStorage.setItem('synapse_pending_oauth_tool', 'youtube');
+      } catch (e) {}
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+
+    try {
       markOAuthInProgress();
       const result = await signInWithPopup(auth, provider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -711,9 +722,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const code = err?.code || '';
       const msg = String(err?.message || '');
       if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
-        const error = new Error('POPUP_BLOCKED: O navegador bloqueou a janela de autorização do Google/YouTube.');
-        (error as any).code = 'auth/popup-blocked';
-        throw error;
+        // Popup bloqueado fora de iframe: tenta o redirect em vez de
+        // deixar a conexão morta.
+        try {
+          sessionStorage.setItem('synapse_pending_oauth_tool', 'youtube');
+        } catch (e) {}
+        await signInWithRedirect(auth, provider);
+        return null;
       }
       if (code === 'auth/popup-closed-by-user' || msg.includes('popup-closed-by-user')) {
         const error = new Error('A janela de autorização foi fechada antes de concluir.');
