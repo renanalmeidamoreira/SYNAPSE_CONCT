@@ -1,5 +1,6 @@
 import { CourseData, SimuladoItem, Flashcard, NotesMeta, MaterialItem } from '../types';
 import { doc, getDoc, setDoc, collection, getDocs, writeBatch, deleteDoc } from 'firebase/firestore';
+import { buildTestStationPcMg } from './testStationPcMg';
 import { db, auth } from '../lib/firebase';
 
 const STORAGE_KEY_COURSES = 'synapse_courses_v5';
@@ -126,7 +127,7 @@ export function addDailyTimeSeconds(sec: number) {
   return current;
 }
 
-export function createUnifiedStation(type: 'policiais' | 'adm' | 'tribunais'): CourseData {
+export function createUnifiedStation(type: 'policiais' | 'adm' | 'tribunais' | 'pcmg-teste'): CourseData {
   // Demonstração não duplica: se já existe (nova ou legada), devolve a mesma.
   const existing = getCoursesFromStorage().find(
     (c) => c.demoType === type || c.id.startsWith(`estacao-${type}-`)
@@ -138,6 +139,11 @@ export function createUnifiedStation(type: 'policiais' | 'adm' | 'tribunais'): C
       return marked;
     }
     return existing;
+  }
+  if (type === 'pcmg-teste') {
+    const course = buildTestStationPcMg();
+    saveCourse(course);
+    return course;
   }
   if (type === 'policiais') {
     const id = `estacao-policiais-${Date.now()}`;

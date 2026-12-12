@@ -47,7 +47,7 @@ interface SidebarProps {
   onOpenWorkspaceModal?: () => void;
   onOpenUserManagement?: () => void;
   onOpenConnectionsModal?: () => void;
-  onLoadUnifiedModel?: (type: 'policiais' | 'adm' | 'tribunais') => void;
+  onLoadUnifiedModel?: (type: 'policiais' | 'adm' | 'tribunais' | 'pcmg-teste') => void;
   activeCourse?: CourseData | null;
 }
 
@@ -469,6 +469,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   <Award className={`w-3.5 h-3.5 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-purple-400'}`} />
                   {!effectiveCollapsed && <span>Tribunais & Jurídico</span>}
+                </button>
+                <button
+                  onClick={() => onLoadUnifiedModel('pcmg-teste')}
+                  className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs transition-colors cursor-pointer text-left ${
+                    isSwat
+                      ? 'text-slate-300 hover:bg-cyan-950/50 hover:text-cyan-200'
+                      : isPink
+                      ? 'text-rose-200/90 hover:bg-rose-950/50 hover:text-rose-100'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
+                  }`}
+                  title="Abrir estação de teste PC MG Investigador 04/2024 (edital anterior e encerrado)"
+                >
+                  <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-amber-400'}`} />
+                  {!effectiveCollapsed && <span>PC MG Investigador (teste)</span>}
                 </button>
               </div>
             )}

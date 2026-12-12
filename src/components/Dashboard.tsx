@@ -40,7 +40,7 @@ interface DashboardProps {
   onDeleteCourse: (id: string) => void;
   onCreateCourse: (title: string, banca: string, vagas: string, extraData?: Partial<CourseData>) => void;
   onUpdateCourse?: (updated: CourseData) => void;
-  onLoadUnifiedModel?: (type: 'policiais' | 'adm' | 'tribunais') => void;
+  onLoadUnifiedModel?: (type: 'policiais' | 'adm' | 'tribunais' | 'pcmg-teste') => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -381,7 +381,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
           )}
         </div>
 
-        <div className={demosVisible ? "grid grid-cols-1 md:grid-cols-3 gap-3.5" : "hidden"}>
+        <div className={demosVisible ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5" : "hidden"}>
           {/* Model 1: Carreiras Policiais */}
           <div className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-indigo-500/40 rounded-2xl p-4 flex flex-col justify-between transition-all group shadow-xs">
             <div>
@@ -456,8 +456,33 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
               <span>Abrir demonstração Tribunais</span>
             </button>
           </div>
+
+          {/* Estação de teste PC MG 04/2024 (edital anterior e encerrado) */}
+          <div className="bg-white dark:bg-slate-900/80 border border-amber-300/70 dark:border-amber-800/70 hover:border-amber-500/50 rounded-2xl p-4 flex flex-col justify-between transition-all group shadow-xs">
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800">
+                  Teste 04/2024
+                </span>
+              </div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-white group-hover:text-indigo-500 transition-colors mb-1">
+                PC MG Investigador (teste)
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
+                Edital anterior e encerrado. Drive, YouTube e PDFs das lacunas para validar a janela interna.
+              </p>
+            </div>
+            <button
+              onClick={() => onLoadUnifiedModel && onLoadUnifiedModel('pcmg-teste')}
+              className="w-full text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:hover:bg-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Abrir estação de teste PC MG</span>
+            </button>
+          </div>
         </div>
       </div>
+
 
       {/* Ferramentas: um caminho por ação (Radar fica só no banner acima) */}
       <div className="order-7 grid grid-cols-1 md:grid-cols-2 gap-3.5">

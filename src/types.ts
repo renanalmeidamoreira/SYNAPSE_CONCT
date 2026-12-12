@@ -69,7 +69,7 @@ export interface CourseData {
   source?: 'local' | 'catalog';
   /** Estação-modelo de demonstração (dados de exemplo, não é edital real). */
   isDemo?: boolean;
-  demoType?: 'policiais' | 'adm' | 'tribunais';
+  demoType?: 'policiais' | 'adm' | 'tribunais' | 'pcmg-teste';
 }
 
 export interface ExamQuestion {

@@ -510,7 +510,7 @@ export default function App() {
     showToast('Nova Estação criada com sucesso!');
   };
 
-  const handleLoadUnifiedModel = (type: 'policiais' | 'adm' | 'tribunais') => {
+  const handleLoadUnifiedModel = (type: 'policiais' | 'adm' | 'tribunais' | 'pcmg-teste') => {
     // Demonstração aberta ao visitante (exceção decidida em 07/12/2026).
     const existedBefore = getCoursesFromStorage().some(
       (c) => c.demoType === type || c.id.startsWith(`estacao-${type}-`)
@@ -521,7 +521,9 @@ export default function App() {
     showToast(
       existedBefore
         ? 'Demonstração já existia — abrindo a mesma, sem duplicar.'
-        : 'Estação de demonstração criada (dados de exemplo, não é edital real).',
+        : type === 'pcmg-teste'
+          ? 'Estação de teste PC MG 04/2024 criada (edital anterior e encerrado).'
+          : 'Estação de demonstração criada (dados de exemplo, não é edital real).',
       'info'
     );
   };
