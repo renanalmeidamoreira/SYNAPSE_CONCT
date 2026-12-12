@@ -22,7 +22,7 @@ import {
   Landmark,
   FileText,
 } from 'lucide-react';
-import { openCoupledWindow } from '../utils/media';
+import { isHttpUrl } from '../utils/media';
 import { apiAuthHeaders } from '../utils/apiAuth';
 
 export interface ConcursoResult {
@@ -366,11 +366,18 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
     }
   };
 
-  const handleOpenIntegrated = (url: string, _title: string) => {
-    // Link direto em janela acoplada; login direto na fonte.
-    if (!openCoupledWindow(url)) {
-      setSearchError('Não foi possível abrir a fonte: link inválido ou pop-ups bloqueados. Permita pop-ups e tente de novo.');
+  const handleOpenIntegrated = (url: string, title: string) => {
+    // Abre na janela interna do SYNAPSE (campo principal, sidebar visível).
+    // Fonte sem incorporação oficial mostra aviso honesto lá dentro, com
+    // botão de janela externa; sem proxy e sem forçar iframe.
+    if (!url || !isHttpUrl(url.trim())) {
+      setSearchError('Não foi possível abrir a fonte: este item não tem link válido cadastrado. Confira a fonte oficial.');
+      return;
     }
+    setSearchError('');
+    window.dispatchEvent(
+      new CustomEvent('open-inapp-web', { detail: { url: url.trim(), title: title || 'Fonte do concurso' } })
+    );
   };
 
   // Filtered results
@@ -523,7 +530,7 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
           <button
             onClick={() => handleOpenIntegrated('https://concursosnobrasil.com/concursos/mg/', 'Concursos no Brasil - MG')}
             className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex items-center gap-1.5 transition-all"
-            title="Abrir página oficial do portal Concursos no Brasil"
+            title="Abrir o portal Concursos no Brasil na janela interna do SYNAPSE"
           >
             <Globe className="w-3.5 h-3.5 text-indigo-500" />
             <span>Ver no Portal Concursos no Brasil</span>
@@ -751,7 +758,7 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
                   <button
                     onClick={() => handleOpenIntegrated(item.linkOficial, item.orgao)}
                     className="w-full flex items-center justify-center gap-1 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs py-2 rounded-xl transition-all cursor-pointer"
-                    title="Abrir a fonte por link direto em janela acoplada"
+                    title="Abrir a fonte na janela interna do SYNAPSE"
                   >
                     <span>Abrir fonte</span>
                     <ExternalLink className="w-3 h-3 text-slate-400" />
