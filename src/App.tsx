@@ -31,13 +31,12 @@ import {
   submitStationForApproval,
 } from './utils/stations';
 import { CourseView } from './components/CourseView';
-import { MediaPanel } from './components/MediaPanel';
 import { GeminiAssistantModal } from './components/GeminiAssistantModal';
 import { GoogleWorkspaceModal } from './components/GoogleWorkspaceModal';
 import { Sidebar } from './components/Sidebar';
 import { PomodoroTimer } from './components/PomodoroTimer';
 import { MusicWidget } from './components/MusicWidget';
-import { InAppWebViewerModal } from './components/InAppWebViewerModal';
+import { ExternalSourceWindow } from './components/ExternalSourceWindow';
 import { FloatingStudyCalendar } from './components/FloatingStudyCalendar';
 import { NotebookLMSynapseBridge } from './components/NotebookLMSynapseBridge';
 import { ConnectionsModal } from './components/ConnectionsModal';
@@ -284,6 +283,8 @@ export default function App() {
       setShowConnectionsModal(true);
       return;
     }
+    setActiveMediaItem(null);
+    setInAppWebItem(null);
     setActiveCourseId(id);
     setActiveCourseIdState(id);
   }, [user]);
@@ -294,6 +295,7 @@ export default function App() {
     setActiveCourseIdState(null);
     setActiveCourse(null);
     setActiveMediaItem(null);
+    setInAppWebItem(null);
   }, []);
 
   // Delete Station handler (deleteCourse)
@@ -617,6 +619,20 @@ export default function App() {
         {/* Main Body */}
         <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-24">
           <div className="max-w-7xl mx-auto w-full">
+            {activeMediaItem || inAppWebItem ? (
+              <ExternalSourceWindow
+                key={activeMediaItem ? `media-${activeMediaItem.id}` : `web-${inAppWebItem!.url}`}
+                title={activeMediaItem?.title || inAppWebItem?.title || 'Fonte externa'}
+                url={inAppWebItem?.url}
+                material={activeMediaItem}
+                notesText={notesText}
+                onSaveNotes={handleSaveCourseNotes}
+                onBack={() => {
+                  setActiveMediaItem(null);
+                  setInAppWebItem(null);
+                }}
+              />
+            ) : (
             <AnimatePresence mode="wait">
               {activeCourseId && activeCourse && (!isGuest || isDemoCourse(activeCourse)) ? (
                 <motion.div
@@ -678,30 +694,10 @@ export default function App() {
                 </motion.div>
               )}
             </AnimatePresence>
+            )}
           </div>
         </main>
       </div>
-
-      {/* Split Media Panel Viewer */}
-      {activeMediaItem && (
-        <MediaPanel
-          material={activeMediaItem}
-          courseNotes={notesText}
-          onSaveNotes={handleSaveCourseNotes}
-          onClose={() => setActiveMediaItem(null)}
-        />
-      )}
-
-      {/* In-App Web Browser with Side Notes */}
-      {inAppWebItem && (
-        <InAppWebViewerModal
-          url={inAppWebItem.url}
-          title={inAppWebItem.title}
-          notesText={notesText}
-          onSaveNotes={(newNotes) => handleSaveCourseNotes(newNotes)}
-          onClose={() => setInAppWebItem(null)}
-        />
-      )}
 
       {/* Modal global de criação de estação — sempre acessível via Header/Sidebar/Dashboard,
           inclusive para a segunda estação em diante. */}

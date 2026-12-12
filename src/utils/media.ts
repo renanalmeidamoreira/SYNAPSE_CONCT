@@ -86,12 +86,12 @@ export function extractEmbedUrl(
     if (parsed.pathname === '/watch') id = parsed.searchParams.get('v');
     else if (parsed.pathname.startsWith('/shorts/')) id = parsed.pathname.split('/')[2] || null;
     else if (parsed.pathname.startsWith('/embed/')) id = parsed.pathname.split('/')[2] || null;
-    if (id && YOUTUBE_ID.test(id)) return `https://www.youtube.com/embed/${id}?rel=0`;
+    if (id && YOUTUBE_ID.test(id)) return `https://www.youtube-nocookie.com/embed/${id}?rel=0`;
     return null;
   }
   if (host === 'youtu.be') {
     const id = parsed.pathname.split('/')[1] || null;
-    if (id && YOUTUBE_ID.test(id)) return `https://www.youtube.com/embed/${id}?rel=0`;
+    if (id && YOUTUBE_ID.test(id)) return `https://www.youtube-nocookie.com/embed/${id}?rel=0`;
     return null;
   }
 
