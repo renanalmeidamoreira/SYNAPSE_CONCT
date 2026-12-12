@@ -1,6 +1,10 @@
 import { CourseData, SimuladoItem, Flashcard, NotesMeta, MaterialItem } from '../types';
 import { doc, getDoc, setDoc, collection, getDocs, writeBatch, deleteDoc } from 'firebase/firestore';
-import { buildTestStationPcMg } from './testStationPcMg';
+import {
+  buildTestStationPcMg,
+  mergeTestStationPcMg,
+  TEST_STATION_PCMG_SEED_VERSION,
+} from './testStationPcMg';
 import { db, auth } from '../lib/firebase';
 
 const STORAGE_KEY_COURSES = 'synapse_courses_v5';
@@ -127,11 +131,34 @@ export function addDailyTimeSeconds(sec: number) {
   return current;
 }
 
+/**
+ * Se a estação de teste PC MG já salva está numa versão antiga do
+ * conteúdo semeado, atualiza os materiais semeados (preservando
+ * progresso e materiais do aluno). Roda uma vez por versão: depois da
+ * migração, exclusões/edições do aluno não são desfeitas.
+ */
+export function ensureTestStationPcMgCurrent(): CourseData | null {
+  const existing = getCoursesFromStorage().find(
+    (c) => c.demoType === 'pcmg-teste' || c.id.startsWith('estacao-pcmg-teste-')
+  );
+  if (!existing) return null;
+  if ((existing.seedVersion || 1) >= TEST_STATION_PCMG_SEED_VERSION) {
+    return existing;
+  }
+  const merged = mergeTestStationPcMg(existing);
+  saveCourse(merged);
+  return merged;
+}
+
 export function createUnifiedStation(type: 'policiais' | 'adm' | 'tribunais' | 'pcmg-teste'): CourseData {
   // Demonstração não duplica: se já existe (nova ou legada), devolve a mesma.
   const existing = getCoursesFromStorage().find(
     (c) => c.demoType === type || c.id.startsWith(`estacao-${type}-`)
   );
+  if (existing && type === 'pcmg-teste') {
+    // Mesma estação, com o conteúdo semeado atualizado se preciso.
+    return ensureTestStationPcMgCurrent() || existing;
+  }
   if (existing) {
     if (!existing.isDemo || existing.demoType !== type) {
       const marked = { ...existing, isDemo: true, demoType: type };
@@ -527,6 +554,9 @@ export async function loadFromFirestore(uid: string) {
 
     if (loadedCourses.length > 0) {
       saveCoursesToStorage(loadedCourses);
+      // Cópia da nuvem pode estar numa versão antiga do conteúdo
+      // semeado da estação de teste PC MG: atualiza sem perder progresso.
+      ensureTestStationPcMgCurrent();
     }
 
     metaSnap.forEach(doc => {

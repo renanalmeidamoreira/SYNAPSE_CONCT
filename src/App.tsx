@@ -12,6 +12,7 @@ import {
   getDailyTime,
   getCourse,
   createUnifiedStation,
+  ensureTestStationPcMgCurrent,
   loadFromFirestore,
 } from './utils/storage';
 import { extractEmbedUrl, openCoupledWindow, isHttpUrl } from './utils/media';
@@ -68,7 +69,12 @@ export default function App() {
   const isGuest = !user || user.uid === 'guest_synapse_user' || Boolean((user as any).isGuest);
   const isDemoCourse = (c: CourseData | null | undefined) =>
     Boolean(c?.isDemo && c.source !== 'catalog');
-  const [courses, setCourses] = useState<CourseData[]>(() => getCoursesFromStorage());
+  const [courses, setCourses] = useState<CourseData[]>(() => {
+    // Estação de teste PC MG já salva recebe o conteúdo semeado novo
+    // (uma vez por versão, preservando progresso e materiais do aluno).
+    ensureTestStationPcMgCurrent();
+    return getCoursesFromStorage();
+  });
   const [activeCourseId, setActiveCourseIdState] = useState<string | null>(() => getActiveCourseId());
 
   // Station Metadata
@@ -125,6 +131,37 @@ export default function App() {
   // conteúdo ocupar a largura toda; abre pelo botão de menu do Header.
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
+  // Retorno da janela interna (aula/material/fonte): a tela de origem
+  // (estação na aba Grade & Mídias, ou Painel Geral) fica montada e oculta
+  // atrás da janela, então aba, filtro por disciplina e busca se mantêm.
+  // Aqui guardamos só a rolagem do campo principal para restaurar no Voltar/Esc.
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const savedMainScrollRef = useRef<number | null>(null);
+
+  const captureMainScroll = useCallback(() => {
+    savedMainScrollRef.current = mainScrollRef.current?.scrollTop ?? 0;
+    // A janela interna abre no topo do campo principal.
+    requestAnimationFrame(() => {
+      if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
+    });
+  }, []);
+
+  const handleBackFromSource = useCallback(() => {
+    setActiveMediaItem(null);
+    setInAppWebItem(null);
+    const savedY = savedMainScrollRef.current;
+    savedMainScrollRef.current = null;
+    if (savedY !== null) {
+      // Dois frames: espera a tela de origem voltar a ficar visível
+      // (altura restaurada) antes de reposicionar a rolagem.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (mainScrollRef.current) mainScrollRef.current.scrollTop = savedY;
+        });
+      });
+    }
+  }, []);
+
   // Keep references for stable window and event callbacks
   const activeCourseIdRef = useRef(activeCourseId);
   activeCourseIdRef.current = activeCourseId;
@@ -155,6 +192,7 @@ export default function App() {
     const handleOpenInAppWeb = (e: Event) => {
       const customEvent = e as CustomEvent<{ url: string; title?: string }>;
       if (customEvent.detail && isHttpUrl(customEvent.detail.url)) {
+        captureMainScroll();
         setInAppWebItem({
           url: customEvent.detail.url,
           title: customEvent.detail.title || 'Portal do Concurso',
@@ -173,7 +211,7 @@ export default function App() {
       window.removeEventListener('open-service-login', handleOpenServiceLogin);
       window.removeEventListener('open-inapp-web', handleOpenInAppWeb);
     };
-  }, []);
+  }, [captureMainScroll]);
 
   const handleDailyTimeUpdated = useCallback(() => {
     const updated = getDailyTime();
@@ -285,6 +323,8 @@ export default function App() {
     }
     setActiveMediaItem(null);
     setInAppWebItem(null);
+    // Trocar de estação pela barra lateral não é "voltar": sem restaurar rolagem.
+    savedMainScrollRef.current = null;
     setActiveCourseId(id);
     setActiveCourseIdState(id);
   }, [user]);
@@ -296,6 +336,7 @@ export default function App() {
     setActiveCourse(null);
     setActiveMediaItem(null);
     setInAppWebItem(null);
+    savedMainScrollRef.current = null;
   }, []);
 
   // Delete Station handler (deleteCourse)
@@ -344,9 +385,12 @@ export default function App() {
     (window as any).renderDashboard = refreshCourses;
     (window as any).showToast = showToastRef.current;
     (window as any).openInAppWeb = (url: string, title?: string) => {
-      if (isHttpUrl(url)) setInAppWebItem({ url, title });
+      if (isHttpUrl(url)) {
+        captureMainScroll();
+        setInAppWebItem({ url, title });
+      }
     };
-  }, [handleCloseCourse, handleDeleteCourse, handleSaveCourseNotes, refreshCourses]);
+  }, [handleCloseCourse, handleDeleteCourse, handleSaveCourseNotes, refreshCourses, captureMainScroll]);
 
   // Station Updates
   const handleUpdateActiveCourse = (updated: CourseData) => {
@@ -520,7 +564,9 @@ export default function App() {
     handleSelectCourse(station.id);
     showToast(
       existedBefore
-        ? 'Demonstração já existia — abrindo a mesma, sem duplicar.'
+        ? type === 'pcmg-teste'
+          ? 'Estação de teste PC MG já existia — abrindo a mesma, atualizada e sem duplicar.'
+          : 'Demonstração já existia — abrindo a mesma, sem duplicar.'
         : type === 'pcmg-teste'
           ? 'Estação de teste PC MG 04/2024 criada (edital anterior e encerrado).'
           : 'Estação de demonstração criada (dados de exemplo, não é edital real).',
@@ -619,9 +665,9 @@ export default function App() {
         />
 
         {/* Main Body */}
-        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-24">
+        <main ref={mainScrollRef} className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-24">
           <div className="max-w-7xl mx-auto w-full">
-            {activeMediaItem || inAppWebItem ? (
+            {(activeMediaItem || inAppWebItem) && (
               <ExternalSourceWindow
                 key={activeMediaItem ? `media-${activeMediaItem.id}` : `web-${inAppWebItem!.url}`}
                 title={activeMediaItem?.title || inAppWebItem?.title || 'Fonte externa'}
@@ -629,12 +675,16 @@ export default function App() {
                 material={activeMediaItem}
                 notesText={notesText}
                 onSaveNotes={handleSaveCourseNotes}
-                onBack={() => {
-                  setActiveMediaItem(null);
-                  setInAppWebItem(null);
-                }}
+                onBack={handleBackFromSource}
               />
-            ) : (
+            )}
+            {/* Origem montada e oculta atrás da janela interna: ao voltar
+                (Voltar/Esc), retorna à mesma aba (Grade & Mídias), mesmo
+                filtro por disciplina e mesma posição, sem remontar a estação. */}
+            <div
+              className={activeMediaItem || inAppWebItem ? 'hidden' : undefined}
+              aria-hidden={Boolean(activeMediaItem || inAppWebItem)}
+            >
             <AnimatePresence mode="wait">
               {activeCourseId && activeCourse && (!isGuest || isDemoCourse(activeCourse)) ? (
                 <motion.div
@@ -653,7 +703,10 @@ export default function App() {
                     onUpdateSimulados={handleUpdateSimulados}
                     onUpdateFlashcards={handleUpdateFlashcards}
                     onSaveNotes={handleSaveCourseNotes}
-                    onOpenMedia={(item) => setActiveMediaItem(item)}
+                    onOpenMedia={(item) => {
+                      captureMainScroll();
+                      setActiveMediaItem(item);
+                    }}
                     onDailyTimeUpdated={handleDailyTimeUpdated}
                   />
                 </motion.div>
@@ -696,7 +749,7 @@ export default function App() {
                 </motion.div>
               )}
             </AnimatePresence>
-            )}
+            </div>
           </div>
         </main>
       </div>

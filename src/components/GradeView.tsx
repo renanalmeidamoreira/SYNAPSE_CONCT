@@ -35,6 +35,7 @@ interface GradeViewProps {
   onUpdateCourse: (updated: CourseData) => void;
   onOpenMedia: (item: MaterialItem) => void;
   globalSearchQuery?: string;
+  onClearGlobalSearch?: () => void;
 }
 
 const COLOR_OPTIONS = [
@@ -58,8 +59,12 @@ export const GradeView: React.FC<GradeViewProps> = ({
   onUpdateCourse,
   onOpenMedia,
   globalSearchQuery,
+  onClearGlobalSearch,
 }) => {
   const [filterType, setFilterType] = useState<string>('all');
+  // Filtro por disciplina: 'all' ou o nome da disciplina (category).
+  // Fica preservado ao abrir/voltar de uma aula, pois a Grade não desmonta.
+  const [filterDiscipline, setFilterDiscipline] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'blocks' | 'grid'>('blocks');
 
@@ -413,10 +418,49 @@ export const GradeView: React.FC<GradeViewProps> = ({
     setDeletingDisc(null);
   };
 
+  // Disciplinas que realmente têm material, na ordem da estação, com contagem
+  // (base dos chips de filtro). Disciplina renomeada/excluída com filtro ativo
+  // volta sozinha para "todas", sem deixar a Grade vazia por filtro órfão.
+  const disciplineFilterOptions = currentDisciplines
+    .map((disc) => ({
+      name: disc.name,
+      color: disc.color,
+      count: materials.filter(
+        (m) => (m.category?.trim() || 'Sem disciplina').toLowerCase() === disc.name.toLowerCase()
+      ).length,
+    }))
+    .filter((opt) => opt.count > 0)
+    .filter(
+      (opt, idx, arr) =>
+        arr.findIndex((o) => o.name.toLowerCase() === opt.name.toLowerCase()) === idx
+    );
+  const effectiveFilterDiscipline = disciplineFilterOptions.some(
+    (opt) => opt.name.toLowerCase() === filterDiscipline.toLowerCase()
+  )
+    ? filterDiscipline
+    : 'all';
+  const hasActiveFilters =
+    effectiveFilterDiscipline !== 'all' ||
+    filterType !== 'all' ||
+    Boolean((globalSearchQuery || searchQuery).trim());
+  const clearFilters = () => {
+    setFilterDiscipline('all');
+    setFilterType('all');
+    setSearchQuery('');
+    onClearGlobalSearch?.();
+  };
+
   // Filtering materials
   const activeSearch = globalSearchQuery || searchQuery;
   const filteredMaterials = materials.filter((item) => {
     if (filterType !== 'all' && item.type !== filterType) return false;
+    if (
+      effectiveFilterDiscipline !== 'all' &&
+      (item.category?.trim() || 'Sem disciplina').toLowerCase() !==
+        effectiveFilterDiscipline.toLowerCase()
+    ) {
+      return false;
+    }
     if (
       activeSearch.trim() &&
       !item.title.toLowerCase().includes(activeSearch.toLowerCase()) &&
@@ -510,20 +554,83 @@ export const GradeView: React.FC<GradeViewProps> = ({
         </div>
       </div>
 
+      {/* Filtro por disciplina: chips com contagem; tocar de novo no ativo limpa */}
+      {disciplineFilterOptions.length > 1 && (
+        <div
+          className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none"
+          role="group"
+          aria-label="Filtrar por disciplina"
+        >
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0">
+            Disciplina
+          </span>
+          <button
+            type="button"
+            aria-pressed={effectiveFilterDiscipline === 'all'}
+            onClick={() => setFilterDiscipline('all')}
+            className={`shrink-0 px-3 py-1.5 min-h-[36px] rounded-full text-xs font-bold border transition-all cursor-pointer ${
+              effectiveFilterDiscipline === 'all'
+                ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/25'
+                : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-500 hover:text-indigo-500 dark:hover:text-indigo-300'
+            }`}
+          >
+            Todas ({materials.length})
+          </button>
+          {disciplineFilterOptions.map((opt) => {
+            const isActive =
+              effectiveFilterDiscipline.toLowerCase() === opt.name.toLowerCase();
+            return (
+              <button
+                key={opt.name}
+                type="button"
+                aria-pressed={isActive}
+                title={isActive ? 'Toque de novo para mostrar todas' : `Mostrar só ${opt.name}`}
+                onClick={() => setFilterDiscipline(isActive ? 'all' : opt.name)}
+                className={`shrink-0 px-3 py-1.5 min-h-[36px] rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/25'
+                    : `${getDisciplineBadgeClass(opt.color)} hover:border-indigo-500`
+                }`}
+              >
+                {opt.name} ({opt.count})
+              </button>
+            );
+          })}
+          {effectiveFilterDiscipline !== 'all' && (
+            <span className="shrink-0 text-[11px] text-slate-500 dark:text-slate-400">
+              {filteredMaterials.length}{' '}
+              {filteredMaterials.length === 1 ? 'material' : 'materiais'} em{' '}
+              {effectiveFilterDiscipline}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Content Display */}
       {filteredMaterials.length === 0 ? (
         <div className="text-center py-16 bg-slate-100 dark:bg-slate-900/50 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8">
           <BookOpen className="w-12 h-12 text-slate-500 mx-auto mb-3" />
           <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-1">Nenhum material encontrado</h4>
           <p className="text-xs text-slate-600 dark:text-slate-400 max-w-sm mx-auto mb-4">
-            Cadastre videoaulas do Focus LMS, links do YouTube ou resumos para estruturar os blocos desta estação.
+            {hasActiveFilters
+              ? 'Nenhum material bate com a disciplina, o tipo e a busca atuais. Limpe os filtros para ver a Grade inteira.'
+              : 'Cadastre videoaulas do Focus LMS, links do YouTube ou resumos para estruturar os blocos desta estação.'}
           </p>
-          <button
-            onClick={openAddModalWithDefaults}
-            className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-4 py-2 rounded-xl"
-          >
-            Cadastrar Material Agora
-          </button>
+          {hasActiveFilters ? (
+            <button
+              onClick={clearFilters}
+              className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-4 py-2 rounded-xl cursor-pointer"
+            >
+              Limpar filtros
+            </button>
+          ) : (
+            <button
+              onClick={openAddModalWithDefaults}
+              className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-4 py-2 rounded-xl cursor-pointer"
+            >
+              Cadastrar Material Agora
+            </button>
+          )}
         </div>
       ) : viewMode === 'blocks' ? (
         /* Block-based View (Grouped by Disciplina) */

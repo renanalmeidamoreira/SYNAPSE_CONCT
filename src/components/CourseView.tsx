@@ -213,6 +213,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
           onUpdateCourse={onUpdateCourse}
           onOpenMedia={onOpenMedia}
           globalSearchQuery={globalSearch}
+          onClearGlobalSearch={() => setGlobalSearch('')}
         />
       )}
 

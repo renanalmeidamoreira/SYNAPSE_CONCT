@@ -70,6 +70,10 @@ export interface CourseData {
   /** Estação-modelo de demonstração (dados de exemplo, não é edital real). */
   isDemo?: boolean;
   demoType?: 'policiais' | 'adm' | 'tribunais' | 'pcmg-teste';
+  /** Versão do conteúdo semeado de estação de demonstração/teste.
+   *  Ausente = versão inicial; a migração só roda quando a versão salva
+   *  é menor que a atual, para não ressuscitar material excluído. */
+  seedVersion?: number;
 }
 
 export interface ExamQuestion {
