@@ -366,6 +366,7 @@ export const MusicWidget: React.FC = () => {
       playerRef.current = new window.YT.Player('yt-widget-iframe', {
         height: '100%',
         width: '100%',
+        host: 'https://www.youtube-nocookie.com',
         videoId: currentItem.type === 'video' ? currentItem.id : undefined,
         playerVars: {
           autoplay: 0,
@@ -524,28 +525,24 @@ export const MusicWidget: React.FC = () => {
     setLoadingPlaylists(true);
 
     try {
-      // 1. Tenta autenticação direta pelo hook de Google Music com escopo do YouTube
-      const token = await googleMusic.loginGoogleMusic();
+      // Uma única tentativa de conexão (antes eram duas em sequência,
+      // hook + AuthContext, gerando conflito de login). Conectar é
+      // opcional: tocar por link de playlist não exige OAuth.
+      const token = await authorizeYouTube();
       if (token) {
         setPlaylistAuthError(false);
         setSuccessToast('YouTube Music conectado com sucesso!');
         await fetchUserPlaylists(token);
         return;
       }
-
-      // 2. Fallback via authorizeYouTube
-      const authContextToken = await authorizeYouTube();
-      if (authContextToken) {
-        setPlaylistAuthError(false);
-        setSuccessToast('YouTube Music conectado com sucesso!');
-        await fetchUserPlaylists(authContextToken);
-        return;
-      }
     } catch (err: any) {
       const code = err?.code || '';
       const msg = String(err?.message || '');
 
-      if (code === 'auth/popup-blocked' || msg.includes('POPUP_BLOCKED') || msg.includes('popup-blocked')) {
+      if (code === 'synapse/youtube-connect-embedded') {
+        setErrorToast(msg);
+        setActiveTab('playlists');
+      } else if (code === 'auth/popup-blocked' || msg.includes('POPUP_BLOCKED') || msg.includes('popup-blocked')) {
         setPopupBlocked(true);
         setErrorToast('Pop-up bloqueado pelo navegador. Habilite pop-ups para esta página ou cole o link da playlist.');
       } else if (
@@ -663,6 +660,18 @@ export const MusicWidget: React.FC = () => {
       // honesto em vez de sucesso fingido.
       if ((targetId === 'LM' || targetId === 'LL') && !effectiveToken) {
         setErrorToast('Conecte o YouTube no player para ouvir suas músicas curtidas.');
+        return;
+      }
+
+      // Link de vídeo único colado no campo de playlist: toca o vídeo.
+      if (parsed?.type === 'video' && !parsed.listId) {
+        setIsDirectEmbedMode(false);
+        setCurrentItem({ type: 'video', id: parsed.id, title: 'Vídeo do YouTube' });
+        safeCall('loadVideoById', parsed.id);
+        setIsPlaying(true);
+        setSuccessToast('Iniciando reprodução!');
+        setPlaylistLinkInput('');
+        setActiveTab('player');
         return;
       }
 
@@ -999,6 +1008,13 @@ export const MusicWidget: React.FC = () => {
       return;
     }
 
+    // Link de playlist: incorpora a playlist direto, sem login.
+    if (parsed.type === 'playlist') {
+      setCustomUrl('');
+      await handleLoadPlaylistByLink(url, true);
+      return;
+    }
+
     try {
       const valRes = await fetch('/api/music-validate', {
         method: 'POST',
@@ -1287,7 +1303,7 @@ export const MusicWidget: React.FC = () => {
                         YouTube Music
                       </span>
                       <span className="text-[9px] text-slate-400 block truncate">
-                        Conecte sua conta para carregar suas playlists
+                        Cole o link da playlist para tocar sem login
                       </span>
                     </div>
                   </div>
@@ -1295,7 +1311,7 @@ export const MusicWidget: React.FC = () => {
                     onClick={handleConnectYouTube}
                     disabled={loadingPlaylists}
                     className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-600/20 flex items-center gap-1.5 cursor-pointer shrink-0"
-                    title="Conectar sua conta Google para sincronizar suas playlists do YouTube Music"
+                    title="Opcional: conectar para carregar playlists e curtidas. Tocar por link não exige login"
                   >
                     {loadingPlaylists ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />

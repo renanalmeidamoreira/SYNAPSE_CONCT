@@ -116,7 +116,9 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
     } catch (err: any) {
       const msg = err?.message || '';
       const code = err?.code || '';
-      if (msg.includes('POPUP_BLOCKED') || code === 'auth/popup-blocked') {
+      if (code === 'synapse/youtube-connect-embedded') {
+        setYtError(msg);
+      } else if (msg.includes('POPUP_BLOCKED') || code === 'auth/popup-blocked') {
         setYtError('Pop-up bloqueado pelo navegador. Permita pop-ups para autorizar o YouTube.');
       } else if (msg.includes('fechada') || code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setYtError(null);

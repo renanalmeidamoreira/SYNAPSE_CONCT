@@ -3,7 +3,6 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
-  signInWithRedirect,
 } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import {
@@ -92,9 +91,9 @@ export function useGoogleMusicAuth() {
       provider.setCustomParameters({ prompt: 'consent' });
       YOUTUBE_SCOPES.forEach((scope) => provider.addScope(scope));
 
-      // Dentro de iframe (preview do AI Studio) o popup do Google falha:
-      // redirect com marcador, e o AuthContext guarda o token da
-      // ferramenta 'youtube' na volta.
+      // Dentro de iframe (preview do AI Studio) NÃO tentar OAuth:
+      // o redirect caiu no Google 400 em 09/12. Tocar por link não
+      // exige login; conectar fica para fora do preview.
       let embedded = false;
       try {
         embedded = window.self !== window.top;
@@ -102,10 +101,9 @@ export function useGoogleMusicAuth() {
         embedded = true;
       }
       if (embedded) {
-        try {
-          sessionStorage.setItem('synapse_pending_oauth_tool', 'youtube');
-        } catch (e) {}
-        await signInWithRedirect(auth, provider);
+        const message =
+          'Conectar o YouTube não funciona dentro do preview incorporado. Cole o link da sua playlist para tocar sem login, ou abra o SYNAPSE fora do preview para conectar.';
+        setAuthState((prev) => ({ ...prev, isLoading: false, error: message }));
         return null;
       }
 

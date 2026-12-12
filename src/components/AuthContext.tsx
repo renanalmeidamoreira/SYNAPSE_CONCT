@@ -681,15 +681,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     provider.setCustomParameters({ prompt: 'consent' });
     YOUTUBE_SCOPES.forEach((scope) => provider.addScope(scope));
 
-    // Dentro de iframe (preview do AI Studio) o popup do Google falha;
-    // usa redirect como o login principal. O marcador diz ao retorno que
-    // o escopo concedido foi youtube.readonly (ferramenta 'youtube').
+    // Dentro de iframe (preview do AI Studio) NÃO tentar OAuth do
+    // YouTube: o redirect nesse contexto caiu na página Google 400
+    // (malformed request) em 09/12, mesmo já logado no AI Studio.
+    // Conectar é opcional (playlists/curtidas); tocar por link de
+    // playlist/vídeo incorporado não exige login. Erro honesto, sem
+    // repetir a solicitação que o Google mandou não retentar.
     if (isEmbeddedInIframe()) {
-      try {
-        sessionStorage.setItem('synapse_pending_oauth_tool', 'youtube');
-      } catch (e) {}
-      await signInWithRedirect(auth, provider);
-      return null;
+      const error = new Error(
+        'Conectar o YouTube não funciona dentro do preview incorporado. Cole o link da sua playlist para tocar sem login, ou abra o SYNAPSE fora do preview para conectar e carregar playlists e curtidas.'
+      );
+      (error as any).code = 'synapse/youtube-connect-embedded';
+      throw error;
     }
 
     try {
