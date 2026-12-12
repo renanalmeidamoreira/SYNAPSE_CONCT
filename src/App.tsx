@@ -134,31 +134,44 @@ export default function App() {
   // Retorno da janela interna (aula/material/fonte): a tela de origem
   // (estação na aba Grade & Mídias, ou Painel Geral) fica montada e oculta
   // atrás da janela, então aba, filtro por disciplina e busca se mantêm.
-  // Aqui guardamos só a rolagem do campo principal para restaurar no Voltar/Esc.
+  // A rolagem precisa ser guardada nos dois possíveis roladores: o <main>
+  // tem overflow-y-auto, mas a raiz usa min-h-screen (não h-screen), então
+  // quem realmente rola a página é a janela/documento e main.scrollTop
+  // fica em 0. Guardar só o <main> fazia o Voltar cair no topo.
   const mainScrollRef = useRef<HTMLElement | null>(null);
-  const savedMainScrollRef = useRef<number | null>(null);
+  const savedScrollRef = useRef<{ main: number; window: number } | null>(null);
 
   const captureMainScroll = useCallback(() => {
-    savedMainScrollRef.current = mainScrollRef.current?.scrollTop ?? 0;
+    savedScrollRef.current = {
+      main: mainScrollRef.current?.scrollTop ?? 0,
+      window: window.scrollY,
+    };
     // A janela interna abre no topo do campo principal.
     requestAnimationFrame(() => {
       if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     });
   }, []);
 
   const handleBackFromSource = useCallback(() => {
     setActiveMediaItem(null);
     setInAppWebItem(null);
-    const savedY = savedMainScrollRef.current;
-    savedMainScrollRef.current = null;
-    if (savedY !== null) {
-      // Dois frames: espera a tela de origem voltar a ficar visível
-      // (altura restaurada) antes de reposicionar a rolagem.
+    const saved = savedScrollRef.current;
+    savedScrollRef.current = null;
+    if (saved !== null) {
+      const restore = () => {
+        if (mainScrollRef.current) mainScrollRef.current.scrollTop = saved.main;
+        window.scrollTo({ top: saved.window, behavior: 'instant' as ScrollBehavior });
+      };
+      // A origem sai do display:none no mesmo render; restaurar em frames
+      // seguintes e repetir por alguns instantes cobre o navegador
+      // limitando a rolagem enquanto a altura da grade ainda se restabelece
+      // (animação de entrada, imagens e layout da lista longa).
       requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (mainScrollRef.current) mainScrollRef.current.scrollTop = savedY;
-        });
+        requestAnimationFrame(restore);
       });
+      window.setTimeout(restore, 80);
+      window.setTimeout(restore, 200);
     }
   }, []);
 
@@ -324,7 +337,7 @@ export default function App() {
     setActiveMediaItem(null);
     setInAppWebItem(null);
     // Trocar de estação pela barra lateral não é "voltar": sem restaurar rolagem.
-    savedMainScrollRef.current = null;
+    savedScrollRef.current = null;
     setActiveCourseId(id);
     setActiveCourseIdState(id);
   }, [user]);
@@ -336,7 +349,7 @@ export default function App() {
     setActiveCourse(null);
     setActiveMediaItem(null);
     setInAppWebItem(null);
-    savedMainScrollRef.current = null;
+    savedScrollRef.current = null;
   }, []);
 
   // Delete Station handler (deleteCourse)
