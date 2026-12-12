@@ -13,6 +13,8 @@ import {
   AlertCircle,
   Headphones,
   Link2,
+  ListMusic,
+  Loader2,
 } from 'lucide-react';
 import { useTheme } from './ThemeProvider';
 
@@ -54,6 +56,31 @@ export function parseYouTubeUrl(
   return null;
 }
 
+type PlaylistTrack = {
+  videoId: string;
+  title: string | null;
+  channel: string | null;
+  thumbnail: string | null;
+};
+
+// Metadados públicos sem login e sem chave: o incorporado oficial informa
+// os IDs/ordem da playlist (getPlaylist) e o oEmbed público do YouTube
+// informa título, canal e miniatura de cada vídeo/playlist. Não traz
+// duração, visualizações nem dados da conta; isso exigiria Data API com
+// chave ou OAuth, que saiu do visual por decisão de Renan.
+async function fetchOEmbed(url: string): Promise<any | null> {
+  try {
+    const res = await fetch(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`,
+      { credentials: 'omit' }
+    );
+    if (!res.ok) return null;
+    return await res.json().catch(() => null);
+  } catch {
+    return null;
+  }
+}
+
 declare global {
   interface Window {
     YT: any;
@@ -74,6 +101,13 @@ export const MusicWidget: React.FC = () => {
   const [volume, setVolume] = useState<number>(80);
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [tracks, setTracks] = useState<PlaylistTrack[]>([]);
+  const [playlistTitle, setPlaylistTitle] = useState<string | null>(null);
+  const [playlistAuthor, setPlaylistAuthor] = useState<string | null>(null);
+  const [tracksLoading, setTracksLoading] = useState<boolean>(false);
+  const [tracksError, setTracksError] = useState<string | null>(null);
+  const [currentIndex, setCurrentIndex] = useState<number>(-1);
+  const listRequestRef = useRef<number>(0);
 
   const playerRef = useRef<any>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -132,6 +166,10 @@ export const MusicWidget: React.FC = () => {
             }
           },
           onStateChange: (event: any) => {
+            try {
+              const idx = event.target?.getPlaylistIndex?.();
+              if (typeof idx === 'number') setCurrentIndex(idx);
+            } catch {}
             if (event.data === 1) {
               setIsPlaying(true);
               setErrorToast(null);
@@ -159,6 +197,71 @@ export const MusicWidget: React.FC = () => {
     }
   }, [isOpen]);
 
+  const loadTrackList = (listId: string) => {
+    const requestId = ++listRequestRef.current;
+    setTracks([]);
+    setPlaylistTitle(null);
+    setPlaylistAuthor(null);
+    setTracksError(null);
+    setTracksLoading(true);
+    setCurrentIndex(-1);
+
+    // Título/autor públicos da playlist via oEmbed (sem login/chave).
+    fetchOEmbed(`https://www.youtube.com/playlist?list=${listId}`).then((data) => {
+      if (listRequestRef.current !== requestId || !data) return;
+      if (typeof data.title === 'string') setPlaylistTitle(data.title);
+      if (typeof data.author_name === 'string') setPlaylistAuthor(data.author_name);
+    });
+
+    // O incorporado carrega a playlist de forma assíncrona; espera os IDs.
+    let attempts = 0;
+    const poll = async () => {
+      if (listRequestRef.current !== requestId) return;
+      let ids: string[] = [];
+      try {
+        const raw = playerRef.current?.getPlaylist?.();
+        if (Array.isArray(raw)) ids = raw.filter((id: any) => typeof id === 'string' && id.length === 11);
+      } catch {}
+      if (ids.length === 0) {
+        attempts += 1;
+        if (attempts < 40) {
+          window.setTimeout(poll, 250);
+        } else if (listRequestRef.current === requestId) {
+          setTracksLoading(false);
+          setTracksError('Não consegui listar as faixas desta playlist sem login. A reprodução continua no player acima.');
+        }
+        return;
+      }
+      const limited = ids.slice(0, 200);
+      const result: PlaylistTrack[] = limited.map((videoId) => ({
+        videoId,
+        title: null,
+        channel: null,
+        thumbnail: null,
+      }));
+      // Títulos/canais reais via oEmbed, em lotes pequenos para não pesar.
+      for (let i = 0; i < limited.length; i += 6) {
+        if (listRequestRef.current !== requestId) return;
+        const batch = limited.slice(i, i + 6);
+        const metas = await Promise.all(
+          batch.map((videoId) => fetchOEmbed(`https://www.youtube.com/watch?v=${videoId}`))
+        );
+        metas.forEach((data, j) => {
+          if (!data) return;
+          result[i + j] = {
+            videoId: batch[j],
+            title: typeof data.title === 'string' ? data.title : null,
+            channel: typeof data.author_name === 'string' ? data.author_name : null,
+            thumbnail: typeof data.thumbnail_url === 'string' ? data.thumbnail_url : null,
+          };
+        });
+        if (listRequestRef.current === requestId) setTracks([...result]);
+      }
+      if (listRequestRef.current === requestId) setTracksLoading(false);
+    };
+    window.setTimeout(poll, 350);
+  };
+
   const handlePlayDirect = () => {
     const raw = linkInput.trim();
     if (!raw) return;
@@ -181,6 +284,17 @@ export const MusicWidget: React.FC = () => {
     setErrorToast(null);
     setHasMedia(true);
     setIsMinimized(false);
+    if (parsed.listId) {
+      loadTrackList(parsed.listId);
+    } else {
+      listRequestRef.current += 1;
+      setTracks([]);
+      setPlaylistTitle(null);
+      setPlaylistAuthor(null);
+      setTracksError(null);
+      setTracksLoading(false);
+      setCurrentIndex(-1);
+    }
 
     const load = () => {
       if (parsed.type === 'playlist') {
@@ -440,6 +554,67 @@ export const MusicWidget: React.FC = () => {
               />
             </div>
           </div>
+
+          {(tracksLoading || tracks.length > 0 || tracksError) && (
+            <div className="bg-slate-950/70 border border-slate-800 rounded-2xl overflow-hidden">
+              <div className="px-3 py-2.5 border-b border-slate-800">
+                <p className="text-[11px] font-bold text-slate-200 flex items-center gap-1.5">
+                  <ListMusic className="w-3.5 h-3.5 text-cyan-400" />
+                  <span className="truncate">{playlistTitle || 'Faixas da playlist'}</span>
+                  {tracks.length > 0 && <span className="text-slate-500 font-medium">({tracks.length})</span>}
+                </p>
+                {playlistAuthor && (
+                  <p className="text-[10px] text-slate-500 truncate mt-0.5">{playlistAuthor}</p>
+                )}
+              </div>
+              {tracksLoading && tracks.length === 0 && (
+                <p className="px-3 py-3 text-[11px] text-slate-400 flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Carregando faixas…
+                </p>
+              )}
+              {tracksError && tracks.length === 0 && (
+                <p className="px-3 py-3 text-[11px] text-slate-400">{tracksError}</p>
+              )}
+              {tracks.length > 0 && (
+                <div className="max-h-56 overflow-y-auto">
+                  {tracks.map((track, index) => (
+                    <button
+                      key={`${track.videoId}-${index}`}
+                      onClick={() => {
+                        safeCall('playVideoAt', index);
+                        setCurrentIndex(index);
+                        setIsPlaying(true);
+                      }}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer ${
+                        index === currentIndex ? 'bg-indigo-600/20' : 'hover:bg-slate-800/70'
+                      }`}
+                      title="Tocar esta faixa"
+                    >
+                      <span className={`text-[10px] font-bold w-5 shrink-0 text-right ${index === currentIndex ? 'text-cyan-300' : 'text-slate-500'}`}>
+                        {index + 1}
+                      </span>
+                      {track.thumbnail ? (
+                        <img src={track.thumbnail} alt="" className="w-12 h-7 object-cover rounded shrink-0" loading="lazy" />
+                      ) : (
+                        <span className="w-12 h-7 rounded bg-slate-800 shrink-0" />
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className={`block text-[11px] leading-tight truncate ${index === currentIndex ? 'text-white font-bold' : 'text-slate-200'}`}>
+                          {track.title || `Faixa ${index + 1} — título não disponível`}
+                        </span>
+                        {track.channel && (
+                          <span className="block text-[10px] text-slate-500 truncate">{track.channel}</span>
+                        )}
+                      </span>
+                      {index === currentIndex && isPlaying && (
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
