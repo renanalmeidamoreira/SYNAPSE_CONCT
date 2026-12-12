@@ -33,7 +33,7 @@ import { ModalShell, btnPrimary, btnSecondary, btnGhost } from './ui';
 
 interface DashboardProps {
   courses: CourseData[];
-  /** Visitante: catálogo primeiro. Aluno: estudo de hoje primeiro. */
+  /** Painel Geral primeiro para visitante e aluno; catálogo depois (decisão de Renan em 12/12/2026). */
   isGuest?: boolean;
   catalogSlot?: React.ReactNode;
   onOpenCourse: (id: string) => void;
@@ -292,8 +292,9 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
             </section>
           )}
 
-          {/* Catálogo: primeiro para visitante, depois das estações do aluno */}
-          {catalogSlot && <div className={isGuest ? 'order-1' : 'order-4'}>{catalogSlot}</div>}
+          {/* Catálogo depois do Painel Geral, também para o visitante (12/12/2026).
+              Visitante: agenda de hoje, demonstração aberta e Minhas Estações vêm antes. */}
+          {catalogSlot && <div className={isGuest ? 'order-5' : 'order-4'}>{catalogSlot}</div>}
 
           {/* Welcome & Stats Banner (Radar) */}
       <div className="order-6 relative overflow-hidden rounded-3xl bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 md:p-6 space-y-4">
@@ -361,7 +362,8 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
         </div>
       </div>
 
-      {/* Demonstrações: discretas depois que o aluno tem estação própria */}
+      {/* Demonstrações: abertas ao visitante logo após a agenda de hoje;
+          discretas depois que o aluno tem estação própria */}
       <div className={isGuest ? 'order-2' : 'order-5'}>
         <div className="mb-3 flex items-center justify-between">
           <div>
@@ -509,12 +511,12 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
       </div>
 
       {/* Study Agenda Compact Widget */}
-      <div className={isGuest ? 'order-3' : 'order-2'}>
+      <div className={isGuest ? 'order-1' : 'order-2'}>
         <StudyAgendaCompactWidget onOpenFullCalendar={() => window.dispatchEvent(new CustomEvent('open-floating-calendar'))} />
       </div>
 
       {/* Minhas Estações */}
-      <section className={isGuest ? 'order-4' : 'order-3'}>
+      <section className="order-3">
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
