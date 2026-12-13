@@ -14,7 +14,7 @@ import { CourseData, MaterialItem } from '../types';
 /** Versão do conteúdo semeado. Sobe quando a estação de teste já salva
  *  precisa receber materiais novos (migração em storage.ts, preservando
  *  o progresso do aluno e materiais criados por ele). */
-export const TEST_STATION_PCMG_SEED_VERSION = 3;
+export const TEST_STATION_PCMG_SEED_VERSION = 4;
 
 /**
  * Aula individual do Drive. Com link direto coletado em somente leitura
@@ -75,16 +75,15 @@ const pdfPending = (file: string, discipline: string): MaterialItem => ({
 });
 
 /**
- * Estrutura do simulado completo FGV 2024 (Investigador), 70 questões.
- * O modelo de simulado (SimuladoItem) exige questões reais para iniciar
- * a prova; como os PDFs oficiais da prova/gabarito não foram baixados
- * nesta checagem, NÃO há questão nem gabarito inventados. A estrutura
- * entra como material identificado, com a distribuição oficial e o
- * link da fonte oficial, aguardando a importação da prova oficial.
+ * Material informativo do simulado completo FGV 2024 (Investigador),
+ * 70 questões. As questões importadas do caderno Tipo 1 e do gabarito
+ * oficial definitivo vivem em simuladoFgv2024.ts e são semeadas na
+ * aba Provas & Simulados (storage.ts). Este material guarda a
+ * distribuição oficial e o link da fonte oficial.
  */
 const simuladoFgv2024Estrutura = (): MaterialItem => ({
   id: 'pcmg-simulado-fgv2024-estrutura',
-  title: '[Estrutura — questões aguardam importação] Simulado completo FGV 2024 Investigador (70 questões)',
+  title: 'Simulado completo FGV 2024 Investigador (70 questões) — importado, em Provas & Simulados',
   type: 'text',
   provider: 'link',
   category: 'Simulado FGV 2024 — Investigador',
@@ -104,7 +103,7 @@ const simuladoFgv2024Estrutura = (): MaterialItem => ({
     '• Noções de Medicina Legal: 5 questões\n' +
     '• Noções de Criminologia: 5 questões\n' +
     'Total: 70 questões.\n\n' +
-    'Questões aguardam importação da prova oficial: em 12/12/2026 o download dos PDFs oficiais da prova Tipo 1 e do gabarito definitivo foi bloqueado (HTTP 403), então nenhuma questão ou gabarito foi inventado e isto ainda não é uma prova jogável no SYNAPSE.\n\n' +
+    'Importado em 13/12/2026 do caderno Tipo 1 e do gabarito oficial definitivo públicos: as 70 questões estão jogáveis na aba Provas & Simulados desta estação. Questão 59 anulada no gabarito oficial definitivo (ponto para todos, fora da correção). Questões 1 (cartaz) e 16 (ilustração) referenciam imagem do caderno original.\n\n' +
     'Fonte oficial (FGV): https://conhecimento.fgv.br/concursos/pcmg24/04',
   completed: false,
 });
@@ -280,7 +279,7 @@ export function buildTestStationPcMg(): CourseData {
     yt('kZoOCEANhD8', 'YouTube: Sociologia Criminal — Chicago, Sutherland, Merton — Delta Concurso', 'Noções de Criminologia'),
     yt('zXbg4qgpe-M', 'YouTube: 54 Questões de Criminologia — Delta Concurso', 'Noções de Criminologia'),
 
-    // Estrutura do simulado completo FGV 2024 (sem questões inventadas)
+    // Material informativo do simulado FGV 2024 importado
     simuladoFgv2024Estrutura(),
   ];
 
@@ -296,7 +295,7 @@ export function buildTestStationPcMg(): CourseData {
     requisitos: 'Estação de teste identificada. Não é o edital novo da PC MG.',
     carreira: ['Investigador de Polícia I — PC MG (teste com edital 04/2024)'],
     etapas: [
-      { nome: 'Teste de validação', caracter: 'Estação de teste', detalhes: 'Validar materiais aula a aula do Drive com link direto (116 de 128; 12 pendentes de conferência de título), aulas do YouTube, janela interna e a estrutura do simulado FGV 2024 (70 questões; questões aguardam importação da prova oficial, download bloqueado em 12/12/2026). Edital 04/2024 anterior e encerrado.' },
+      { nome: 'Teste de validação', caracter: 'Estação de teste', detalhes: 'Validar materiais aula a aula do Drive com link direto (116 de 128; 12 pendentes de conferência de título), aulas do YouTube, janela interna e o simulado completo FGV 2024 importado (70 questões Tipo 1, Q59 anulada no gabarito oficial definitivo). Edital 04/2024 anterior e encerrado.' },
     ],
     disciplines: [
       'Língua Portuguesa',

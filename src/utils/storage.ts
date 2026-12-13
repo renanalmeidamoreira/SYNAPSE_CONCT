@@ -5,6 +5,7 @@ import {
   mergeTestStationPcMg,
   TEST_STATION_PCMG_SEED_VERSION,
 } from './testStationPcMg';
+import { buildSimuladoFgv2024, SIMULADO_FGV2024_ID } from './simuladoFgv2024';
 import { db, auth } from '../lib/firebase';
 
 const STORAGE_KEY_COURSES = 'synapse_courses_v5';
@@ -137,6 +138,15 @@ export function addDailyTimeSeconds(sec: number) {
  * progresso e materiais do aluno). Roda uma vez por versão: depois da
  * migração, exclusões/edições do aluno não são desfeitas.
  */
+/** Semeia o simulado FGV 2024 importado na estação de teste, sem
+ *  apagar simulados do aluno. Só entra se ainda não existir. */
+function ensureSimuladoFgv2024(courseId: string) {
+  const meta = getMeta<{ list: SimuladoItem[] }>(courseId, 'simulados', { list: [] });
+  const list = meta.list || [];
+  if (list.some((s) => s.id === SIMULADO_FGV2024_ID)) return;
+  saveMeta(courseId, 'simulados', { list: [buildSimuladoFgv2024(), ...list] });
+}
+
 export function ensureTestStationPcMgCurrent(): CourseData | null {
   const existing = getCoursesFromStorage().find(
     (c) => c.demoType === 'pcmg-teste' || c.id.startsWith('estacao-pcmg-teste-')
@@ -147,6 +157,7 @@ export function ensureTestStationPcMgCurrent(): CourseData | null {
   }
   const merged = mergeTestStationPcMg(existing);
   saveCourse(merged);
+  ensureSimuladoFgv2024(merged.id);
   return merged;
 }
 
@@ -170,6 +181,7 @@ export function createUnifiedStation(type: 'policiais' | 'adm' | 'tribunais' | '
   if (type === 'pcmg-teste') {
     const course = buildTestStationPcMg();
     saveCourse(course);
+    ensureSimuladoFgv2024(course.id);
     return course;
   }
   if (type === 'policiais') {
