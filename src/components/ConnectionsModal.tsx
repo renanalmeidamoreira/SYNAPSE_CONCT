@@ -102,7 +102,11 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
       await loginWithGoogle();
     } catch (err: any) {
       console.warn('[ConnectionsModal Google]:', err);
-      setGoogleError('Não foi possível conectar o Google no momento. Você continua no modo local.');
+      setGoogleError(
+        err?.code === 'synapse/google-connect-embedded'
+          ? err.message
+          : 'Não foi possível conectar o Google no momento. Você continua no modo local.'
+      );
     } finally {
       setIsConnectingGoogle(false);
     }

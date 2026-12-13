@@ -549,8 +549,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [verifyUserAccess]);
 
   // Detecta se o app está embutido em um iframe (ex.: preview do AI Studio).
-  // Popups do Google são bloqueados ou se comportam mal nesse contexto; o
-  // redirect é o fluxo suportado pelo Firebase dentro de iframes.
+  // Nesse contexto NUNCA usar signInWithRedirect: ele navega o próprio
+  // iframe para o handler do Google, que responde 403 sem seletor de conta
+  // e o SYNAPSE some do preview (visto em 13/12/2026). O popup abre janela
+  // separada e não tira o app da tela; se o popup falhar, erro honesto.
   const isEmbeddedInIframe = () => {
     try {
       return window.self !== window.top;
@@ -635,14 +637,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // demanda em authorizeYouTubeHandler.
       const provider = buildGoogleProvider(GOOGLE_PROFILE_SCOPES);
 
-      if (isEmbeddedInIframe()) {
-        try {
-          sessionStorage.setItem('synapse_pending_oauth_tool', 'google');
-        } catch (e) {}
-        await signInWithRedirect(auth, provider);
-        return;
-      }
-
       try {
         markOAuthInProgress();
         const result = await signInWithPopup(auth, provider);
@@ -661,6 +655,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           msg.includes('popup-blocked') ||
           msg.includes('popup-closed-by-user') ||
           msg.includes('cancelled-popup-request');
+        if (isEmbeddedInIframe()) {
+          // Dentro do preview incorporado não há redirect seguro: ele
+          // navega o iframe para o 403 do Google. Erro honesto, app fica
+          // na tela em Modo Local, sem fingir conexão.
+          const error = new Error(
+            'Conectar o Google não abriu dentro do preview incorporado. Você continua estudando em Modo Local; para conectar e publicar/estudar no catálogo, abra o SYNAPSE fora do preview (app publicado) e toque em Conectar Google lá.'
+          );
+          (error as any).code = 'synapse/google-connect-embedded';
+          throw error;
+        }
         if (!popupFailed) throw popupErr;
         console.warn('[AuthContext] Popup de login falhou, tentando por redirect:', code || msg);
         try {

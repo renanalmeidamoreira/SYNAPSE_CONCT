@@ -110,7 +110,18 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
             progresso ficar salvo e privado.
           </p>
           <button
-            onClick={() => loginWithGoogle()}
+            onClick={async () => {
+              try {
+                await loginWithGoogle();
+              } catch (e: any) {
+                onToast(
+                  e?.code === 'synapse/google-connect-embedded'
+                    ? e.message
+                    : 'Não foi possível conectar o Google agora. Você continua em Modo Local.',
+                  'warning'
+                );
+              }
+            }}
             className={btnPrimary}
           >
             Conectar Google
