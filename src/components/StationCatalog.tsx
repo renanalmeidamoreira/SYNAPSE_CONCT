@@ -86,7 +86,35 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
     }
   };
 
-  const myLocalStations = courses.filter((c) => c.source !== 'catalog' && !c.isDemo);
+  // Demonstrações genéricas nunca são publicáveis. Exceção única
+  // (13/12/2026): a estação prévia PC MG, promovida a estação de
+  // estudos para o próximo edital, pode ser publicada no catálogo —
+  // só pelo super admin (Renan), que é quem aprova. O id é o mesmo da
+  // estação local, então publicar não duplica: grava em
+  // stations/{mesmo id} e o progresso local continua onde estava.
+  const isPublishablePreview = (c: CourseData) =>
+    isSuperAdmin && c.demoType === 'pcmg-teste';
+  const myLocalStations = Array.from(
+    new Map(
+      courses
+        .filter(
+          (c) =>
+            c.source !== 'catalog' && (!c.isDemo || isPublishablePreview(c))
+        )
+        .map((c) => [c.id, c] as const)
+    ).values()
+  );
+  // Status efetivo: se a estação já está no catálogo (publicada ou
+  // pendente no servidor), não oferece publicar de novo, mesmo que o
+  // status local esteja desatualizado (ex.: publicada em outro aparelho).
+  const publishedIds = new Set((published || []).map((s) => s.id));
+  const pendingIds = new Set(pending.map((s) => s.id));
+  const effectiveStatus = (course: CourseData) =>
+    publishedIds.has(course.id)
+      ? 'published'
+      : pendingIds.has(course.id)
+        ? 'pending'
+        : course.status;
 
   return (
     <section id="station-catalog" className="scroll-mt-24 rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-5 md:p-6">
@@ -185,19 +213,22 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
                   {course.title}
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                  {course.status === 'published' ? (
+                  {effectiveStatus(course) === 'published' ? (
                     <>
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> Publicada
                     </>
-                  ) : course.status === 'pending' ? (
+                  ) : effectiveStatus(course) === 'pending' ? (
                     <>
                       <Clock3 className="w-3.5 h-3.5 text-amber-500" /> Aguardando aprovação
                     </>
+                  ) : course.demoType === 'pcmg-teste' ? (
+                    'Estação prévia'
                   ) : (
                     'Rascunho'
                   )}
                 </span>
-                {course.status !== 'published' && (
+                {effectiveStatus(course) !== 'published' &&
+                  effectiveStatus(course) !== 'pending' && (
                   <button
                     disabled={busyId === course.id}
                     onClick={async () => {

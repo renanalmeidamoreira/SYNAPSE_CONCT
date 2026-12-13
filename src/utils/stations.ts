@@ -95,7 +95,12 @@ export function validateStationMaterials(materials: MaterialItem[]): string[] {
     }
     if (provider === 'drive') {
       const host = isHttpUrl(url) ? new URL(url).hostname.toLowerCase() : '';
-      if (host !== 'drive.google.com' && host !== 'docs.google.com') {
+      // Aviso identificado sem link direto (ex.: os 6 títulos de lei
+      // seca da prévia PC MG, pendentes de conferência) é texto
+      // honesto, não link inventado: publica como aviso. Link do
+      // Drive, quando existe, precisa ser do Drive/Docs compartilhado.
+      const isPendingNotice = !url && m.type === 'text';
+      if (!isPendingNotice && host !== 'drive.google.com' && host !== 'docs.google.com') {
         problems.push(`"${m.title}": material do Drive precisa de link drive.google.com/docs.google.com compartilhado.`);
       }
     }

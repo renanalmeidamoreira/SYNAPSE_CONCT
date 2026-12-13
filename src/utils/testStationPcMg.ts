@@ -14,7 +14,9 @@ import { CourseData, MaterialItem } from '../types';
 /** Versão do conteúdo semeado. Sobe quando a estação prévia já salva
  *  precisa receber materiais novos (migração em storage.ts, preservando
  *  o progresso do aluno e materiais criados por ele). */
-export const TEST_STATION_PCMG_SEED_VERSION = 8;
+// v9 (13/12/2026): vagas encurtado para caber no limite das regras
+// do Firestore (60) e a prévia poder ser publicada no catálogo.
+export const TEST_STATION_PCMG_SEED_VERSION = 9;
 
 /**
  * Aula individual do Drive. Com link direto coletado em somente leitura
@@ -277,7 +279,7 @@ export function buildTestStationPcMg(): CourseData {
     source: 'local',
     seedVersion: TEST_STATION_PCMG_SEED_VERSION,
     banca: 'FGV + ACADEPOL no edital anterior 04/2024 — banca do novo edital a confirmar',
-    vagas: 'Edital anterior: 165 vagas de Investigador de Polícia I (04/2024)',
+    vagas: '165 vagas — Investigador de Polícia I (edital 04/2024)',
     requisitos: 'Estação prévia de estudos com base no edital anterior 04/2024. Não é o edital novo da PC MG; requisitos serão conferidos quando ele sair.',
     carreira: ['Investigador de Polícia I — PC MG (prévia com base no edital 04/2024)'],
     etapas: [
@@ -355,6 +357,15 @@ export function mergeTestStationPcMg(existing: CourseData): CourseData {
   return {
     ...fresh,
     id: existing.id,
+    // Publicação já feita não se perde numa atualização do conteúdo
+    // semeado: status/autor/datas continuam os do documento publicado,
+    // para a prévia não voltar a pedir publicação nem duplicar.
+    ...(existing.status ? { status: existing.status } : {}),
+    ...(existing.authorId ? { authorId: existing.authorId } : {}),
+    ...(existing.authorEmail ? { authorEmail: existing.authorEmail } : {}),
+    ...(existing.createdAt ? { createdAt: existing.createdAt } : {}),
+    ...(existing.publishedAt ? { publishedAt: existing.publishedAt } : {}),
+    ...(existing.approvedBy ? { approvedBy: existing.approvedBy } : {}),
     materials,
     progress:
       materials.length > 0

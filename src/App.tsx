@@ -497,17 +497,28 @@ export default function App() {
       setShowConnectionsModal(true);
       return;
     }
+    // Demonstração genérica nunca publica. Exceção única: a estação
+    // prévia PC MG, e só pelo super admin (13/12/2026).
+    if (course.isDemo && !(isSuperAdmin && course.demoType === 'pcmg-teste')) {
+      showToast('Estação de demonstração não entra no catálogo.', 'warning');
+      return;
+    }
     try {
       const submitted = await submitStationForApproval(
         course,
         { uid: user.uid, email: user.email },
         { publishDirectly: isSuperAdmin }
       );
+      // Mesmo id, materiais e progresso locais intactos: publicar não
+      // duplica a estação nem apaga o que já foi estudado. createdAt
+      // gravado é o do documento publicado (as regras exigem o mesmo
+      // numa eventual republicação).
       saveCourse({
         ...course,
         status: submitted.status,
         authorId: user.uid,
         authorEmail: user.email,
+        createdAt: submitted.createdAt,
         publishedAt: submitted.publishedAt,
         approvedBy: submitted.approvedBy,
       });

@@ -173,6 +173,10 @@ export function ensureTestStationPcMgCurrent(): CourseData | null {
     (c) => c.demoType === 'pcmg-teste' || c.id.startsWith('estacao-pcmg-teste-')
   );
   if (!existing) return null;
+  // Cópia local da estação já publicada no catálogo (mesmo id): o
+  // conteúdo publicado é a fonte da verdade e o progresso é privado.
+  // Não converter de volta em estação semeada nem duplicar.
+  if (existing.source === 'catalog') return existing;
   if ((existing.seedVersion || 1) >= TEST_STATION_PCMG_SEED_VERSION) {
     return existing;
   }
