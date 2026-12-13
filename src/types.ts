@@ -85,6 +85,12 @@ export interface ExamQuestion {
   anulada?: boolean;
   explicacao: string;
   materia?: string;
+  /** Imagem que faz parte do enunciado (ex.: cartaz/ilustração da prova). */
+  imagem?: {
+    src: string;
+    alt: string;
+    legenda?: string;
+  };
 }
 
 export interface SimuladoItem {

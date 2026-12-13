@@ -14,7 +14,7 @@ import { CourseData, MaterialItem } from '../types';
 /** Versão do conteúdo semeado. Sobe quando a estação de teste já salva
  *  precisa receber materiais novos (migração em storage.ts, preservando
  *  o progresso do aluno e materiais criados por ele). */
-export const TEST_STATION_PCMG_SEED_VERSION = 4;
+export const TEST_STATION_PCMG_SEED_VERSION = 5;
 
 /**
  * Aula individual do Drive. Com link direto coletado em somente leitura

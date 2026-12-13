@@ -513,6 +513,22 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                       {q.enunciado}
                     </p>
 
+                    {q.imagem && (
+                      <figure className="mx-auto w-full max-w-md">
+                        <img
+                          src={q.imagem.src}
+                          alt={q.imagem.alt}
+                          loading="lazy"
+                          className="mx-auto h-auto w-auto max-w-full rounded-xl border border-slate-200 bg-white object-contain dark:border-slate-700"
+                        />
+                        {q.imagem.legenda && (
+                          <figcaption className="mt-1.5 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                            {q.imagem.legenda}
+                          </figcaption>
+                        )}
+                      </figure>
+                    )}
+
                     {isAnulada && (
                       <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 rounded-xl px-3 py-2">
                         Questão anulada{examSubmitted ? ' na correção' : ''}: você não precisa responder — ela não entra na pontuação.

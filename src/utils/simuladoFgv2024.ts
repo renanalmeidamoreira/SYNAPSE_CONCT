@@ -1,4 +1,6 @@
 import { SimuladoItem } from '../types';
+import q01CartazAgua from '../assets/simulado-fgv2024/q01-cartaz-agua.svg';
+import q16TemposMediana from '../assets/simulado-fgv2024/q16-tempos-mediana.svg';
 
 /**
  * Simulado completo FGV 2024 — Investigador de Polícia I, Edital
@@ -11,8 +13,8 @@ import { SimuladoItem } from '../types';
  * alternativa ou gabarito inventados; nenhum conteúdo pago/comentado
  * de terceiros. Questão 59 consta anulada (*) no gabarito oficial
  * definitivo do Tipo 1: entra marcada como anulada, fora da correção.
- * Questões 1 (cartaz) e 16 (ilustração) referenciam imagem do caderno
- * original, indicada no enunciado.
+ * Questões 1 (cartaz) e 16 (ilustração) trazem recortes otimizados
+ * das imagens do caderno original, exibidos dentro da própria questão.
  */
 export const SIMULADO_FGV2024_ID = 'sim-pcmg-fgv2024-tipo1';
 
@@ -28,7 +30,8 @@ export function buildSimuladoFgv2024(): SimuladoItem {
       {
             "id": "fgv2024-q01",
             "materia": "Língua Portuguesa",
-            "enunciado": "Questão 1 — Analise o cartaz a seguir. [Cartaz da prova original: frases sobre água, garrafa, borboleta, beija-flor e flor — confira a imagem no caderno oficial.] Sobre o cartaz acima, assinale a afirmativa correta.",
+            "enunciado": "Questão 1 — Analise o cartaz a seguir. Sobre o cartaz acima, assinale a afirmativa correta.",
+            "imagem": { "src": q01CartazAgua, "alt": "Cartaz da prova: título Água é VIDA. Texto: Neste Dia Mundial da Água, lembre-se de dar valor a ela que te sustenta. Beba muita água e evite desperdícios! Abaixo, água em forma de coração com borboleta, flor e beija-flor, uma garrafa ao pé do cartaz e a legenda 22 de Março, Dia Mundial da Água.", "legenda": "Cartaz da questão 1 — recorte do caderno oficial Tipo 1." },
             "opcoes": [
                   "Todas as frases do cartaz estão gramaticalmente corretas.",
                   "A frase “que te sustenta” tem valor conclusivo, em relação à frase anterior.",
@@ -253,7 +256,8 @@ export function buildSimuladoFgv2024(): SimuladoItem {
       {
             "id": "fgv2024-q16",
             "materia": "Raciocínio Lógico-Matemático",
-            "enunciado": "Questão 16 — Um policial civil está analisando os tempos de resposta de diferentes equipes em várias ocorrências. Ele solicitou a coleta dos tempos de resposta de oito patrulhas, em minutos, e recebeu um relatório com tais registros e a mediana, já calculada, do conjunto de valores. No entanto, ao ler o relatório, percebeu que um dos valores estava ilegível, como ilustrado a seguir: [Ilustração com os tempos e a mediana na prova original — confira os valores no caderno oficial.] Com base nos dados fornecidos, ele conseguiu recuperar o valor ilegível e, com isso, calculou, corretamente, a média desse conjunto de valores. O valor que o policial obteve para a média foi",
+            "enunciado": "Questão 16 — Um policial civil está analisando os tempos de resposta de diferentes equipes em várias ocorrências. Ele solicitou a coleta dos tempos de resposta de oito patrulhas, em minutos, e recebeu um relatório com tais registros e a mediana, já calculada, do conjunto de valores. No entanto, ao ler o relatório, percebeu que um dos valores estava ilegível, como ilustrado a seguir. Com base nos dados fornecidos, ele conseguiu recuperar o valor ilegível e, com isso, calculou, corretamente, a média desse conjunto de valores. O valor que o policial obteve para a média foi",
+            "imagem": { "src": q16TemposMediana, "alt": "Quadro da prova com os tempos de resposta: Patrulha 1, 22 minutos; Patrulha 2, 30 minutos; Patrulha 3, 26 minutos; Patrulha 4, 25 minutos; Patrulha 5, valor ilegível; Patrulha 6, 34 minutos; Patrulha 7, 29 minutos; Patrulha 8, 24 minutos. Mediana: 27 minutos.", "legenda": "Ilustração da questão 16 — recorte do caderno oficial Tipo 1." },
             "opcoes": [
                   "27,00.",
                   "27,25.",

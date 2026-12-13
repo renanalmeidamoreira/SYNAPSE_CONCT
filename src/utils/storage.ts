@@ -140,11 +140,32 @@ export function addDailyTimeSeconds(sec: number) {
  */
 /** Semeia o simulado FGV 2024 importado na estação de teste, sem
  *  apagar simulados do aluno. Só entra se ainda não existir. */
-function ensureSimuladoFgv2024(courseId: string) {
+function ensureSimuladoFgv2024(courseId: string, allowCreate = true) {
   const meta = getMeta<{ list: SimuladoItem[] }>(courseId, 'simulados', { list: [] });
   const list = meta.list || [];
-  if (list.some((s) => s.id === SIMULADO_FGV2024_ID)) return;
-  saveMeta(courseId, 'simulados', { list: [buildSimuladoFgv2024(), ...list] });
+  const fresh = buildSimuladoFgv2024();
+  const existing = list.find((s) => s.id === SIMULADO_FGV2024_ID);
+  if (!existing) {
+    // Na migração de quem já tinha o simulado (seed >= 4), ausência
+    // significa exclusão do aluno: não ressuscitar.
+    if (allowCreate) saveMeta(courseId, 'simulados', { list: [fresh, ...list] });
+    return;
+  }
+  // Atualiza enunciado/imagem das questões semeadas (ex.: recortes da
+  // Q1 e da Q16), preservando status, nota e demais dados do aluno.
+  const freshById = new Map(fresh.questoes.map((q) => [q.id, q]));
+  const updated = list.map((s) =>
+    s.id !== SIMULADO_FGV2024_ID
+      ? s
+      : {
+          ...s,
+          questoes: s.questoes.map((q) => {
+            const f = freshById.get(q.id);
+            return f ? { ...q, enunciado: f.enunciado, imagem: f.imagem } : q;
+          }),
+        }
+  );
+  saveMeta(courseId, 'simulados', { list: updated });
 }
 
 export function ensureTestStationPcMgCurrent(): CourseData | null {
@@ -157,7 +178,7 @@ export function ensureTestStationPcMgCurrent(): CourseData | null {
   }
   const merged = mergeTestStationPcMg(existing);
   saveCourse(merged);
-  ensureSimuladoFgv2024(merged.id);
+  ensureSimuladoFgv2024(merged.id, (existing.seedVersion || 1) < 4);
   return merged;
 }
 
