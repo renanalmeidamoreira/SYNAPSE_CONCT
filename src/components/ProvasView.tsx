@@ -308,6 +308,18 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
 
   const completedSimulados = simulados.filter((s) => s.status === 'completed' && s.lastScore !== undefined);
 
+  // Anuladas não exigem resposta: o contador e o botão de finalizar
+  // consideram só as questões corrigíveis da prova ativa.
+  const activeCorrigiveis = activeExam
+    ? activeExam.questoes.filter(
+        (q) => !q.anulada && q.respostaCorreta !== null && q.respostaCorreta !== undefined
+      )
+    : [];
+  const activeAnswered = activeCorrigiveis.filter(
+    (q) => userAnswers[q.id] !== undefined
+  ).length;
+  const activeAnuladas = activeExam ? activeExam.questoes.length - activeCorrigiveis.length : 0;
+
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       {/* Header Banner */}
@@ -464,18 +476,27 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                 const isCorrect = !isAnulada && selectedOption === q.respostaCorreta;
 
                 return (
-                  <div key={q.id} className="p-5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-3">
-                    <div className="flex items-start justify-between gap-3">
+                  <div
+                    key={q.id}
+                    className={`p-5 bg-slate-50 dark:bg-slate-950 border rounded-2xl space-y-3 ${
+                      isAnulada
+                        ? 'border-amber-500/70 dark:border-amber-500/70'
+                        : 'border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
                       <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-950 px-2.5 py-1 rounded-lg">
                         Q{idx + 1} • {q.materia || 'Geral'}
                       </span>
-                      {examSubmitted && (
+                      {isAnulada && (
+                        <span className="text-[11px] font-extrabold uppercase tracking-wide text-amber-900 dark:text-amber-200 bg-amber-300 dark:bg-amber-500/25 border border-amber-500 dark:border-amber-400/70 px-2.5 py-1 rounded-full flex items-center gap-1">
+                          <HelpCircle className="w-4 h-4" />
+                          Questão anulada — ponto para todos, fora da correção
+                        </span>
+                      )}
+                      {examSubmitted && !isAnulada && (
                         <div>
-                          {isAnulada ? (
-                            <span className="text-xs font-bold text-amber-400 flex items-center gap-1">
-                              <HelpCircle className="w-4 h-4" /> Anulada / sem gabarito
-                            </span>
-                          ) : isCorrect ? (
+                          {isCorrect ? (
                             <span className="text-xs font-bold text-emerald-400 flex items-center gap-1">
                               <CheckCircle2 className="w-4 h-4" /> Correta
                             </span>
@@ -491,6 +512,12 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                     <p className="text-sm font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
                       {q.enunciado}
                     </p>
+
+                    {isAnulada && (
+                      <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 rounded-xl px-3 py-2">
+                        Questão anulada{examSubmitted ? ' na correção' : ''}: você não precisa responder — ela não entra na pontuação.
+                      </p>
+                    )}
 
                     <div className="space-y-2 pt-1">
                       {q.opcoes.map((opt, optIdx) => {
@@ -510,8 +537,14 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                         return (
                           <div
                             key={optIdx}
-                            onClick={() => handleSelectAnswer(q.id, optIdx)}
-                            className={`p-3 rounded-xl border text-xs cursor-pointer transition-all flex items-center gap-3 ${optStyle}`}
+                            onClick={() => {
+                              if (!isAnulada) handleSelectAnswer(q.id, optIdx);
+                            }}
+                            aria-disabled={isAnulada}
+                            title={isAnulada ? 'Questão anulada: resposta não exigida' : undefined}
+                            className={`p-3 rounded-xl border text-xs transition-all flex items-center gap-3 ${optStyle} ${
+                              isAnulada ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                            }`}
                           >
                             <span className="w-5 h-5 rounded-full border border-slate-300 dark:border-slate-700 flex items-center justify-center font-mono font-bold text-[10px] shrink-0">
                               {String.fromCharCode(65 + optIdx)}
@@ -526,7 +559,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                     {examSubmitted && (
                       <div className="mt-3 p-3 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-300 space-y-1">
                         <span className="font-bold text-indigo-300 flex items-center gap-1">
-                          <BookOpen className="w-3.5 h-3.5" /> {isAnulada ? 'Sem gabarito:' : 'Gabarito Comentado:'}
+                          <BookOpen className="w-3.5 h-3.5" /> {isAnulada ? 'Questão anulada — ponto para todos, fora da correção:' : 'Gabarito Comentado:'}
                         </span>
                         <MarkdownText text={q.explicacao} className="text-slate-600 dark:text-slate-400" />
                       </div>
@@ -550,14 +583,16 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                 </div>
               ) : (
                 <span className="text-xs text-slate-600 dark:text-slate-400">
-                  {Object.keys(userAnswers).length} de {activeExam.questoes.length} respondidas
+                  {activeAnswered} de {activeCorrigiveis.length} respondidas
+                  {activeAnuladas > 0 &&
+                    ` • ${activeAnuladas} anulada(s) sem resposta exigida`}
                 </span>
               )}
 
               {!examSubmitted ? (
                 <button
                   onClick={handleSubmitExam}
-                  disabled={Object.keys(userAnswers).length === 0}
+                  disabled={activeCorrigiveis.length > 0 && activeAnswered === 0}
                   className="bg-indigo-600 dark:bg-indigo-600 hover:bg-indigo-500 dark:hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-xs px-6 py-2.5 rounded-xl shadow-lg transition-all"
                 >
                   Finalizar e Corrigir Prova

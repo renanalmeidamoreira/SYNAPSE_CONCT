@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CourseData, QuestionStructure } from '../types';
+import { CourseData, QuestionStructure, SimuladoItem } from '../types';
 import { callGeminiAPI } from '../utils/gemini';
 import { extractTextFromPDF } from '../utils/pdfParser';
 import { MarkdownText } from './MarkdownText';
@@ -21,10 +21,11 @@ import {
 
 interface EditalViewProps {
   course: CourseData;
+  simulados?: SimuladoItem[];
   onUpdateCourse: (updated: CourseData) => void;
 }
 
-export const EditalView: React.FC<EditalViewProps> = ({ course, onUpdateCourse }) => {
+export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], onUpdateCourse }) => {
   const [showAiModal, setShowAiModal] = useState(false);
   const [rawText, setRawText] = useState('');
   const [pdfFile, setPdfFile] = useState<File | null>(null);
@@ -47,10 +48,23 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, onUpdateCourse }
     0
   );
 
-  const totalQuestions = questionsList.reduce(
+  const structureTotalQuestions = questionsList.reduce(
     (acc, item) => acc + (item.questoes || 0),
     0
   );
+
+  // Questões reais já cadastradas nos simulados da estação. Sem estrutura
+  // de edital importada, o total exibido vem daqui — nunca fica 0 havendo
+  // simulado com questões (ex.: simulado FGV 2024 com 70).
+  const simuladoTotalQuestions = simulados.reduce(
+    (acc, sim) => acc + (sim.questoes?.length || 0),
+    0
+  );
+
+  const totalQuestions =
+    structureTotalQuestions > 0 ? structureTotalQuestions : simuladoTotalQuestions;
+  const totalQuestionsFromSimulados =
+    structureTotalQuestions === 0 && simuladoTotalQuestions > 0;
 
   const handleAddSubject = (e: React.FormEvent) => {
     e.preventDefault();
@@ -267,6 +281,13 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
             <span className="text-sm font-bold text-slate-800 dark:text-white font-mono truncate block">
               {totalQuestions} Questões
             </span>
+            {simuladoTotalQuestions > 0 && (
+              <span className="text-[10px] text-slate-600 dark:text-slate-400 truncate block">
+                {totalQuestionsFromSimulados
+                  ? 'nos simulados da estação'
+                  : `${simuladoTotalQuestions} nos simulados da estação`}
+              </span>
+            )}
           </div>
         </div>
 

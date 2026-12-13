@@ -218,7 +218,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
       )}
 
       {activeTab === 'edital' && (
-        <EditalView course={course} onUpdateCourse={onUpdateCourse} />
+        <EditalView course={course} simulados={simulados} onUpdateCourse={onUpdateCourse} />
       )}
 
       {activeTab === 'provas' && (
