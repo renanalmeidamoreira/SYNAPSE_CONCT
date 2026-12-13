@@ -40,7 +40,7 @@ interface DashboardProps {
   onDeleteCourse: (id: string) => void;
   onCreateCourse: (title: string, banca: string, vagas: string, extraData?: Partial<CourseData>) => void;
   onUpdateCourse?: (updated: CourseData) => void;
-  onLoadUnifiedModel?: (type: 'policiais' | 'adm' | 'tribunais' | 'pcmg-teste') => void;
+  onLoadUnifiedModel?: (type: 'pcmg-teste') => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -72,11 +72,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [step, setStep] = useState<'initial' | 'review'>('initial');
   
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
-  const [showDemos, setShowDemos] = useState(false);
-  const ownStations = courses.filter((c) => !c.isDemo && !c.id.startsWith('estacao-'));
-  const hasOwnStation = ownStations.length > 0;
-  const demosVisible = !hasOwnStation || showDemos;
-  const continueCourse = [...ownStations].sort(
+  // Fechamento Fase 1 (13/12/2026): demonstrações genéricas fora do
+  // visual; só a estação prévia PC MG e as estações do aluno aparecem.
+  const visibleCourses = courses.filter(
+    (c) => !c.isDemo || c.demoType === 'pcmg-teste'
+  );
+  const continueCourse = [...visibleCourses].sort(
     (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
   )[0];
   const [showConcursos, setShowConcursos] = useState(false);
@@ -293,7 +294,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
           )}
 
           {/* Catálogo depois do Painel Geral, também para o visitante (12/12/2026).
-              Visitante: agenda de hoje, demonstração aberta e Minhas Estações vêm antes. */}
+              Visitante: agenda de hoje, estação prévia aberta e Minhas Estações vêm antes. */}
           {catalogSlot && <div className={isGuest ? 'order-5' : 'order-4'}>{catalogSlot}</div>}
 
           {/* Welcome & Stats Banner (Radar) */}
@@ -362,114 +363,33 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
         </div>
       </div>
 
-      {/* Demonstrações: abertas ao visitante logo após a agenda de hoje;
-          discretas depois que o aluno tem estação própria */}
+      {/* Estação prévia PC MG: aberta ao visitante logo após a agenda;
+          base no edital anterior 04/2024 até o novo edital sair. */}
       <div className={isGuest ? 'order-2' : 'order-5'}>
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
               <Layers className="w-4 h-4 text-indigo-500" />
-              <span>Demonstrações (dados de exemplo)</span>
+              <span>Estação prévia para o próximo edital</span>
             </h2>
           </div>
-          {hasOwnStation ? (
-            <button onClick={() => setShowDemos((v) => !v)} className={btnGhost} aria-expanded={showDemos}>
-              {showDemos ? 'Ocultar demonstrações' : 'Mostrar demonstrações'}
-            </button>
-          ) : (
-            <span className="text-sm text-slate-500 dark:text-slate-400">Não é edital real</span>
-          )}
+          <span className="text-sm text-slate-500 dark:text-slate-400">Base: edital anterior 04/2024</span>
         </div>
 
-        <div className={demosVisible ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5" : "hidden"}>
-          {/* Model 1: Carreiras Policiais */}
-          <div className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-indigo-500/40 rounded-2xl p-4 flex flex-col justify-between transition-all group shadow-xs">
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800">
-                  Com TAF Físico
-                </span>
-                <span className="text-[10px] text-slate-400 font-mono"></span>
-              </div>
-              <h3 className="text-sm font-bold text-slate-800 dark:text-white group-hover:text-indigo-500 transition-colors mb-1">
-                Policial & Segurança
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mb-3 truncate" title="Português, RLM, Informática, Direito Constitucional, Penal, Direitos Humanos, CTB">
-                GCM + PC + PM (Português, RLM, Penal, Const...)
-              </p>
-            </div>
-            <button
-              onClick={() => onLoadUnifiedModel && onLoadUnifiedModel('policiais')}
-              className="w-full text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:hover:bg-indigo-900 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Abrir demonstração Policial</span>
-            </button>
-          </div>
-
-          {/* Model 2: Carreiras Administrativas */}
-          <div className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-indigo-500/40 rounded-2xl p-4 flex flex-col justify-between transition-all group shadow-xs">
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
-                  Sem TAF
-                </span>
-                <span className="text-[10px] text-slate-400 font-mono"></span>
-              </div>
-              <h3 className="text-sm font-bold text-slate-800 dark:text-white group-hover:text-indigo-500 transition-colors mb-1">
-                Administrativa & Bancos
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mb-3 truncate" title="Português, RLM, Informática/IA, Direito Administrativo, Constitucional, Atendimento">
-                INSS + PF Adm + Bancos (Português, Adm, Const...)
-              </p>
-            </div>
-            <button
-              onClick={() => onLoadUnifiedModel && onLoadUnifiedModel('adm')}
-              className="w-full text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:hover:bg-indigo-900 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Abrir demonstração Administrativa</span>
-            </button>
-          </div>
-
-          {/* Model 3: Tribunais & MPU */}
-          <div className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-indigo-500/40 rounded-2xl p-4 flex flex-col justify-between transition-all group shadow-xs">
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-cyan-50 text-cyan-700 border border-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800">
-                  Sem TAF
-                </span>
-                <span className="text-[10px] text-slate-400 font-mono"></span>
-              </div>
-              <h3 className="text-sm font-bold text-slate-800 dark:text-white group-hover:text-indigo-500 transition-colors mb-1">
-                Tribunais & MPU
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mb-3 truncate" title="Português, RLM, Informática, Constitucional, Administrativo, Processo Civil e Penal">
-                TJ + TRT + MPU (Português, Processo Civil, Penal...)
-              </p>
-            </div>
-            <button
-              onClick={() => onLoadUnifiedModel && onLoadUnifiedModel('tribunais')}
-              className="w-full text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:hover:bg-indigo-900 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Abrir demonstração Tribunais</span>
-            </button>
-          </div>
-
-          {/* Estação de teste PC MG 04/2024 (edital anterior e encerrado) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {/* Estação prévia PC MG — base no edital anterior 04/2024 */}
           <div className="bg-white dark:bg-slate-900/80 border border-amber-300/70 dark:border-amber-800/70 hover:border-amber-500/50 rounded-2xl p-4 flex flex-col justify-between transition-all group shadow-xs">
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800">
-                  Teste 04/2024
+                  Prévia • base 04/2024
                 </span>
               </div>
               <h3 className="text-sm font-bold text-slate-800 dark:text-white group-hover:text-indigo-500 transition-colors mb-1">
-                PC MG Investigador (teste)
+                PC MG Investigador (prévia)
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-                Edital anterior e encerrado. Drive, YouTube e PDFs das lacunas para validar a janela interna.
+                Preparação para o edital que vai sair, com base no edital anterior 04/2024. Matérias serão incluídas ou excluídas quando o novo edital sair.
               </p>
             </div>
             <button
@@ -477,7 +397,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
               className="w-full text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:hover:bg-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Abrir estação de teste PC MG</span>
+              <span>Abrir estação prévia PC MG e iniciar os estudos</span>
             </button>
           </div>
         </div>
@@ -546,7 +466,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
         <div>
           <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            Minhas Estações ({courses.length})
+            Minhas Estações ({visibleCourses.length})
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400">
             Selecione uma estação para abrir a grade de estudos acoplada
@@ -562,14 +482,14 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
         </div>
       </div>
 
-      {courses.length === 0 ? (
+      {visibleCourses.length === 0 ? (
         <div className="text-center py-16 bg-slate-100 dark:bg-slate-900/50 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8">
           <GraduationCap className="w-16 h-16 text-slate-600 mx-auto mb-4" />
           <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-2">
             Nenhuma Estação Cadastrada
           </h3>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto mb-6">
-            Crie sua primeira estação de estudos ou inicie com um dos modelos unificados acima.
+            Crie sua primeira estação de estudos ou abra a estação prévia PC MG acima.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 max-w-lg mx-auto">
             <button
@@ -582,7 +502,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {courses.map((course) => {
+          {visibleCourses.map((course) => {
             const completedCount = course.materials?.filter((m) => m.completed).length || 0;
             const totalMaterials = course.materials?.length || 0;
             const computedProgress =
@@ -602,7 +522,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                       </span>
                       {(course.isDemo || course.id.startsWith('estacao-')) && (
                         <span className="text-[10px] font-bold text-amber-700 bg-amber-100 border border-amber-300 dark:text-amber-300 dark:bg-amber-950/60 dark:border-amber-800 px-2 py-1 rounded-full uppercase">
-                          Demonstração
+                          {course.demoType === 'pcmg-teste' ? 'Prévia' : 'Demonstração'}
                         </span>
                       )}
                     </div>

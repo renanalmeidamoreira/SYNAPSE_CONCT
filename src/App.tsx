@@ -65,12 +65,12 @@ export default function App() {
   const { user, isSuperAdmin, role } = useAuth();
   const isAdmin = (isSuperAdmin && isSuperAdminEmail(user?.email)) || role === 'admin' || isSuperAdminEmail(user?.email);
   // Fase 1 (decisão do Renan): visitante vê o catálogo, só estuda cadastrado.
-  // Exceção (07/12/2026): estação de demonstração fica aberta ao visitante.
+  // Exceção (07/12/2026, reafirmada 13/12): estação prévia PC MG aberta ao visitante.
   const isGuest = !user || user.uid === 'guest_synapse_user' || Boolean((user as any).isGuest);
   const isDemoCourse = (c: CourseData | null | undefined) =>
     Boolean(c?.isDemo && c.source !== 'catalog');
   const [courses, setCourses] = useState<CourseData[]>(() => {
-    // Estação de teste PC MG já salva recebe o conteúdo semeado novo
+    // Estação prévia PC MG já salva recebe o conteúdo semeado novo
     // (uma vez por versão, preservando progresso e materiais do aluno).
     ensureTestStationPcMgCurrent();
     return getCoursesFromStorage();
@@ -325,7 +325,7 @@ export default function App() {
   // Handle Station Switch
   const handleSelectCourse = useCallback((id: string) => {
     const guest = !user || user.uid === 'guest_synapse_user' || Boolean((user as any).isGuest);
-    // Visitante só abre demonstração (local, sem progresso no servidor).
+    // Visitante só abre a estação prévia (local, sem progresso no servidor).
     if (guest && !isDemoCourse(getCourse(id))) {
       showToastRef.current(
         'Visitante vê o catálogo, mas estudar exige cadastro. Conecte o Google para o seu progresso ficar salvo e privado.',
@@ -567,8 +567,8 @@ export default function App() {
     showToast('Nova Estação criada com sucesso!');
   };
 
-  const handleLoadUnifiedModel = (type: 'policiais' | 'adm' | 'tribunais' | 'pcmg-teste') => {
-    // Demonstração aberta ao visitante (exceção decidida em 07/12/2026).
+  const handleLoadUnifiedModel = (type: 'pcmg-teste') => {
+    // Estação prévia aberta ao visitante (exceção decidida em 07/12/2026).
     const existedBefore = getCoursesFromStorage().some(
       (c) => c.demoType === type || c.id.startsWith(`estacao-${type}-`)
     );
@@ -578,10 +578,10 @@ export default function App() {
     showToast(
       existedBefore
         ? type === 'pcmg-teste'
-          ? 'Estação de teste PC MG já existia — abrindo a mesma, atualizada e sem duplicar.'
+          ? 'Estação prévia PC MG já existia — abrindo a mesma, atualizada e sem duplicar.'
           : 'Demonstração já existia — abrindo a mesma, sem duplicar.'
         : type === 'pcmg-teste'
-          ? 'Estação de teste PC MG 04/2024 criada (edital anterior e encerrado).'
+          ? 'Estação prévia PC MG criada com base no edital anterior 04/2024. Bons estudos!'
           : 'Estação de demonstração criada (dados de exemplo, não é edital real).',
       'info'
     );

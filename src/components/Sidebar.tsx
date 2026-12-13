@@ -21,7 +21,6 @@ import {
   CheckCircle2,
   FileText,
   HelpCircle,
-  FolderOpen,
   Crosshair,
   LibraryBig,
   X,
@@ -47,7 +46,7 @@ interface SidebarProps {
   onOpenWorkspaceModal?: () => void;
   onOpenUserManagement?: () => void;
   onOpenConnectionsModal?: () => void;
-  onLoadUnifiedModel?: (type: 'policiais' | 'adm' | 'tribunais' | 'pcmg-teste') => void;
+  onLoadUnifiedModel?: (type: 'pcmg-teste') => void;
   activeCourse?: CourseData | null;
 }
 
@@ -71,6 +70,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isSuperUser = isSuperAdmin && isSuperAdminEmail(user?.email);
   const isAdmin = isSuperUser || role === 'admin' || isSuperAdminEmail(user?.email);
   const { theme } = useTheme();
+  const visibleCourses = courses.filter((c) => !c.isDemo || c.demoType === 'pcmg-teste');
   const [coursesExpanded, setCoursesExpanded] = useState(true);
   const [modelsExpanded, setModelsExpanded] = useState(false);
   const [toolsExpanded, setToolsExpanded] = useState(false);
@@ -319,7 +319,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <span className="flex items-center gap-1.5">
                 <Layers className={`w-3 h-3 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-indigo-400'}`} />
-                <span>Minhas Estações ({courses.length})</span>
+                <span>Minhas Estações ({visibleCourses.length})</span>
               </span>
               <div className="flex items-center gap-1">
                 <button
@@ -362,7 +362,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           {(!effectiveCollapsed ? coursesExpanded : true) && (
             <div className="space-y-1 animate-fade-in">
-              {courses.slice(0, 8).map((c) => {
+              {visibleCourses.slice(0, 8).map((c) => {
                 const isSelected = activeCourseId === c.id;
                 return (
                   <button
@@ -399,7 +399,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 );
               })}
 
-              {courses.length === 0 && !effectiveCollapsed && (
+              {visibleCourses.length === 0 && !effectiveCollapsed && (
                 <p className="text-[11px] text-slate-400 px-3 py-1 italic">Nenhuma estação criada.</p>
               )}
             </div>
@@ -416,7 +416,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <span className="flex items-center gap-1.5">
                   <Award className={`w-3 h-3 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-amber-400'}`} />
-                  <span>Demonstrações</span>
+                  <span>Estação prévia</span>
                 </span>
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${modelsExpanded ? '' : '-rotate-90'}`} />
               </div>
@@ -429,48 +429,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {(!effectiveCollapsed ? modelsExpanded : true) && (
               <div className="space-y-1 animate-fade-in">
                 <button
-                  onClick={() => onLoadUnifiedModel('policiais')}
-                  className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs transition-colors cursor-pointer text-left ${
-                    isSwat
-                      ? 'text-slate-300 hover:bg-cyan-950/50 hover:text-cyan-200'
-                      : isPink
-                      ? 'text-rose-200/90 hover:bg-rose-950/50 hover:text-rose-100'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-                  }`}
-                  title="Criar Estação para Carreiras Policiais (PF / PRF / PC)"
-                >
-                  <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-blue-400'}`} />
-                  {!effectiveCollapsed && <span>Carreiras Policiais</span>}
-                </button>
-                <button
-                  onClick={() => onLoadUnifiedModel('adm')}
-                  className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs transition-colors cursor-pointer text-left ${
-                    isSwat
-                      ? 'text-slate-300 hover:bg-cyan-950/50 hover:text-cyan-200'
-                      : isPink
-                      ? 'text-rose-200/90 hover:bg-rose-950/50 hover:text-rose-100'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-                  }`}
-                  title="Criar Estação Administrativa & Fiscal"
-                >
-                  <FolderOpen className={`w-3.5 h-3.5 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-emerald-400'}`} />
-                  {!effectiveCollapsed && <span>Administrativa & Fiscal</span>}
-                </button>
-                <button
-                  onClick={() => onLoadUnifiedModel('tribunais')}
-                  className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs transition-colors cursor-pointer text-left ${
-                    isSwat
-                      ? 'text-slate-300 hover:bg-cyan-950/50 hover:text-cyan-200'
-                      : isPink
-                      ? 'text-rose-200/90 hover:bg-rose-950/50 hover:text-rose-100'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-                  }`}
-                  title="Criar Estação Tribunais & Judiciário"
-                >
-                  <Award className={`w-3.5 h-3.5 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-purple-400'}`} />
-                  {!effectiveCollapsed && <span>Tribunais & Jurídico</span>}
-                </button>
-                <button
                   onClick={() => onLoadUnifiedModel('pcmg-teste')}
                   className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs transition-colors cursor-pointer text-left ${
                     isSwat
@@ -479,10 +437,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       ? 'text-rose-200/90 hover:bg-rose-950/50 hover:text-rose-100'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
                   }`}
-                  title="Abrir estação de teste PC MG Investigador 04/2024 (edital anterior e encerrado)"
+                  title="Abrir estação prévia PC MG Investigador — base no edital anterior 04/2024"
                 >
                   <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-amber-400'}`} />
-                  {!effectiveCollapsed && <span>PC MG Investigador (teste)</span>}
+                  {!effectiveCollapsed && <span>PC MG Investigador (prévia)</span>}
                 </button>
               </div>
             )}

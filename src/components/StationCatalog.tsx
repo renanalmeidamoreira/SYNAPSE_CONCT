@@ -106,7 +106,7 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
           <Lock className="w-4 h-4 text-indigo-500 shrink-0" />
           <p className="text-xs text-slate-700 dark:text-slate-200 flex-1 min-w-[200px]">
             Você está como visitante: pode ver o catálogo e conhecer a estação de
-            demonstração, mas estudar numa estação real exige cadastro, para o seu
+            estação prévia PC MG, mas estudar numa estação real do catálogo exige cadastro, para o seu
             progresso ficar salvo e privado.
           </p>
           <button

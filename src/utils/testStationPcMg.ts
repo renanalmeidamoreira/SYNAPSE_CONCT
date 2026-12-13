@@ -1,20 +1,20 @@
 import { CourseData, MaterialItem } from '../types';
 
 /**
- * Estação de TESTE PC MG Investigador — Edital nº 04/2024 (anterior e
+ * Estação PRÉVIA PC MG Investigador — Edital nº 04/2024 (anterior e
  * encerrado, NÃO é o edital novo). Cadastrada em 2026-12-12 a pedido de
- * Renan para validar materiais e janela interna.
+ * Renan validada em teste e promovida em 13/12/2026 a estação prévia de estudos para o edital que vai sair; matérias serão incluídas ou excluídas quando o novo edital sair.
  * Fontes: arquivos do Drive fornecidos por Renan (inventário somente
  * leitura de 2026-12-12, aula a aula), aulas públicas do YouTube de
- * canais originais e PDFs originais locais (pendentes de hospedagem).
+ * canais originais e PDFs originais hospedados no Drive do Renan.
  * Nenhum material inventado: sem link direto verificado, a aula do Drive
  * entra como aviso identificado, nunca com URL presumida.
  */
 
-/** Versão do conteúdo semeado. Sobe quando a estação de teste já salva
+/** Versão do conteúdo semeado. Sobe quando a estação prévia já salva
  *  precisa receber materiais novos (migração em storage.ts, preservando
  *  o progresso do aluno e materiais criados por ele). */
-export const TEST_STATION_PCMG_SEED_VERSION = 5;
+export const TEST_STATION_PCMG_SEED_VERSION = 8;
 
 /**
  * Aula individual do Drive. Com link direto coletado em somente leitura
@@ -64,13 +64,13 @@ const yt = (videoId: string, title: string, category: string): MaterialItem => (
   completed: false,
 });
 
-const pdfPending = (file: string, discipline: string): MaterialItem => ({
+const pdfDrive = (file: string, discipline: string, url: string): MaterialItem => ({
   id: `pcmg-pdf-${file}`,
-  title: `[PDF pendente de hospedagem] ${discipline} — material original de teste`,
-  type: 'text',
-  provider: 'text',
+  title: `Drive: PDF ${discipline} — material original da estação prévia`,
+  type: 'link',
+  provider: 'drive',
   category: discipline,
-  data: `PDF original criado para a estação de teste (${file}).\n\nAinda não tem URL pública: para abrir na janela interna, ele precisa ser hospedado no Drive compartilhado do Renan e o link cadastrado aqui. Nada foi inventado no lugar dele.`,
+  url,
   completed: false,
 });
 
@@ -110,7 +110,7 @@ const simuladoFgv2024Estrutura = (): MaterialItem => ({
 
 export function buildTestStationPcMg(): CourseData {
   const materials: MaterialItem[] = [
-    // Drive do Renan, aula a aula (128 arquivos inventariados em
+    // Drive do Renan, aula a aula (114 cartões após deduplicação da lei seca em 13/12/2026; 128 arquivos inventariados em
     // 12/12/2026; Direito Administrativo: pasta vazia, 0 arquivos).
     // Substituem os 13 materiais de pasta anteriores.
     // Língua Portuguesa — 10 arquivo(s) do Drive, aula a aula
@@ -166,7 +166,7 @@ export function buildTestStationPcMg(): CourseData {
     driveAula(48, 'VII- Direitos e Garantias Fundamentais - Direitos e Deveres Individuais e Coletivos.mp4', 'vídeo', 'Noções de Direito Constitucional', 'Direito Constitucional', 'https://drive.google.com/drive/folders/10y6YxF1v1MEVdhYFeHExL7ZemdsI6f0T', 'https://drive.google.com/file/d/1qxkZbsscqYgvh_5PBewiP4u5VofuhMZR/view'),
     // Noções de Direito Penal — 1 arquivo(s) do Drive, aula a aula
     driveAula(49, 'I - Conceito de Direito Penal - Infração Penal - Sujeito ativo e Sujeito passivo.mp4', 'vídeo', 'Noções de Direito Penal', 'Direito Penal', 'https://drive.google.com/drive/folders/1j5F379U7GXE3rKG1jA2802VmcVA54boS', 'https://drive.google.com/file/d/1xdWx7jnW2CuxzpsAZjtf7d9YHeuGTvn9/view'),
-    // Legislação Penal e Processual Extravagante — 71 arquivo(s) do Drive, aula a aula
+    // Legislação Penal e Processual Extravagante — 57 cartão(ões) do Drive após deduplicação da lei seca (um por título normalizado, mantendo cópia com link direto)
     driveAula(50, 'Estatuto do Desarmamento - Lei 10.826 -1.mp4', 'vídeo', 'Legislação Penal e Processual Extravagante', 'Legislação Extravagante', 'https://drive.google.com/drive/folders/1LQnMS9TCbH-zZM_fXFxmz-SHa6irLfCf', 'https://drive.google.com/file/d/1X7HZM02AXzW8fvVHYxTjRkBVPRW9iwvY/view'),
     driveAula(51, 'Lei 9.455 - Crime de Tortura.mp4', 'vídeo', 'Legislação Penal e Processual Extravagante', 'Legislação Extravagante', 'https://drive.google.com/drive/folders/1LQnMS9TCbH-zZM_fXFxmz-SHa6irLfCf', 'https://drive.google.com/file/d/1BuTFEw9Egqlob78H2STQnMcivwGUmQ2T/view'),
     driveAula(52, 'Lei 13.869-19 Abuso de Autoridade -1.mp4', 'vídeo', 'Legislação Penal e Processual Extravagante', 'Legislação Extravagante', 'https://drive.google.com/drive/folders/1LQnMS9TCbH-zZM_fXFxmz-SHa6irLfCf', 'https://drive.google.com/file/d/1K4zmzMFdNxpfaeEcLONnsZjixXcMNNpT/view'),
@@ -201,23 +201,14 @@ export function buildTestStationPcMg(): CourseData {
     driveAula(81, 'lei nº 10.826 2003 e suas alterações (estatuto do desarmamento) - pp mg 2021.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1QFhcmDXXF4DRl8rgxjdcCbtpDamr2fl_/view'),
     driveAula(82, 'lei nº 12.846 2013 e suas alterações (anticorrupção). - lei seca pp mg.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1KdbsSDIg83XOgXZpyalRqn4K5hissSAp/view'),
     driveAula(83, 'lei nº 13.869 2019 (abuso de autoridade). - lei seca pp mg.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1fPwJvlz-QLgjqxQOswB7pTTMAsP5JgSb/view'),
-    driveAula(84, 'lei seca - d. cons - d. sociais (1).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1T1lkEJBnjE1vHIGAsc-ACNx16EOj9rLr/view'),
     driveAula(85, 'lei seca - d. cons - d. sociais.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1JBIl_zI_YzVa-9-P_JNs8OmkjIw1qK43/view'),
     driveAula(86, 'lei seca - d. e garant, fundamentais pp mg.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1uYbIETX1q_82zoAyOJB06P_E0dLogqWk/view'),
-    driveAula(87, 'lei seca - d. e garant, fundamentais pp mg.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1tYI6PCcqKGUSveCTCLvrhTG489rSYJm_/view'),
-    driveAula(88, 'lei seca - d. penal pp mg - do crime (1).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9'),
     driveAula(89, 'lei seca - d. penal pp mg - do crime.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9'),
-    driveAula(90, 'lei seca pp mg - crimes contra a administração pública (1).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9'),
     driveAula(91, 'lei seca pp mg - crimes contra a administração pública.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9'),
-    driveAula(92, 'lei seca pp mg - crimes contra a fé pública. (1).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9'),
     driveAula(93, 'lei seca pp mg - crimes contra a fé pública..pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9'),
-    driveAula(94, 'lei seca pp mg - crimes contra a pessoa d. penal (1).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9'),
     driveAula(95, 'lei seca pp mg - crimes contra a pessoa d. penal.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9'),
-    driveAula(96, 'lei seca pp mg - crimes contra o patrimônio (1).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9'),
     driveAula(97, 'lei seca pp mg - crimes contra o patrimônio.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9'),
-    driveAula(98, 'lei seca pp mg - d. penal aplicação da lei penal (1).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9'),
     driveAula(99, 'lei seca pp mg - d. penal aplicação da lei penal.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9'),
-    driveAula(100, 'lei seca pp mg - declaração universal do d h (1).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/18jCcbsPjxwYrFsqRoYf9TxlD__1FrGep/view'),
     driveAula(101, 'lei seca pp mg - declaração universal do d h.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1_A_pvAHzKTB1XHGNHnpbmpDVrvre4wq1/view'),
     driveAula(102, 'lei seca pp mg - decreto de regulamentação nº 9.489 2018..pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1OG3YBvoLXEn0wk7l72dlVWYdTkzz9209/view'),
     driveAula(103, 'lei seca pp mg - decreto nº 7.037.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1ADfPjO6VTdRRiJFfXnBNwIXwDPdC_wVy/view'),
@@ -229,13 +220,8 @@ export function buildTestStationPcMg(): CourseData {
     driveAula(109, 'lei seca pp mg - lei nº 13964 - 2019 (aperfeiçoa a legislação penal e processual penal)..pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1U6v_lQ4jRyAMnJMSld8CxuSAteNnlFi1/view'),
     driveAula(110, 'lei seca pp mg - regras de mandela.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1GZ1CaTnXjX5tVwOFYQ60Vmxil7tBE7ve/view'),
     driveAula(111, 'lei seca pp mg - renp.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1k4o8wSQ6SZMdwzlQjNzbUGqsjftfmnul/view'),
-    driveAula(112, 'noções de direito constitucional - lei seca pp mg - defesa do estado e das instituiç (1).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/123YN5592o5YbPCoI69z3zoPH-RIiRduA/view'),
     driveAula(113, 'noções de direito constitucional - lei seca pp mg - defesa do estado e das instituiç.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/11UACn8SEdMjZXbg21uuJmedVLhQMXM1g/view'),
-    driveAula(114, 'noções de direito constitucional - lei seca pp mg - nacionalidade (1).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/18gC7ZCdVUyW88SO5a4jgvh6kiU5CWNXj/view'),
     driveAula(115, 'noções de direito constitucional - lei seca pp mg - nacionalidade.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1rjjdVeSqscAY6q1ZQoHobficl90C44zc/view'),
-    driveAula(116, 'noções de direito constitucional - lei seca pp mg -direitos políticos (1).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1qQiDUfA6KUNg4SQlUl-fcc8X3Kjnfnkb/view'),
-    driveAula(117, 'noções de direito constitucional - lei seca pp mg -direitos políticos (2).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1NMGtzp7IAsySBIdNLC799v0mHhMv3ibE/view'),
-    driveAula(118, 'noções de direito constitucional - lei seca pp mg -direitos políticos (3).pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1TNzaUb1G3viZ2Uy7NLYQhZPtRpmvHtAs/view'),
     driveAula(119, 'noções de direito constitucional - lei seca pp mg -direitos políticos.pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/15bt-0vfG1DHytbZlHpc55IgqWSy5dHw9/view'),
     driveAula(120, 'pp mg lei seca lei nº 11.3432006 e suas alterações (lei de drogas)..pdf', 'PDF', 'Legislação Penal e Processual Extravagante', 'LEI SECA - Somente PDF', 'https://drive.google.com/drive/folders/1JPCFXRdPdFBFu6m7Q5q7HCrz6ylu5MH9', 'https://drive.google.com/file/d/1aUPWmnqX0aGfGFbPm9B25qUkfEWxtqWA/view'),
     // Noções de Direitos Humanos — 8 arquivo(s) do Drive, aula a aula
@@ -248,13 +234,13 @@ export function buildTestStationPcMg(): CourseData {
     driveAula(127, 'Regras Mínimas das Nações Unidas Para o Tratamento dos Presos - Regras de Mandela -1.mp4', 'vídeo', 'Noções de Direitos Humanos', 'Direitos Humanos', 'https://drive.google.com/drive/folders/1l_sh_fjfiTaoRvKcv9hUlDOqnrN5MaOE', 'https://drive.google.com/file/d/1006XeIapLA0A9r0GC7yEEboynzWapVq6/view'),
     driveAula(128, 'Regras Mínimas das Nações Unidas Para o Tratamento dos Presos - Regras de Mandela -2.mp4', 'vídeo', 'Noções de Direitos Humanos', 'Direitos Humanos', 'https://drive.google.com/drive/folders/1l_sh_fjfiTaoRvKcv9hUlDOqnrN5MaOE', 'https://drive.google.com/file/d/1sO8wmVmBBk92VNUBeNspsBhTv5130Bz5/view'),
 
-    // PDFs originais das lacunas (pendentes de hospedagem)
-    pdfPending('01-raciocinio-logico-matematico-pc-mg.pdf', 'Raciocínio Lógico-Matemático'),
-    pdfPending('02-lei-organica-pcmg.pdf', 'Lei Orgânica da PCMG'),
-    pdfPending('03-direito-administrativo-pc-mg.pdf', 'Noções de Direito Administrativo'),
-    pdfPending('04-direito-processual-penal-pc-mg.pdf', 'Noções de Direito Processual Penal'),
-    pdfPending('05-medicina-legal-pc-mg.pdf', 'Noções de Medicina Legal'),
-    pdfPending('06-criminologia-pc-mg.pdf', 'Noções de Criminologia'),
+    // PDFs originais das lacunas, hospedados no Drive do Renan em 13/12/2026
+    pdfDrive('01-raciocinio-logico-matematico-pc-mg.pdf', 'Raciocínio Lógico-Matemático', 'https://drive.google.com/file/d/16ktdqgpFyYnT4U0qE3tBtlrn-i5S2Omq/view?usp=sharing'),
+    pdfDrive('02-lei-organica-pcmg.pdf', 'Lei Orgânica da PCMG', 'https://drive.google.com/file/d/11PWzdv0q04xY0alXV7IAuXOCGjKQJpKi/view?usp=sharing'),
+    pdfDrive('03-direito-administrativo-pc-mg.pdf', 'Noções de Direito Administrativo', 'https://drive.google.com/file/d/1-bta27oREVnKeJiVRPU-g_P10lfGoiIJ/view?usp=sharing'),
+    pdfDrive('04-direito-processual-penal-pc-mg.pdf', 'Noções de Direito Processual Penal', 'https://drive.google.com/file/d/1_0o6_dZnqBHitLgCcqvVvewNpCSA2CzO/view?usp=sharing'),
+    pdfDrive('05-medicina-legal-pc-mg.pdf', 'Noções de Medicina Legal', 'https://drive.google.com/file/d/1yPSB84PRwUs3_jOl3t3qwljnSSmQLhof/view?usp=sharing'),
+    pdfDrive('06-criminologia-pc-mg.pdf', 'Noções de Criminologia', 'https://drive.google.com/file/d/1umFXEXvSXmmvA2odthpaYQm1YN75Sbet/view?usp=sharing'),
 
     // YouTube público curado (21 aulas)
     yt('9cq5MZu8Pxs', 'YouTube: Conectivos Lógicos e Tabela Verdade — Professora Angela Matemática', 'Raciocínio Lógico-Matemático'),
@@ -285,17 +271,17 @@ export function buildTestStationPcMg(): CourseData {
 
   return {
     id: 'estacao-pcmg-teste-042024',
-    title: '[Teste] PC MG Investigador — Edital 04/2024 (anterior e encerrado)',
+    title: '[Prévia] PC MG Investigador — base no Edital 04/2024',
     isDemo: true,
     demoType: 'pcmg-teste',
     source: 'local',
     seedVersion: TEST_STATION_PCMG_SEED_VERSION,
-    banca: 'FGV + ACADEPOL (edital 04/2024, encerrado — estação de teste)',
+    banca: 'FGV + ACADEPOL no edital anterior 04/2024 — banca do novo edital a confirmar',
     vagas: 'Edital anterior: 165 vagas de Investigador de Polícia I (04/2024)',
-    requisitos: 'Estação de teste identificada. Não é o edital novo da PC MG.',
-    carreira: ['Investigador de Polícia I — PC MG (teste com edital 04/2024)'],
+    requisitos: 'Estação prévia de estudos com base no edital anterior 04/2024. Não é o edital novo da PC MG; requisitos serão conferidos quando ele sair.',
+    carreira: ['Investigador de Polícia I — PC MG (prévia com base no edital 04/2024)'],
     etapas: [
-      { nome: 'Teste de validação', caracter: 'Estação de teste', detalhes: 'Validar materiais aula a aula do Drive com link direto (116 de 128; 12 pendentes de conferência de título), aulas do YouTube, janela interna e o simulado completo FGV 2024 importado (70 questões Tipo 1, Q59 anulada no gabarito oficial definitivo). Edital 04/2024 anterior e encerrado.' },
+      { nome: 'Preparação prévia', caracter: 'Base no edital anterior 04/2024', detalhes: 'Estudos já podem começar: materiais aula a aula do Drive, aulas do YouTube, PDFs das lacunas e simulado completo FGV 2024 (70 questões Tipo 1, Q59 anulada). Quando o novo edital sair, matérias serão incluídas ou excluídas conforme o Anexo I oficial.' },
     ],
     disciplines: [
       'Língua Portuguesa',
@@ -318,12 +304,35 @@ export function buildTestStationPcMg(): CourseData {
 }
 
 /**
- * Atualiza uma estação de teste PC MG já salva para o conteúdo semeado
+ * Atualiza uma estação prévia PC MG já salva para o conteúdo semeado
  * atual, sem apagar o trabalho do aluno: preserva `completed` dos
  * materiais semeados que continuam existindo e mantém materiais criados
  * pelo aluno (ids fora do prefixo `pcmg-`). Materiais semeados antigos
  * que saíram do conteúdo (ex.: as 13 pastas do Drive) são removidos.
  */
+
+/**
+ * Deduplicação da lei seca (13/12/2026): ids removidos apontam para o
+ * cartão mantido de mesmo título normalizado, para o progresso marcado
+ * numa cópia removida não se perder na migração.
+ */
+const REMOVED_DUPLICATE_ID_TO_KEPT: Record<string, string> = {
+  'pcmg-drive-aula-084': 'pcmg-drive-aula-085',
+  'pcmg-drive-aula-087': 'pcmg-drive-aula-086',
+  'pcmg-drive-aula-088': 'pcmg-drive-aula-089',
+  'pcmg-drive-aula-090': 'pcmg-drive-aula-091',
+  'pcmg-drive-aula-092': 'pcmg-drive-aula-093',
+  'pcmg-drive-aula-094': 'pcmg-drive-aula-095',
+  'pcmg-drive-aula-096': 'pcmg-drive-aula-097',
+  'pcmg-drive-aula-098': 'pcmg-drive-aula-099',
+  'pcmg-drive-aula-100': 'pcmg-drive-aula-101',
+  'pcmg-drive-aula-112': 'pcmg-drive-aula-113',
+  'pcmg-drive-aula-114': 'pcmg-drive-aula-115',
+  'pcmg-drive-aula-116': 'pcmg-drive-aula-119',
+  'pcmg-drive-aula-117': 'pcmg-drive-aula-119',
+  'pcmg-drive-aula-118': 'pcmg-drive-aula-119',
+};
+
 export function mergeTestStationPcMg(existing: CourseData): CourseData {
   const fresh = buildTestStationPcMg();
   const completedById = new Map(
@@ -331,7 +340,12 @@ export function mergeTestStationPcMg(existing: CourseData): CourseData {
   );
   const seeded = (fresh.materials || []).map((m) => ({
     ...m,
-    completed: completedById.get(m.id) || false,
+    completed:
+      completedById.get(m.id) ||
+      Object.entries(REMOVED_DUPLICATE_ID_TO_KEPT).some(
+        ([removedId, keptId]) => keptId === m.id && completedById.get(removedId)
+      ) ||
+      false,
   }));
   const userMaterials = (existing.materials || []).filter(
     (m) => !m.id.startsWith('pcmg-')

@@ -421,7 +421,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                 {sim.source === 'banco-local-exemplo' && ' • Banco local de exemplo (não é IA nem prova oficial)'}
                 {sim.source === 'ia' && ' • Gerado por IA — confira o gabarito'}
                 {sim.source === 'manual' && ' • Manual (caderno de prova)'}
-                {sim.source === 'demonstracao' && ' • Demonstração'}
+                {sim.source === 'demonstracao' && ' • Estação prévia'}
                 {sim.questoes.some((q) => q.anulada || q.respostaCorreta === null) &&
                   ` • ${sim.questoes.filter((q) => q.anulada || q.respostaCorreta === null).length} anulada(s)/sem gabarito`}
               </p>
