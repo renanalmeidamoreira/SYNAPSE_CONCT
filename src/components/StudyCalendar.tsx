@@ -591,7 +591,13 @@ export const StudyCalendar: React.FC = () => {
   );
 };
 
-export const StudyAgendaCompactWidget: React.FC<{ onOpenFullCalendar?: () => void }> = ({ onOpenFullCalendar }) => {
+export const StudyAgendaCompactWidget: React.FC<{
+  onOpenFullCalendar?: () => void;
+  /** Plano de hoje derivado da estação real (próximo material não concluído). */
+  planTitle?: string;
+  planDetail?: string;
+  onOpenPlan?: () => void;
+}> = ({ onOpenFullCalendar, planTitle, planDetail, onOpenPlan }) => {
   const [events, setEvents] = useState<StudyEvent[]>(() => loadStudyEvents());
 
   useEffect(() => {
@@ -658,6 +664,17 @@ export const StudyAgendaCompactWidget: React.FC<{ onOpenFullCalendar?: () => voi
         )}
       </div>
 
+      {planTitle && (
+        <button
+          type="button"
+          onClick={onOpenPlan}
+          className="w-full text-left mb-3 p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 hover:border-indigo-400 transition-all"
+        >
+          <span className="block text-[10px] font-extrabold uppercase tracking-wider text-indigo-500">Plano de hoje</span>
+          <span className="block text-xs font-bold text-slate-800 dark:text-white truncate">{planTitle}</span>
+          {planDetail && <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">{planDetail}</span>}
+        </button>
+      )}
       {todayEvents.length === 0 ? (
         <p className="text-xs text-slate-500 dark:text-slate-400 py-2 text-center">
           Nenhuma tarefa agendada para hoje.

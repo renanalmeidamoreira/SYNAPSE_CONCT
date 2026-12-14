@@ -23,6 +23,9 @@ interface FloatingAIAssistantProps {
   courses?: CourseData[];
   flashcards?: Flashcard[];
   simulados?: SimuladoItem[];
+  /** IA leve para visitante, completa só cadastrado (Fase 2). O limite
+   *  real é aplicado no servidor; aqui é só o aviso honesto. */
+  isGuest?: boolean;
 }
 
 const STORAGE_KEY = 'synapse_chat_history';
@@ -45,6 +48,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
   courses = [],
   flashcards = [],
   simulados = [],
+  isGuest = false,
 }) => {
   const { theme } = useTheme();
   const isSwat = theme === 'swat';
@@ -311,7 +315,11 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
                   Assistente SYNAPSE
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" title="Online" />
                 </h3>
-                <p className="text-[10px] text-slate-400">Tutor e Companheiro Educacional</p>
+                <p className="text-[10px] text-slate-400">
+                  {isGuest
+                    ? 'IA leve do visitante · completa só cadastrado'
+                    : 'IA completa do aluno cadastrado'}
+                </p>
               </div>
             </div>
 

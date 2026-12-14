@@ -113,6 +113,19 @@ export interface Flashcard {
   verso: string;
   materia?: string;
   createdAt?: number;
+  /** Estado FSRS (ts-fsrs) da repetição espaçada. Ausente = cartão novo,
+   *  vencido para a primeira revisão; nunca inventar histórico. */
+  fsrs?: {
+    due: string;
+    stability: number;
+    difficulty: number;
+    scheduledDays: number;
+    learningSteps: number;
+    reps: number;
+    lapses: number;
+    state: number;
+    lastReview?: string;
+  };
 }
 
 export interface NotesMeta {

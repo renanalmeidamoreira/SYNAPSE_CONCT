@@ -88,14 +88,16 @@ declare global {
   }
 }
 
-export const MusicWidget: React.FC = () => {
+export const MusicWidget: React.FC<{ planLabel?: string }> = ({ planLabel }) => {
   const { theme } = useTheme();
   const isSwat = theme === 'swat';
   const isPink = theme === 'pink';
 
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [isMinimized, setIsMinimized] = useState<boolean>(false);
-  const [linkInput, setLinkInput] = useState<string>('');
+  const [linkInput, setLinkInput] = useState<string>(() => {
+    try { return localStorage.getItem('synapse_player_last_link') || ''; } catch { return ''; }
+  });
   const [hasMedia, setHasMedia] = useState<boolean>(false);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [volume, setVolume] = useState<number>(80);
@@ -264,6 +266,7 @@ export const MusicWidget: React.FC = () => {
 
   const handlePlayDirect = () => {
     const raw = linkInput.trim();
+    try { if (raw) localStorage.setItem('synapse_player_last_link', raw); } catch {}
     if (!raw) return;
 
     const parsed = parseYouTubeUrl(raw);
@@ -414,7 +417,7 @@ export const MusicWidget: React.FC = () => {
                 </span>
               </h3>
               <p className="text-[10px] text-slate-400 font-medium">
-                Cole o link da playlist para tocar sem login
+                {planLabel || 'Cole o link da playlist para tocar sem login'}
               </p>
             </div>
           </div>

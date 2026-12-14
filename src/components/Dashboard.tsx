@@ -457,7 +457,25 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
 
       {/* Study Agenda Compact Widget */}
       <div className={isGuest ? 'order-1' : 'order-2'}>
-        <StudyAgendaCompactWidget onOpenFullCalendar={() => window.dispatchEvent(new CustomEvent('open-floating-calendar'))} />
+        <StudyAgendaCompactWidget
+          onOpenFullCalendar={() => window.dispatchEvent(new CustomEvent('open-floating-calendar'))}
+          planTitle={continueCourse ? continueCourse.title : undefined}
+          planDetail={
+            continueCourse
+              ? (() => {
+                  const next = (continueCourse.materials || []).find((m) => !m.completed);
+                  const done = (continueCourse.materials || []).filter((m) => m.completed).length;
+                  const total = continueCourse.materials?.length || 0;
+                  return next
+                    ? `Próximo material: ${next.title} · ${done} de ${total} concluídos`
+                    : total > 0
+                      ? `Todos os ${total} materiais concluídos. Revise flashcards e simulados.`
+                      : 'Abra a estação para começar pelos materiais da grade.';
+                })()
+              : undefined
+          }
+          onOpenPlan={continueCourse ? () => onOpenCourse(continueCourse.id) : undefined}
+        />
       </div>
 
       {/* Minhas Estações */}

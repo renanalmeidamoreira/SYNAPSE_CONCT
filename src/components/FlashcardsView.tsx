@@ -2,6 +2,16 @@ import React, { useState } from 'react';
 import { Flashcard } from '../types';
 import { callGeminiAPI } from '../utils/gemini';
 import {
+  countDueFlashcards,
+  flashcardDueLabel,
+  isFlashcardDue,
+  newFlashcardFsrs,
+  previewIntervalLabel,
+  reviewFlashcard,
+  sortFlashcardsForReview,
+  type ReviewGrade,
+} from '../utils/flashcardFsrs';
+import {
   Layers,
   Sparkles,
   RotateCw,
@@ -22,11 +32,14 @@ import {
 interface FlashcardsViewProps {
   flashcards: Flashcard[];
   onUpdateFlashcards: (cards: Flashcard[]) => void;
+  /** IA completa só para cadastrado (Fase 2); visitante cria manual e revisa. */
+  isGuest?: boolean;
 }
 
 export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   flashcards,
   onUpdateFlashcards,
+  isGuest = false,
 }) => {
   // View mode: 'multi-grid' or 'slideshow'
   const [viewMode, setViewMode] = useState<'multi-grid' | 'slideshow'>('multi-grid');
@@ -37,6 +50,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   // Search & Filter
   const [selectedMateria, setSelectedMateria] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [onlyDue, setOnlyDue] = useState(false);
 
   // Single card slideshow index
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -59,8 +73,11 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
     new Set(flashcards.map((c) => c.materia || 'Geral').filter(Boolean))
   );
 
-  // Filtered Cards
-  const filteredCards = flashcards.filter((card) => {
+  const dueCount = countDueFlashcards(flashcards);
+
+  // Filtered Cards (fila FSRS: vencidos primeiro)
+  const filteredCards = sortFlashcardsForReview(flashcards).filter((card) => {
+    if (onlyDue && !isFlashcardDue(card)) return false;
     if (selectedMateria !== 'all' && (card.materia || 'Geral') !== selectedMateria) {
       return false;
     }
@@ -105,6 +122,24 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
     setCurrentIndex((prev) => (prev - 1 + filteredCards.length) % filteredCards.length);
   };
 
+  const handleReview = (card: Flashcard, grade: ReviewGrade) => {
+    const updated = flashcards.map((c) => (c.id === card.id ? reviewFlashcard(c, grade) : c));
+    onUpdateFlashcards(updated);
+    setFlippedCardIds((prev) => {
+      const next = new Set(prev);
+      next.delete(card.id);
+      return next;
+    });
+    // Avança para o próximo vencido da fila, se houver.
+    const remainingDue = sortFlashcardsForReview(updated).filter(
+      (c) => c.id !== card.id && isFlashcardDue(c)
+    );
+    if (remainingDue.length > 0) {
+      const idx = sortFlashcardsForReview(updated).findIndex((c) => c.id === remainingDue[0].id);
+      if (idx >= 0) setCurrentIndex(idx);
+    }
+  };
+
   const handleAddCard = (e: React.FormEvent) => {
     e.preventDefault();
     if (!frente.trim() || !verso.trim()) return;
@@ -115,6 +150,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
       verso: verso.trim(),
       materia: materia.trim() || 'Geral',
       createdAt: Date.now(),
+      fsrs: newFlashcardFsrs(),
     };
 
     onUpdateFlashcards([newCard, ...flashcards]);
@@ -171,6 +207,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
             verso: String(item.verso || 'Resposta'),
             materia: aiTopic,
             createdAt: Date.now(),
+            fsrs: newFlashcardFsrs(),
           }));
 
           onUpdateFlashcards([...newCards, ...flashcards]);
@@ -199,7 +236,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
             Central Multi-Card de Flashcards ({filteredCards.length})
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-            Visualize múltiplos cartões simultaneamente, vire individualmente e revise por matéria
+            Repetição espaçada (FSRS): {dueCount} para revisar hoje de {flashcards.length} cartões
           </p>
         </div>
 
@@ -232,7 +269,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
           </div>
 
           <button
-            onClick={() => setShowAiModal(true)}
+            onClick={() => { if (isGuest) { setAiError('Gerar flashcards com IA é da IA completa, só para cadastrado. Conecte seu Google para usar; criar manual e revisar segue aberto.'); setShowAiModal(true); } else setShowAiModal(true); }}
             className="flex items-center gap-1.5 bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-slate-800 dark:text-white font-bold text-xs px-3.5 py-2.5 rounded-2xl shadow-lg shadow-indigo-500/20 transition-all"
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
@@ -280,6 +317,13 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
           </div>
         </div>
 
+        <button
+          onClick={() => { setOnlyDue((v) => !v); setCurrentIndex(0); }}
+          className={`text-xs font-bold px-3.5 py-2 rounded-xl border transition-all ${onlyDue ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'}`}
+        >
+          Revisar hoje ({dueCount})
+        </button>
+
         {/* Flip All Toggle in Multi-Grid Mode */}
         {viewMode === 'multi-grid' && filteredCards.length > 0 && (
           <button
@@ -318,7 +362,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
               <span>Criar Manualmente</span>
             </button>
             <button
-              onClick={() => setShowAiModal(true)}
+              onClick={() => { if (isGuest) { setAiError('Gerar flashcards com IA é da IA completa, só para cadastrado. Conecte seu Google para usar; criar manual e revisar segue aberto.'); setShowAiModal(true); } else setShowAiModal(true); }}
               className="flex items-center gap-2 bg-indigo-600 dark:bg-indigo-600 hover:bg-indigo-500 dark:hover:bg-indigo-500 text-white font-bold px-6 py-3 rounded-xl shadow-lg shadow-indigo-500/20 transition-all"
             >
               <Sparkles className="w-5 h-5 text-amber-300" />
@@ -386,7 +430,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                     <span>{isCardFlipped ? 'Ver Pergunta' : 'Ver Resposta'}</span>
                   </span>
                   <span className="text-[10px] font-mono uppercase bg-slate-50 dark:bg-slate-950 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-800">
-                    {isCardFlipped ? 'Verso' : 'Frente'}
+                    {flashcardDueLabel(card)}
                   </span>
                 </div>
               </div>
@@ -442,6 +486,28 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                 <RotateCw className="w-3.5 h-3.5 animate-spin-slow" />
                 <span>Clique em qualquer lugar para virar o cartão</span>
               </div>
+            </div>
+          )}
+
+          {currentSlideshowCard && flippedCardIds.has(currentSlideshowCard.id) && (
+            <div className="grid grid-cols-4 gap-2" onClick={(e) => e.stopPropagation()}>
+              {([
+                ['again', 'Errei'],
+                ['hard', 'Difícil'],
+                ['good', 'Bom'],
+                ['easy', 'Fácil'],
+              ] as [ReviewGrade, string][]).map(([grade, label]) => (
+                <button
+                  key={grade}
+                  onClick={() => handleReview(currentSlideshowCard, grade)}
+                  className="rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 px-2 py-3 text-xs font-bold text-slate-800 dark:text-white hover:border-indigo-500 transition-all"
+                >
+                  {label}
+                  <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    {previewIntervalLabel(currentSlideshowCard, grade)}
+                  </span>
+                </button>
+              ))}
             </div>
           )}
 
@@ -581,7 +647,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                   Cancelar
                 </button>
                 <button
-                  disabled={loadingAi || !aiTopic.trim()}
+                  disabled={loadingAi || !aiTopic.trim() || isGuest}
                   onClick={handleGenerateAiCards}
                   className="flex items-center gap-2 bg-indigo-600 dark:bg-indigo-600 hover:bg-indigo-500 dark:hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg"
                 >

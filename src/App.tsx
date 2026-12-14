@@ -640,7 +640,7 @@ export default function App() {
       </div>
 
       {/* Floating Music Widget (Top Left) */}
-      <MusicWidget />
+      <MusicWidget planLabel={activeCourse ? `Foco do plano: ${activeCourse.title}` : undefined} />
 
       {/* Main Header Bar */}
       <Header
@@ -732,6 +732,7 @@ export default function App() {
                       setActiveMediaItem(item);
                     }}
                     onDailyTimeUpdated={handleDailyTimeUpdated}
+                    isGuest={isGuest}
                   />
                 </motion.div>
               ) : (
@@ -896,7 +897,7 @@ export default function App() {
       {/* floating-layer - Dedicated overlay for floating widgets with pointer-events-none to prevent overlapping layout conflicts */}
       <div id="floating-layer" className="floating-layer fixed inset-0 z-40 pointer-events-none overflow-hidden print:hidden">
         <FloatingStudyCalendar />
-        <FloatingAIAssistant courses={courses} flashcards={flashcards} simulados={simulados} />
+        <FloatingAIAssistant courses={courses} flashcards={flashcards} simulados={simulados} isGuest={isGuest} />
       </div>
 
       {/* SYNAPSE-Branded NotebookLM Ecosystem Bridge */}

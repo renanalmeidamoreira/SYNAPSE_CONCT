@@ -32,6 +32,7 @@ interface CourseViewProps {
   onSaveNotes: (text: string) => void;
   onOpenMedia: (item: MaterialItem) => void;
   onDailyTimeUpdated: () => void;
+  isGuest?: boolean;
 }
 
 export const CourseView: React.FC<CourseViewProps> = ({
@@ -45,6 +46,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
   onSaveNotes,
   onOpenMedia,
   onDailyTimeUpdated,
+  isGuest = false,
 }) => {
   const [globalSearch, setGlobalSearch] = useState('');
   const [activeTab, setActiveTab] = useState<
@@ -231,6 +233,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
 
       {activeTab === 'flashcards' && (
         <FlashcardsView
+          isGuest={isGuest}
           flashcards={flashcards}
           onUpdateFlashcards={onUpdateFlashcards}
         />
