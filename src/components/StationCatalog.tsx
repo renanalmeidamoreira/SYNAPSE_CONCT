@@ -3,6 +3,7 @@ import { BookOpen, CheckCircle2, Clock3, LibraryBig, Lock, Send, Undo2 } from 'l
 import { CourseData } from '../types';
 import { useAuth } from './AuthContext';
 import { btnPrimary, btnSecondary } from './ui';
+import { dedupeStations } from '../utils/stationDedupe';
 import {
   StationDoc,
   approveStation,
@@ -37,7 +38,7 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
 
   const reload = useCallback(async () => {
     try {
-      setPublished(await fetchPublishedStations());
+      setPublished(dedupeStations(await fetchPublishedStations() as any) as any);
       setCatalogError(false);
     } catch (e) {
       console.warn('Catálogo de estações indisponível:', e);
@@ -94,7 +95,7 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
   // stations/{mesmo id} e o progresso local continua onde estava.
   const isPublishablePreview = (c: CourseData) =>
     isSuperAdmin && c.demoType === 'pcmg-teste';
-  const myLocalStations = Array.from(
+  const myLocalStations = dedupeStations(Array.from(
     new Map(
       courses
         .filter(
@@ -103,7 +104,7 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
         )
         .map((c) => [c.id, c] as const)
     ).values()
-  );
+  ));
   // Status efetivo: se a estação já está no catálogo (publicada ou
   // pendente no servidor), não oferece publicar de novo, mesmo que o
   // status local esteja desatualizado (ex.: publicada em outro aparelho).

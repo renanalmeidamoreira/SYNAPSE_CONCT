@@ -29,6 +29,7 @@ import { CourseData } from '../types';
 import { useAuth } from './AuthContext';
 import { useTheme } from './ThemeProvider';
 import { isSuperAdminEmail } from '../lib/firebase';
+import { dedupeStations } from '../utils/stationDedupe';
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -70,7 +71,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isSuperUser = isSuperAdmin && isSuperAdminEmail(user?.email);
   const isAdmin = isSuperUser || role === 'admin' || isSuperAdminEmail(user?.email);
   const { theme } = useTheme();
-  const visibleCourses = courses.filter((c) => !c.isDemo || c.demoType === 'pcmg-teste');
+  const visibleCourses = dedupeStations(courses.filter((c) => !c.isDemo || c.demoType === 'pcmg-teste'));
   const [coursesExpanded, setCoursesExpanded] = useState(true);
   const [modelsExpanded, setModelsExpanded] = useState(false);
   const [toolsExpanded, setToolsExpanded] = useState(false);

@@ -356,6 +356,8 @@ export default function App() {
   const handleDeleteCourse = useCallback(
     (id: string, ev?: React.MouseEvent, skipConfirm?: boolean) => {
       if (ev) ev.stopPropagation();
+      const target = getCourse(id);
+      if (target?.demoType === 'pcmg-teste' || id.startsWith('estacao-pcmg-teste-')) { showToastRef.current('A estação prévia PC MG publicada é protegida e não pode ser excluída aqui.', 'warning'); return; }
       if (skipConfirm || window.confirm('Excluir esta estação permanentemente?')) {
         dbDeleteCourse(id);
         if (String(activeCourseIdRef.current) === String(id)) {
@@ -754,6 +756,8 @@ export default function App() {
                       />
                     }
                     courses={courses}
+                    currentUserId={user?.uid}
+                    isSuperAdmin={isSuperAdmin}
                     onOpenCourse={handleSelectCourse}
                     onDeleteCourse={(id) => handleDeleteCourse(id, undefined, true)}
                     onCreateCourse={handleCreateCourse}

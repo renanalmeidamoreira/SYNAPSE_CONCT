@@ -31,6 +31,7 @@ import { ConcursosSearch, ConcursoResult } from './ConcursosSearch';
 import { callGeminiAPI } from '../utils/gemini';
 import { openCoupledWindow } from '../utils/media';
 import { ModalShell, btnPrimary, btnSecondary, btnGhost } from './ui';
+import { dedupeStations, isProtectedPreview } from '../utils/stationDedupe';
 
 interface DashboardProps {
   courses: CourseData[];
@@ -42,6 +43,8 @@ interface DashboardProps {
   onCreateCourse: (title: string, banca: string, vagas: string, extraData?: Partial<CourseData>) => void;
   onUpdateCourse?: (updated: CourseData) => void;
   onLoadUnifiedModel?: (type: 'pcmg-teste') => void;
+  currentUserId?: string;
+  isSuperAdmin?: boolean;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -53,6 +56,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onCreateCourse,
   onLoadUnifiedModel,
   onUpdateCourse,
+  currentUserId,
+  isSuperAdmin = false,
 }) => {
 
   const [showNewModal, setShowNewModal] = useState(false);
@@ -75,9 +80,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   // Fechamento Fase 1 (13/12/2026): demonstrações genéricas fora do
   // visual; só a estação prévia PC MG e as estações do aluno aparecem.
-  const visibleCourses = courses.filter(
+  const visibleCourses = dedupeStations(courses.filter(
     (c) => !c.isDemo || c.demoType === 'pcmg-teste'
-  );
+  ));
   const continueCourse = [...visibleCourses].sort(
     (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
   )[0];
@@ -550,25 +555,11 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                     </div>
 
                     {/* Trash Button */}
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-all">
-                      <button
-                        onClick={(e) => handleEditClick(e, course)}
-                        className="p-1.5 rounded-lg text-slate-500 hover:bg-indigo-100 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-400 transition-all"
-                        title="Editar Estação"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDeleteConfirmId(course.id);
-                        }}
-                        className="p-1.5 rounded-lg text-slate-500 hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400 transition-all"
-                        title="Excluir Estação"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
+                    {!isGuest && (isSuperAdmin || !course.authorId || course.authorId === currentUserId) && (
+                    <div className="flex gap-1">
+                      <button onClick={(e) => handleEditClick(e, course)} className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-indigo-100 hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-indigo-500/10" title="Editar estação"><Edit3 className="w-3.5 h-3.5" /> Editar</button>
+                      {!isProtectedPreview(course) && <button onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(course.id); }} className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-rose-100 hover:text-rose-700 dark:text-slate-300 dark:hover:bg-rose-500/10" title="Excluir estação duplicada ou com erro"><Trash2 className="w-3.5 h-3.5" /> Excluir</button>}
+                    </div>)}
                   </div>
 
                   {/* Title */}
@@ -809,7 +800,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
           <div className="p-6">
             <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-2">Excluir esta estação?</h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 mb-6">
-              Todos os materiais, flashcards e dados salvos nesta estação serão permanentemente perdidos.
+              Excluir permanentemente “{courses.find(c=>c.id===deleteConfirmId)?.title}”? Materiais, flashcards e progresso desta cópia serão perdidos. A estação prévia PC MG publicada é protegida e não entra nesta exclusão.
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -825,7 +816,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                 }}
                 className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 dark:bg-rose-600 hover:bg-indigo-500 dark:hover:bg-rose-500 transition-all"
               >
-                Sim, Excluir
+                Excluir definitivamente
               </button>
             </div>
           </div>
