@@ -325,7 +325,7 @@ export const GeminiAssistantModal: React.FC<GeminiAssistantModalProps> = ({
       setIsRecording(true);
     } catch (err) {
       console.error('Erro ao acessar microfone:', err);
-      alert('Não foi possível acessar o microfone.');
+      alert('Não foi possível acessar o microfone. Ele só é pedido ao ditar: permita o acesso no navegador ou, se o preview incorporado bloquear, abra o SYNAPSE fora do preview.');
     }
   };
 

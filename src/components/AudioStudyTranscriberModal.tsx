@@ -77,7 +77,7 @@ export const AudioStudyTranscriberModal: React.FC<AudioStudyTranscriberModalProp
       }, 1000);
     } catch (err: any) {
       console.error('Erro ao acessar microfone:', err);
-      alert('Não foi possível acessar o microfone. Verifique as permissões do seu navegador.');
+      alert('Não foi possível acessar o microfone. Ele só é pedido ao gravar: permita o acesso no navegador ou, se o preview incorporado bloquear, abra o SYNAPSE fora do preview para gravar.');
     }
   };
 

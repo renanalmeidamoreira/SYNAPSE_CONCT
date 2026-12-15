@@ -21,9 +21,11 @@ import {
   Zap,
   Landmark,
   FileText,
+  Download,
 } from 'lucide-react';
 import { isHttpUrl } from '../utils/media';
 import { apiAuthHeaders } from '../utils/apiAuth';
+import { getEditalDownloadUrl, isAggregatorUrl, isLikelyOfficialUrl } from '../utils/editalLinks';
 
 export interface ConcursoResult {
   orgao: string;
@@ -35,6 +37,8 @@ export interface ConcursoResult {
   uf?: string;
   dataLimiteInscricao?: string | null;
   linkOficial: string;
+  /** PDF direto do edital em domínio oficial, quando localizado na coleta. */
+  linkEditalPdf?: string | null;
   resumo?: string;
   fonte: string;
   origem?: string;
@@ -629,6 +633,31 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
         </div>
       </div>
 
+      {/* Fonte oficial acompanhada: acesso direto, sem agregador no meio */}
+      <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 text-xs text-emerald-900 dark:text-emerald-200">
+        <span className="flex items-center gap-2">
+          <Landmark className="w-4 h-4 shrink-0" />
+          <span>
+            <strong>PC MG — lista oficial da ACADEPOL:</strong> é lá que o edital das carreiras
+            policiais aparece primeiro. O botão <strong>Baixar edital</strong> só aparece no cartão
+            quando o PDF oficial for localizado; agregador não é fonte oficial.
+          </span>
+        </span>
+        <button
+          onClick={() =>
+            handleOpenIntegrated(
+              'https://acadepol.policiacivil.mg.gov.br/concurso/listar',
+              'ACADEPOL — concursos PC MG (fonte oficial)'
+            )
+          }
+          className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2 rounded-xl cursor-pointer shrink-0"
+          title="Abrir a lista oficial da ACADEPOL na janela interna do SYNAPSE"
+        >
+          <span>Abrir fonte oficial</span>
+          <ExternalLink className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
       {/* Notice Banner */}
       <div className="flex items-center justify-between p-3 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/30 text-xs text-indigo-800 dark:text-indigo-300">
         <div className="flex items-center gap-2">
@@ -674,6 +703,9 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
           {displayedResults.map((item, idx) => {
             const isAberto = item.situacao === 'aberto';
             const isPrevisto = item.situacao === 'previsto';
+            const editalDownloadUrl = getEditalDownloadUrl(item);
+            const fonteAgregador = isAggregatorUrl(item.linkOficial);
+            const fonteOficial = isLikelyOfficialUrl(item.linkOficial);
 
             return (
               <div
@@ -744,8 +776,19 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
                   </div>
                 </div>
 
+                {/* Origem do link: agregador descobre, oficial confirma */}
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 pb-2">
+                  {editalDownloadUrl
+                    ? 'PDF do edital localizado em domínio oficial — download direto da fonte, sem intermediário.'
+                    : fonteAgregador
+                      ? 'Link de agregador: serve para descobrir o concurso. Confirme e baixe o edital na fonte oficial do órgão/banca.'
+                      : fonteOficial
+                        ? 'Link em domínio oficial reconhecível. PDF direto do edital ainda não localizado nesta coleta.'
+                        : 'Origem do link não reconhecida como oficial. Confira no órgão/banca antes de confiar.'}
+                </p>
+
                 {/* Actions */}
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
+                <div className={`grid ${editalDownloadUrl ? 'grid-cols-3' : 'grid-cols-2'} gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800/80`}>
                   <button
                     onClick={() => onImportEdital(item.linkOficial, item)}
                     className="w-full flex items-center justify-center gap-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs py-2 rounded-xl transition-all shadow-xs cursor-pointer"
@@ -763,6 +806,20 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
                     <span>Abrir fonte</span>
                     <ExternalLink className="w-3 h-3 text-slate-400" />
                   </button>
+
+                  {editalDownloadUrl && (
+                    <a
+                      href={editalDownloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download
+                      className="w-full flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2 rounded-xl transition-all shadow-xs cursor-pointer"
+                      title="Baixar o PDF do edital direto do domínio oficial (sem proxy do SYNAPSE)"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Baixar edital</span>
+                    </a>
+                  )}
                 </div>
               </div>
             );

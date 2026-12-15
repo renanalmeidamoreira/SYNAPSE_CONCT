@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BookOpen, ExternalLink, Globe, RefreshCw, Save, Check } from 'lucide-react';
+import { ArrowLeft, BookOpen, Download, ExternalLink, Globe, RefreshCw, Save, Check } from 'lucide-react';
 import { MaterialItem } from '../types';
 import {
   buildKalturaEmbedUrl,
@@ -7,6 +7,7 @@ import {
   extractEmbedUrl,
   isHttpUrl,
 } from '../utils/media';
+import { getEditalDownloadUrl } from '../utils/editalLinks';
 
 interface ExternalSourceWindowProps {
   title: string;
@@ -68,6 +69,9 @@ export const ExternalSourceWindow: React.FC<ExternalSourceWindowProps> = ({
   }, [currentUrl, initialUrl, material, textContent]);
 
   const externalUrl = isHttpUrl(currentUrl) ? currentUrl : embedUrl;
+  // Download direto só de PDF em domínio oficial reconhecível, sem proxy:
+  // o navegador baixa da própria fonte.
+  const pdfDownloadUrl = getEditalDownloadUrl({ linkOficial: currentUrl });
   const provider = useMemo(() => {
     try {
       return new URL(currentUrl).hostname.replace(/^www\./, '');
@@ -160,6 +164,20 @@ export const ExternalSourceWindow: React.FC<ExternalSourceWindowProps> = ({
           </button>
         )}
 
+        {pdfDownloadUrl && (
+          <a
+            href={pdfDownloadUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            download
+            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold cursor-pointer shrink-0"
+            title="Baixar o PDF direto do domínio oficial, sem intermediário"
+          >
+            <Download className="w-4 h-4" />
+            <span className="hidden lg:inline">Baixar PDF</span>
+          </a>
+        )}
+
         {externalUrl && (
           <button
             onClick={handleOpenExternal}
@@ -195,26 +213,42 @@ export const ExternalSourceWindow: React.FC<ExternalSourceWindowProps> = ({
               <Globe className="w-12 h-12 text-indigo-500" />
               <div className="space-y-2 max-w-md">
                 <h4 className="text-base font-bold text-slate-800 dark:text-white">
-                  Esta fonte abre fora do SYNAPSE
+                  {pdfDownloadUrl ? 'Edital em PDF na fonte oficial' : 'Esta fonte abre fora do SYNAPSE'}
                 </h4>
                 <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {externalUrl
-                    ? `${provider} não permite incorporação oficial aqui ou exige login direto no site. O SYNAPSE não força essa abertura nem usa intermediário: abra em janela externa, faça login lá com a sua conta e volte para esta aba quando terminar.`
-                    : 'Este material não tem link válido cadastrado. Volte e corrija o cadastro na Grade.'}
+                  {pdfDownloadUrl
+                    ? `Este PDF está em domínio oficial (${provider}). Baixe direto da fonte, sem intermediário do SYNAPSE, ou abra em janela externa para ler no navegador.`
+                    : externalUrl
+                      ? `${provider} não permite incorporação oficial aqui ou exige login direto no site. O SYNAPSE não força essa abertura nem usa intermediário: abra em janela externa, faça login lá com a sua conta e volte para esta aba quando terminar.`
+                      : 'Este material não tem link válido cadastrado. Volte e corrija o cadastro na Grade.'}
                 </p>
                 {externalUrl && (
                   <p className="text-[11px] font-mono text-slate-500 break-all">{externalUrl}</p>
                 )}
               </div>
-              {externalUrl && (
-                <button
-                  onClick={handleOpenExternal}
-                  className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold px-4 py-2.5 min-h-[44px] rounded-xl cursor-pointer"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  Abrir em janela externa
-                </button>
-              )}
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {pdfDownloadUrl && (
+                  <a
+                    href={pdfDownloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download
+                    className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold px-4 py-2.5 min-h-[44px] rounded-xl cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    Baixar PDF oficial
+                  </a>
+                )}
+                {externalUrl && (
+                  <button
+                    onClick={handleOpenExternal}
+                    className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold px-4 py-2.5 min-h-[44px] rounded-xl cursor-pointer"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    Abrir em janela externa
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>

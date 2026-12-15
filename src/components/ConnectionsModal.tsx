@@ -148,7 +148,7 @@ export const ConnectionsModal: React.FC<ConnectionsModalProps> = ({ onClose }) =
       stream.getTracks().forEach((track) => track.stop());
     } catch (err: any) {
       setMicStatus('DENIED');
-      setMicMessage('Acesso ao microfone foi negado pelo navegador.');
+      setMicMessage('Acesso negado ou bloqueado pelo preview incorporado. O microfone só é pedido ao gravar; fora do preview ele pode ser autorizado no navegador.');
     }
   };
 
