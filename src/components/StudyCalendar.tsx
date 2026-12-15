@@ -22,7 +22,7 @@ export interface StudyEvent {
   id: string;
   title: string;
   subject: string;
-  type: 'study' | 'review' | 'simulado';
+  type: 'study' | 'review' | 'simulado' | 'taf';
   date: string; // YYYY-MM-DD
   startTime: string; // HH:mm
   durationMinutes: number;
@@ -430,7 +430,7 @@ export const StudyCalendar: React.FC = () => {
                             : 'bg-purple-50 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300'
                         }`}
                       >
-                        {ev.type === 'study' ? 'Estudo' : ev.type === 'review' ? 'Revisão' : 'Simulado'}
+                        {ev.type === 'study' ? 'Estudo' : ev.type === 'review' ? 'Revisão' : ev.type === 'taf' ? 'TAF' : 'Simulado'}
                       </span>
 
                       <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/80 px-1.5 py-0.2 rounded-md truncate max-w-[120px]">

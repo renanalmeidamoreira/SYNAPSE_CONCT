@@ -64,8 +64,15 @@ export const ProvasView: React.FC<ProvasViewProps> = ({
       (q) => !q.anulada && q.respostaCorreta !== null && q.respostaCorreta !== undefined
     );
     let correct = 0;
+    const disciplineResults: Record<string, { correct: number; total: number }> = {};
     corrigiveis.forEach((q) => {
-      if (userAnswers[q.id] === q.respostaCorreta) correct++;
+      const materia = q.materia || 'Geral';
+      disciplineResults[materia] = disciplineResults[materia] || { correct: 0, total: 0 };
+      disciplineResults[materia].total++;
+      if (userAnswers[q.id] === q.respostaCorreta) {
+        correct++;
+        disciplineResults[materia].correct++;
+      }
     });
 
     const scorePercent =
@@ -82,6 +89,7 @@ export const ProvasView: React.FC<ProvasViewProps> = ({
           correctAnswers: correct,
           totalQuestions: corrigiveis.length,
           dataRealizacao: new Date().toISOString().split('T')[0],
+          disciplineResults,
         };
       }
       return s;

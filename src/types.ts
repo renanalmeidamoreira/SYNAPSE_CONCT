@@ -103,6 +103,8 @@ export interface SimuladoItem {
   totalQuestions?: number;
   correctAnswers?: number;
   dataRealizacao?: string;
+  /** Acerto real por disciplina na última realização (alimenta o recálculo do plano). */
+  disciplineResults?: Record<string, { correct: number; total: number }>;
   /** Origem honesta do simulado, exibida ao estudante. */
   source?: 'manual' | 'ia' | 'banco-local-exemplo' | 'demonstracao';
 }

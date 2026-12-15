@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CourseData } from '../types';
 import { extractTextFromPDF } from '../utils/pdfParser';
 import { StudyAgendaCompactWidget } from './StudyCalendar';
+import { StudyPlanAssistant } from './StudyPlanAssistant';
 import {
   ExternalLink,
   Headphones,
@@ -476,6 +477,9 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
           }
           onOpenPlan={continueCourse ? () => onOpenCourse(continueCourse.id) : undefined}
         />
+        <div className="mt-4">
+          <StudyPlanAssistant course={continueCourse} onOpenCourse={onOpenCourse} />
+        </div>
       </div>
 
       {/* Minhas Estações */}
