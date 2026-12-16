@@ -81,6 +81,47 @@ export async function searchMusic(
   return { results, isFallback: false };
 }
 
+
+const YOUTUBE_READONLY_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+
+/** Escopos reais do token segundo o Google (tokeninfo). null = não deu
+ * para conferir; nesse caso quem decide é a resposta da API do YouTube. */
+async function fetchTokenScopes(token: string): Promise<string[] | null> {
+  try {
+    const res = await fetch('https://oauth2.googleapis.com/tokeninfo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ access_token: token }).toString(),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const data: any = await res.json().catch(() => ({}));
+    return typeof data.scope === 'string' ? data.scope.split(/\s+/).filter(Boolean) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Traduz o erro real do YouTube sem chamar tudo de falta de permissão:
+ * 403 também é API desativada no projeto, cota ou conta sem canal. */
+function youtubeApiError(status: number, data: any, fallback: string): ApiError {
+  const reason = String(data?.error?.errors?.[0]?.reason || data?.error?.status || '');
+  if (status === 401) return new ApiError(401, 'AUTH_EXPIRED', 'Sessão do YouTube expirada. Reconecte sua conta no player.');
+  if (/accessNotConfigured|SERVICE_DISABLED|serviceDisabled/i.test(reason)) {
+    return new ApiError(503, 'YOUTUBE_API_DISABLED', 'A YouTube Data API v3 não está ativada no projeto Google do SYNAPSE. Ative em Google Cloud Console > APIs & Services e tente de novo; a permissão da sua conta não é o problema.');
+  }
+  if (/quota|dailyLimit|rateLimit/i.test(reason)) {
+    return new ApiError(429, 'YOUTUBE_QUOTA', 'Cota da YouTube Data API atingida por agora. Tente mais tarde; reconectar não resolve cota.');
+  }
+  if (/insufficientPermission/i.test(reason)) {
+    return new ApiError(403, 'FORBIDDEN_SCOPE', 'Permissão insuficiente para ler sua biblioteca (escopo youtube.readonly necessário). Reconecte marcando a permissão de leitura do YouTube.');
+  }
+  if (/channelNotFound|youtubeSignupRequired|accountClosed/i.test(reason)) {
+    return new ApiError(403, 'YOUTUBE_NO_CHANNEL', 'Esta conta Google não tem canal do YouTube para ler playlists e curtidas.');
+  }
+  return new ApiError(status >= 400 && status < 600 ? status : 502, 'YOUTUBE_API_ERROR', reason ? `${fallback} (YouTube: ${reason})` : fallback);
+}
+
 export interface YouTubeLibrary {
   playlists: any[];
   recentActivities: any[];
@@ -97,6 +138,10 @@ export interface YouTubeLibrary {
  * disfarçada de sucesso.
  */
 export async function fetchYouTubeLibrary(token: string): Promise<YouTubeLibrary> {
+  const grantedScopes = await fetchTokenScopes(token);
+  if (grantedScopes && !grantedScopes.includes(YOUTUBE_READONLY_SCOPE)) {
+    throw new ApiError(403, 'FORBIDDEN_SCOPE', 'A autorização não incluiu youtube.readonly. Reconecte marcando a permissão de leitura do YouTube (playlists, curtidas e recentes).');
+  }
   const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
   const get = async (url: string) => {
     const r = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
@@ -114,13 +159,9 @@ export async function fetchYouTubeLibrary(token: string): Promise<YouTubeLibrary
 
   const authFailure = [playlistsRes, channelRes].find((r) => r.status === 401 || r.status === 403);
   if (authFailure) {
-    throw new ApiError(
-      authFailure.status,
-      authFailure.status === 401 ? 'AUTH_EXPIRED' : 'FORBIDDEN_SCOPE',
-      authFailure.status === 401
-        ? 'Sessão do YouTube expirada. Reconecte sua conta no player.'
-        : 'Permissão insuficiente para ler sua biblioteca (escopo youtube.readonly necessário). Reconecte concedendo a permissão.'
-    );
+    // Escopo já conferido no tokeninfo acima: 403 aqui é outra causa
+    // (API desativada, cota, sem canal), traduzida pelo motivo real.
+    throw youtubeApiError(authFailure.status, authFailure.data, 'O YouTube recusou a leitura da biblioteca.');
   }
   if (!playlistsRes.ok && !channelRes.ok) {
     throw new ApiError(502, 'YOUTUBE_API_ERROR', 'O YouTube não respondeu à leitura da biblioteca. Tente novamente.');
@@ -254,8 +295,7 @@ export async function fetchYouTubePlaylistItems(
     }
     const data: any = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new ApiError(res.status, res.status === 401 ? 'AUTH_EXPIRED' : res.status === 403 ? 'FORBIDDEN_SCOPE' : 'YOUTUBE_API_ERROR',
-        res.status === 401 ? 'Sua sessão do YouTube expirou. Reconecte o YouTube no player.' : 'Erro ao carregar faixas da playlist.');
+      throw youtubeApiError(res.status, data, 'Erro ao carregar faixas da playlist.');
     }
     if (typeof data.pageInfo?.totalResults === 'number') totalResults = data.pageInfo.totalResults;
     for (const item of Array.isArray(data.items) ? data.items : []) {

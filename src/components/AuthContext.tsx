@@ -3,6 +3,7 @@ import {
   User,
   GoogleAuthProvider,
   signInWithPopup,
+  reauthenticateWithPopup,
   signInWithRedirect,
   getRedirectResult,
   signOut,
@@ -23,6 +24,7 @@ import {
   YOUTUBE_SCOPES,
   clearAllTokens,
   clearToken,
+  fetchGrantedScopes,
   getTokenRecord,
   purgeLegacyTokenKeys,
   storeToken,
@@ -610,13 +612,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (credential?.accessToken && pendingTool === 'google') {
             persistGoogleAccessToken(credential.accessToken, result.user);
           } else if (credential?.accessToken && pendingTool === 'youtube') {
-            storeToken('youtube', {
-              accessToken: credential.accessToken,
-              scopes: YOUTUBE_SCOPES,
-              uid: result.user.uid,
-              email: result.user.email,
-            });
-            refreshTokenState(result.user.uid);
+            const granted = await fetchGrantedScopes(credential.accessToken);
+            // Só registra como conectado se o Google confirmar o escopo
+            // (ou se o tokeninfo não respondeu: aí o servidor confere).
+            if (!granted.scopes || granted.scopes.includes(YOUTUBE_SCOPES[0])) {
+              storeToken('youtube', {
+                accessToken: credential.accessToken,
+                scopes: granted.scopes || YOUTUBE_SCOPES,
+                uid: result.user.uid,
+                email: result.user.email,
+                expiresInSeconds: granted.expiresInSeconds,
+              });
+              refreshTokenState(result.user.uid);
+            }
           }
         }
       })
@@ -682,7 +690,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Música/YouTube. O token vai só para a ferramenta 'youtube'.
   const authorizeYouTubeHandler = async (): Promise<string | null> => {
     const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'consent' });
+    provider.setCustomParameters({ prompt: 'consent', include_granted_scopes: 'true' });
     YOUTUBE_SCOPES.forEach((scope) => provider.addScope(scope));
 
     // Dentro de iframe (preview do AI Studio) NÃO tentar OAuth do
@@ -701,20 +709,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       markOAuthInProgress();
-      const result = await signInWithPopup(auth, provider);
+      // Já logado no Firebase: reautenticar pedindo o escopo novo é o fluxo
+      // de autorização incremental. signInWithPopup com sessão ativa podia
+      // devolver token só com profile/email, sem youtube.readonly, e o
+      // player tratava como conectado até a biblioteca responder 403.
+      const currentUser = auth.currentUser;
+      const result = currentUser
+        ? await reauthenticateWithPopup(currentUser, provider)
+        : await signInWithPopup(auth, provider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       const token = credential?.accessToken || null;
 
       if (token) {
+        const granted = await fetchGrantedScopes(token);
+        if (granted.scopes && !granted.scopes.includes(YOUTUBE_SCOPES[0])) {
+          clearToken('youtube');
+          refreshTokenState(result.user.uid);
+          clearOAuthInProgress();
+          const error = new Error(
+            'A autorização voltou sem a permissão de leitura do YouTube. Toque em Conectar YouTube de novo e marque a permissão de ver suas playlists, curtidas e recentes antes de continuar.'
+          );
+          (error as any).code = 'synapse/youtube-scope-not-granted';
+          throw error;
+        }
         const previousGoogle = getTokenRecord('google');
         if (previousGoogle && previousGoogle.uid !== result.user.uid) {
           clearAllTokens({ revoke: true });
         }
         storeToken('youtube', {
           accessToken: token,
-          scopes: YOUTUBE_SCOPES,
+          scopes: granted.scopes || YOUTUBE_SCOPES,
           uid: result.user.uid,
           email: result.user.email,
+          expiresInSeconds: granted.expiresInSeconds,
         });
         refreshTokenState(result.user.uid);
       }
@@ -748,7 +775,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const disconnectYouTubeHandler = async () => {
-    clearToken('youtube', { revoke: true });
+    // Sem revogar no Google: o token é do mesmo cliente OAuth do login
+    // base; revogar derrubaria a concessão inteira (profile/email junto)
+    // e a reconexão voltava sem reconhecer o escopo. Só apaga local.
+    clearToken('youtube');
     refreshTokenState(currentUidRef.current);
   };
 

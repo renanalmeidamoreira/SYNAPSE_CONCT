@@ -3,6 +3,7 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  reauthenticateWithPopup,
 } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import {
@@ -10,6 +11,7 @@ import {
   YOUTUBE_SCOPES,
   clearAllTokens,
   clearToken,
+  fetchGrantedScopes,
   getTokenRecord,
   storeToken,
 } from '../utils/tokenStore';
@@ -88,7 +90,7 @@ export function useGoogleMusicAuth() {
     setAuthState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'consent' });
+      provider.setCustomParameters({ prompt: 'consent', include_granted_scopes: 'true' });
       YOUTUBE_SCOPES.forEach((scope) => provider.addScope(scope));
 
       // Dentro de iframe (preview do AI Studio) NÃO tentar OAuth:
@@ -109,7 +111,10 @@ export function useGoogleMusicAuth() {
 
       // Segura a troca de namespace do AuthContext até o token ser guardado.
       markOAuthInProgress();
-      const result = await signInWithPopup(auth, provider);
+      const currentUser = auth.currentUser;
+      const result = currentUser
+        ? await reauthenticateWithPopup(currentUser, provider)
+        : await signInWithPopup(auth, provider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       const token = credential?.accessToken || null;
       const email = result.user?.email || null;
@@ -126,11 +131,20 @@ export function useGoogleMusicAuth() {
       if (previousGoogle && previousGoogle.uid !== result.user.uid) {
         clearAllTokens({ revoke: true });
       }
+      const granted = await fetchGrantedScopes(token);
+      if (granted.scopes && !granted.scopes.includes(YOUTUBE_SCOPES[0])) {
+        clearToken('youtube');
+        clearOAuthInProgress();
+        window.dispatchEvent(new CustomEvent(AUTH_RECHECK_EVENT));
+        setAuthState({ ...DISCONNECTED, error: 'A autorização voltou sem a permissão de leitura do YouTube. Conecte de novo marcando essa permissão.' });
+        return null;
+      }
       storeToken('youtube', {
         accessToken: token,
-        scopes: YOUTUBE_SCOPES,
+        scopes: granted.scopes || YOUTUBE_SCOPES,
         uid: result.user.uid,
         email,
+        expiresInSeconds: granted.expiresInSeconds,
       });
       uidRef.current = result.user.uid;
       setAuthState({
@@ -188,8 +202,9 @@ export function useGoogleMusicAuth() {
   };
 
   const logoutGoogleMusic = useCallback(() => {
-    // Apaga e revoga o token do YouTube/Music e as chaves legadas.
-    clearToken('youtube', { revoke: true });
+    // Só apaga local: revogar derrubaria a concessão OAuth compartilhada
+    // com o login base do mesmo cliente.
+    clearToken('youtube');
     setAuthState(DISCONNECTED);
   }, []);
 

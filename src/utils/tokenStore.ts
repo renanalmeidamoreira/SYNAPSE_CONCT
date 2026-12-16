@@ -215,6 +215,36 @@ export function getTokenRecord(tool: TokenTool, options: GetTokenOptions = {}): 
   return record;
 }
 
+export interface GrantedScopesResult {
+  /** null quando o tokeninfo não respondeu (rede/CORS): não inventar concessão. */
+  scopes: string[] | null;
+  expiresInSeconds: number | null;
+}
+
+/**
+ * Confere no Google os escopos REALMENTE concedidos ao access token.
+ * No consentimento granular o usuário pode desmarcar youtube.readonly e o
+ * Firebase ainda devolve um token válido (só profile/email): gravar os
+ * escopos pedidos como se fossem concedidos fazia o player dizer conectado
+ * e a biblioteca responder 403. Tokeninfo é a fonte da verdade.
+ */
+export async function fetchGrantedScopes(accessToken: string): Promise<GrantedScopesResult> {
+  try {
+    const res = await fetch('https://oauth2.googleapis.com/tokeninfo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ access_token: accessToken }).toString(),
+    });
+    if (!res.ok) return { scopes: null, expiresInSeconds: null };
+    const data: any = await res.json().catch(() => ({}));
+    const scopes = typeof data.scope === 'string' ? data.scope.split(/\s+/).filter(Boolean) : null;
+    const expires = Number(data.expires_in);
+    return { scopes, expiresInSeconds: Number.isFinite(expires) && expires > 0 ? expires : null };
+  } catch {
+    return { scopes: null, expiresInSeconds: null };
+  }
+}
+
 export function getValidToken(tool: TokenTool, options: GetTokenOptions = {}): string | null {
   return getTokenRecord(tool, options)?.accessToken || null;
 }
