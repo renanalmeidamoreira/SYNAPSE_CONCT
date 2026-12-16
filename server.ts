@@ -987,6 +987,39 @@ async function startServer() {
     }
   });
 
+  // Download de edital só de PDF em domínio oficial reconhecível
+  // (órgão público ou banca conhecida). Agregador nunca vira "oficial"
+  // e o SYNAPSE não faz proxy do arquivo: o navegador baixa da fonte.
+  function sanitizeEditalPdfUrl(raw: unknown): string | null {
+    if (typeof raw !== 'string' || !raw.trim()) return null;
+    let u: URL;
+    try {
+      u = new URL(raw.trim());
+    } catch {
+      return null;
+    }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    if (!/\.pdf$/i.test(u.pathname)) return null;
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    const aggregators = [
+      'concursosnobrasil.com', 'pciconcursos.com.br', 'qconcursos.com',
+      'grancursosonline.com.br', 'estrategiaconcursos.com.br',
+      'direcaoconcursos.com.br', 'tecconcursos.com.br',
+    ];
+    if (aggregators.some((h) => host === h || host.endsWith(`.${h}`))) return null;
+    const officialSuffixes = ['.gov.br', '.leg.br', '.jus.br', '.mp.br', '.def.br', '.edu.br', '.mil.br'];
+    const bancaHosts = [
+      'fgv.br', 'cebraspe.org.br', 'cesgranrio.org.br', 'vunesp.com.br',
+      'fcc.org.br', 'ibgpconcursos.com.br', 'msconcursos.com.br',
+      'idecan.org.br', 'fundepconcursos.com.br', 'consulplan.net',
+      'aocp.com.br', 'institutoaocp.org.br', 'quadrix.org.br', 'iades.com.br',
+    ];
+    const official =
+      officialSuffixes.some((sfx) => host === sfx.slice(1) || host.endsWith(sfx)) ||
+      bancaHosts.some((h) => host === h || host.endsWith(`.${h}`));
+    return official ? u.toString() : null;
+  }
+
   // Busca fundamentada de concursos (grounding): rota cara, exige conta
   // conectada. Falha de cota/parse é erro explícito com link de busca
   // manual — nunca seed apresentado como resultado em tempo real.
@@ -1041,7 +1074,8 @@ Retorne APENAS um array JSON de objetos com as vagas encontradas nas fontes. Nã
     "remuneracao": "Salário inicial ou 'Não informado'",
     "uf": "UF do concurso (2 letras) ou 'BR'",
     "dataLimiteInscricao": "Data de término ou 'Não informado'",
-    "linkOficial": "URL direta da página oficial encontrada nas fontes",
+    "linkOficial": "URL direta da página do órgão ou da banca encontrada nas fontes (não agregador, se houver a oficial)",
+    "linkEditalPdf": "URL direta do PDF do edital em domínio do órgão ou da banca, somente se aparecer nas fontes; caso contrário null. Nunca invente nem use link de agregador aqui",
     "resumo": "Resumo de 2 linhas com base nas fontes",
     "fonte": "Nome da fonte encontrada"
   }
@@ -1076,6 +1110,10 @@ Retorne APENAS um array JSON de objetos com as vagas encontradas nas fontes. Nã
           { googleSearchUrl }
         );
       }
+      parsedItems = parsedItems.map((item: any) => ({
+        ...item,
+        linkEditalPdf: sanitizeEditalPdfUrl(item?.linkEditalPdf),
+      }));
       googleSearchCache.set(cacheKey, { timestamp: Date.now(), data: parsedItems, googleSearchUrl });
       return res.json({
         erro: false,
