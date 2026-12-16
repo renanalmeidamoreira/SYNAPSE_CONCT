@@ -40,7 +40,7 @@ dotenv.config();
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   // CORS restrito (same-origin; APP_URL/localhost) para toda a API.
   app.use('/api', (req, res, next) => {

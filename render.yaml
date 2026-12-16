@@ -1,0 +1,33 @@
+# SYNAPSE no Render (plano gratuito) — preparado em 2026-12-13, ainda não publicado.
+# O serviço roda o server.ts Express inteiro (frontend Vite + todas as rotas /api),
+# sem precisar reescrever endpoints como serverless.
+# Segredos NÃO vão neste arquivo: cadastrar no painel do Render (sync: false).
+services:
+  - type: web
+    name: synapse-studeis
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    # --include=dev: vite/esbuild/typescript são devDependencies e o build precisa deles,
+    # mesmo com NODE_ENV=production.
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        value: gen-lang-client-0592683985
+      # APP_URL: preencher no painel com a URL pública final
+      # (ex.: https://synapse-studeis.onrender.com ou domínio próprio),
+      # para o CORS da API aceitar essa origem.
+      - key: APP_URL
+        sync: false
