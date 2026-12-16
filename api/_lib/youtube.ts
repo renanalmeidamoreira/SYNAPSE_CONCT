@@ -86,7 +86,7 @@ export interface YouTubeLibrary {
   recentActivities: any[];
   totalPlaylists: number;
   totalRecents: number;
-  channel: { title?: string; thumbnail?: string } | null;
+  channel: { title?: string | null; thumbnail?: string | null; subscriberCount?: string | null; videoCount?: string | null } | null;
 }
 
 /**
@@ -105,7 +105,7 @@ export async function fetchYouTubeLibrary(token: string): Promise<YouTubeLibrary
   };
 
   const [playlistsRes, channelRes, activitiesRes, likesRes] = await Promise.all([
-    get('https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails&mine=true&maxResults=50'),
+    get('https://www.googleapis.com/youtube/v3/playlists?part=snippet,contentDetails,status&mine=true&maxResults=50'),
     get('https://www.googleapis.com/youtube/v3/channels?part=snippet,contentDetails,statistics&mine=true'),
     get('https://www.googleapis.com/youtube/v3/activities?part=snippet,contentDetails&mine=true&maxResults=30'),
     // Contagem real das curtidas (playlist especial LL).
@@ -140,7 +140,8 @@ export async function fetchYouTubeLibrary(token: string): Promise<YouTubeLibrary
       title: 'Músicas que gostei',
       description: 'Suas faixas curtidas no YouTube Music',
       thumbnail: channelThumbnail || '',
-      itemCount: typeof likesCount === 'number' ? likesCount : 0,
+      itemCount: typeof likesCount === 'number' ? likesCount : null,
+      privacyStatus: 'private',
       isLikedList: true,
       link: 'https://music.youtube.com/playlist?list=LM',
       deepLink: 'vnd.youtube.music://music.youtube.com/playlist?list=LM',
@@ -156,7 +157,9 @@ export async function fetchYouTubeLibrary(token: string): Promise<YouTubeLibrary
         item.snippet?.thumbnails?.medium?.url ||
         item.snippet?.thumbnails?.default?.url ||
         '',
-      itemCount: item.contentDetails?.itemCount || 0,
+      itemCount: typeof item.contentDetails?.itemCount === 'number' ? item.contentDetails.itemCount : null,
+      privacyStatus: item.status?.privacyStatus || null,
+      publishedAt: item.snippet?.publishedAt || null,
       link: `https://music.youtube.com/playlist?list=${item.id}`,
       deepLink: `vnd.youtube.music://music.youtube.com/playlist?list=${item.id}`,
     });
@@ -203,9 +206,75 @@ export async function fetchYouTubeLibrary(token: string): Promise<YouTubeLibrary
     totalPlaylists: playlists.length,
     totalRecents: recentActivities.length,
     channel: channelItem
-      ? { title: channelItem.snippet?.title, thumbnail: channelThumbnail }
+      ? {
+          title: channelItem.snippet?.title || null,
+          thumbnail: channelThumbnail || null,
+          subscriberCount: channelItem.statistics?.hiddenSubscriberCount ? null : channelItem.statistics?.subscriberCount || null,
+          videoCount: channelItem.statistics?.videoCount || null,
+        }
       : null,
   };
+}
+
+
+export interface YouTubePlaylistTrack {
+  id: string | null;
+  videoId: string;
+  title: string | null;
+  channel: string | null;
+  thumbnail: string | null;
+  publishedAt: string | null;
+}
+
+/** Faixas reais de uma playlist, paginadas até 200. Sem título/canal
+ * inventados: campos ausentes voltam null para a UI dizer que não vieram. */
+export async function fetchYouTubePlaylistItems(
+  playlistId: string,
+  oauthToken?: string | null
+): Promise<{ tracks: YouTubePlaylistTrack[]; totalResults: number | null; truncated: boolean }> {
+  const targetListId = playlistId === 'LM' ? 'LL' : playlistId;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (oauthToken) headers.Authorization = `Bearer ${oauthToken}`;
+  const apiKey = oauthToken ? null : youtubeApiKey();
+  if (!oauthToken && !apiKey) {
+    throw new ApiError(503, 'CONFIG_ERROR', 'Conecte o YouTube para ler esta playlist ou configure a YOUTUBE_API_KEY no servidor.');
+  }
+  const tracks: YouTubePlaylistTrack[] = [];
+  let pageToken: string | null = null;
+  let totalResults: number | null = null;
+  do {
+    const params = new URLSearchParams({ part: 'snippet,contentDetails', maxResults: '50', playlistId: targetListId });
+    if (pageToken) params.set('pageToken', pageToken);
+    if (apiKey) params.set('key', apiKey);
+    let res: Response;
+    try {
+      res = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${params}`, { headers, signal: AbortSignal.timeout(10000) });
+    } catch {
+      throw new ApiError(502, 'YOUTUBE_API_ERROR', 'Não foi possível falar com o YouTube agora. Tente novamente.');
+    }
+    const data: any = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new ApiError(res.status, res.status === 401 ? 'AUTH_EXPIRED' : res.status === 403 ? 'FORBIDDEN_SCOPE' : 'YOUTUBE_API_ERROR',
+        res.status === 401 ? 'Sua sessão do YouTube expirou. Reconecte o YouTube no player.' : 'Erro ao carregar faixas da playlist.');
+    }
+    if (typeof data.pageInfo?.totalResults === 'number') totalResults = data.pageInfo.totalResults;
+    for (const item of Array.isArray(data.items) ? data.items : []) {
+      const videoId = item.snippet?.resourceId?.videoId || item.contentDetails?.videoId;
+      const title = item.snippet?.title || null;
+      if (!videoId || title === 'Private video' || title === 'Deleted video') continue;
+      tracks.push({
+        id: item.id || null,
+        videoId,
+        title,
+        channel: item.snippet?.videoOwnerChannelTitle || item.snippet?.channelTitle || null,
+        thumbnail: item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || null,
+        publishedAt: item.contentDetails?.videoPublishedAt || item.snippet?.publishedAt || null,
+      });
+      if (tracks.length >= 200) break;
+    }
+    pageToken = typeof data.nextPageToken === 'string' ? data.nextPageToken : null;
+  } while (pageToken && tracks.length < 200);
+  return { tracks, totalResults, truncated: Boolean(pageToken) || (totalResults !== null && totalResults > tracks.length) };
 }
 
 export function extractVideoId(videoId: unknown, url: unknown): string {

@@ -15,15 +15,18 @@ import {
   Link2,
   ListMusic,
   Loader2,
+  Library,
+  RefreshCw,
+  Search,
+  Youtube,
 } from 'lucide-react';
 import { useTheme } from './ThemeProvider';
+import { useAuth } from './AuthContext';
 
-// Player de foco simplificado (decisão de Renan em 2026-12-12): só fica no
-// visual o que roda sem erro — colar o link de uma playlist/vídeo do
-// YouTube e tocar incorporado oficialmente, sem login. Conectar conta,
-// biblioteca, curtidas, busca e metadados/lista padrão saíram do visual
-// porque dependiam de conta/chave ou mostravam dados desencontrados.
-// Nenhum dado salvo do usuário é apagado; apenas não é mais exibido aqui.
+// Player de foco: sem login continua enxuto (colar link e tocar no
+// incorporado oficial). Com Google conectado fora do preview, o aluno pode
+// autorizar youtube.readonly sob demanda para navegar nas próprias
+// playlists/curtidas/recentes reais. Nada de catálogo ou metadado fictício.
 
 const YTContainer = React.memo(
   () => <div id="yt-widget-iframe" className="w-full h-full" />,
@@ -63,6 +66,43 @@ type PlaylistTrack = {
   thumbnail: string | null;
 };
 
+type LibraryPlaylist = {
+  id: string;
+  title: string;
+  description?: string;
+  thumbnail?: string;
+  itemCount: number | null;
+  privacyStatus?: string | null;
+  isLikedList?: boolean;
+};
+
+type YouTubeLibrary = {
+  playlists: LibraryPlaylist[];
+  recentActivities: Array<{
+    id: string;
+    title: string;
+    channelTitle?: string;
+    thumbnail?: string;
+    videoId?: string | null;
+    playlistId?: string | null;
+    publishedAt?: string;
+  }>;
+  channel: {
+    title?: string | null;
+    thumbnail?: string | null;
+    subscriberCount?: string | null;
+    videoCount?: string | null;
+  } | null;
+};
+
+async function readApiError(res: Response, fallback: string): Promise<string> {
+  const data: any = await res.json().catch(() => null);
+  return data?.error?.message || data?.mensagem || fallback;
+}
+
+const privacyLabel = (value?: string | null) =>
+  value === 'public' ? 'Pública' : value === 'unlisted' ? 'Não listada' : value === 'private' ? 'Privada' : null;
+
 // Metadados públicos sem login e sem chave: o incorporado oficial informa
 // os IDs/ordem da playlist (getPlaylist) e o oEmbed público do YouTube
 // informa título, canal e miniatura de cada vídeo/playlist. Não traz
@@ -90,6 +130,7 @@ declare global {
 
 export const MusicWidget: React.FC<{ planLabel?: string }> = ({ planLabel }) => {
   const { theme } = useTheme();
+  const { user, role, youtubeAccessToken, authorizeYouTube, disconnectYouTube } = useAuth();
   const isSwat = theme === 'swat';
   const isPink = theme === 'pink';
 
@@ -109,6 +150,17 @@ export const MusicWidget: React.FC<{ planLabel?: string }> = ({ planLabel }) => 
   const [tracksLoading, setTracksLoading] = useState<boolean>(false);
   const [tracksError, setTracksError] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState<number>(-1);
+  const [library, setLibrary] = useState<YouTubeLibrary | null>(null);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
+  const [connectingYouTube, setConnectingYouTube] = useState(false);
+  const [libraryQuery, setLibraryQuery] = useState('');
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
+  const [playlistLoadingId, setPlaylistLoadingId] = useState<string | null>(null);
+  const [tracksTruncated, setTracksTruncated] = useState(false);
+  const [isEmbedded] = useState(() => {
+    try { return window.self !== window.top; } catch { return true; }
+  });
   const listRequestRef = useRef<number>(0);
 
   const playerRef = useRef<any>(null);
@@ -199,12 +251,131 @@ export const MusicWidget: React.FC<{ planLabel?: string }> = ({ planLabel }) => 
     }
   }, [isOpen]);
 
+  const loadQueue = (videoIds: string[], index = 0) => {
+    const load = () => {
+      safeCall('loadPlaylist', videoIds, index, 0);
+      setIsPlaying(true);
+    };
+    if (playerRef.current && typeof playerRef.current.loadPlaylist === 'function') load();
+    else pendingLoadRef.current = load;
+  };
+
+  const loadLibrary = async (token: string) => {
+    setLibraryLoading(true);
+    setLibraryError(null);
+    try {
+      const res = await fetch('/api/youtube-library', {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(await readApiError(res, 'Não consegui carregar suas playlists agora.'));
+      const data = await res.json();
+      setLibrary({
+        playlists: Array.isArray(data.playlists) ? data.playlists : [],
+        recentActivities: Array.isArray(data.recentActivities) ? data.recentActivities : [],
+        channel: data.channel || null,
+      });
+    } catch (err: any) {
+      setLibrary(null);
+      setLibraryError(err?.message || 'Não consegui carregar suas playlists agora.');
+    } finally {
+      setLibraryLoading(false);
+    }
+  };
+
+  // Biblioteca só é buscada com o player aberto e token youtube.readonly
+  // válido; visitante/sem autorização não faz chamada nem vê dado da conta.
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!youtubeAccessToken) {
+      setLibrary(null);
+      setSelectedPlaylistId(null);
+      return;
+    }
+    if (!library && !libraryLoading && !libraryError) void loadLibrary(youtubeAccessToken);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, youtubeAccessToken, user?.uid]);
+
+  const handleConnectYouTube = async () => {
+    setConnectingYouTube(true);
+    setLibraryError(null);
+    setErrorToast(null);
+    try {
+      const token = await authorizeYouTube();
+      if (token) await loadLibrary(token);
+      else setLibraryError('Autorização iniciada por redirecionamento. Ao voltar, abra o player para carregar suas playlists.');
+    } catch (err: any) {
+      setLibraryError(err?.message || 'Não foi possível conectar o YouTube agora.');
+    } finally {
+      setConnectingYouTube(false);
+    }
+  };
+
+  const handleDisconnectYouTube = async () => {
+    await disconnectYouTube();
+    setLibrary(null);
+    setLibraryError(null);
+    setSelectedPlaylistId(null);
+  };
+
+  const playConnectedPlaylist = async (playlist: LibraryPlaylist) => {
+    if (!youtubeAccessToken) {
+      setLibraryError('Conecte o YouTube para tocar esta playlist da sua conta.');
+      return;
+    }
+    setPlaylistLoadingId(playlist.id);
+    setErrorToast(null);
+    listRequestRef.current += 1;
+    try {
+      const res = await fetch(`/api/youtube-playlist-items?playlistId=${encodeURIComponent(playlist.id)}`, {
+        headers: { Authorization: `Bearer ${youtubeAccessToken}`, Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(await readApiError(res, 'Não consegui carregar as faixas desta playlist.'));
+      const data = await res.json();
+      const nextTracks: PlaylistTrack[] = (Array.isArray(data.tracks) ? data.tracks : []).map((t: any) => ({
+        videoId: t.videoId,
+        title: t.title || null,
+        channel: t.channel || null,
+        thumbnail: t.thumbnail || null,
+      })).filter((t: PlaylistTrack) => Boolean(t.videoId));
+      if (nextTracks.length === 0) throw new Error('Esta playlist não retornou faixas reproduzíveis.');
+      setTracks(nextTracks);
+      setTracksTruncated(Boolean(data.truncated));
+      setTracksError(null);
+      setTracksLoading(false);
+      setPlaylistTitle(playlist.title);
+      setPlaylistAuthor(library?.channel?.title || null);
+      setSelectedPlaylistId(playlist.id);
+      setCurrentIndex(0);
+      setHasMedia(true);
+      setIsMinimized(false);
+      loadQueue(nextTracks.map((t) => t.videoId));
+    } catch (err: any) {
+      setErrorToast(err?.message || 'Não consegui tocar esta playlist agora.');
+    } finally {
+      setPlaylistLoadingId(null);
+    }
+  };
+
+  const playRecentVideo = (videoId: string, title: string) => {
+    listRequestRef.current += 1;
+    setTracks([]);
+    setTracksTruncated(false);
+    setPlaylistTitle(title);
+    setPlaylistAuthor(null);
+    setSelectedPlaylistId(null);
+    setCurrentIndex(-1);
+    setHasMedia(true);
+    setIsMinimized(false);
+    loadQueue([videoId]);
+  };
+
   const loadTrackList = (listId: string) => {
     const requestId = ++listRequestRef.current;
     setTracks([]);
     setPlaylistTitle(null);
     setPlaylistAuthor(null);
     setTracksError(null);
+    setTracksTruncated(false);
     setTracksLoading(true);
     setCurrentIndex(-1);
 
@@ -278,13 +449,16 @@ export const MusicWidget: React.FC<{ planLabel?: string }> = ({ planLabel }) => 
     // Músicas curtidas (LM/LL) não tocam incorporadas sem a sessão da
     // conta; em vez de fingir sucesso, erro honesto.
     if (parsed.id === 'LM' || parsed.id === 'LL') {
-      setErrorToast(
-        'A lista de músicas curtidas não toca incorporada. Cole o link de uma playlist sua para tocar sem login.'
-      );
+      if (youtubeAccessToken) {
+        void playConnectedPlaylist({ id: 'LM', title: 'Músicas que gostei', itemCount: null, privacyStatus: 'private', isLikedList: true });
+      } else {
+        setErrorToast('Conecte o YouTube no player para tocar suas músicas curtidas, ou cole o link de uma playlist pública.');
+      }
       return;
     }
 
     setErrorToast(null);
+    setSelectedPlaylistId(null);
     setHasMedia(true);
     setIsMinimized(false);
     if (parsed.listId) {
@@ -487,6 +661,156 @@ export const MusicWidget: React.FC<{ planLabel?: string }> = ({ planLabel }) => 
             </button>
           </div>
 
+          {/* Biblioteca do aluno: só com youtube.readonly autorizado */}
+          <div className="bg-slate-950/70 border border-slate-800 rounded-2xl overflow-hidden">
+            <div className="px-3 py-2.5 border-b border-slate-800 flex items-center justify-between gap-2">
+              <p className="text-[11px] font-bold text-slate-200 flex items-center gap-1.5 min-w-0">
+                <Library className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span className="truncate">Suas playlists</span>
+              </p>
+              {youtubeAccessToken && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => void loadLibrary(youtubeAccessToken)}
+                    disabled={libraryLoading}
+                    className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-40 rounded-lg cursor-pointer"
+                    title="Atualizar playlists"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${libraryLoading ? 'animate-spin' : ''}`} />
+                  </button>
+                  <button
+                    onClick={() => void handleDisconnectYouTube()}
+                    className="text-[10px] font-bold text-slate-400 hover:text-rose-300 px-1.5 py-1 rounded-lg hover:bg-slate-800 cursor-pointer"
+                    title="Desconectar só o YouTube"
+                  >
+                    Desconectar
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {!youtubeAccessToken ? (
+              <div className="px-3 py-3 space-y-2">
+                <p className="text-[11px] leading-relaxed text-slate-400">
+                  {role === 'guest'
+                    ? 'Entre com Google e autorize só a leitura do YouTube para navegar nas suas playlists aqui. Sem conectar, o link acima continua tocando.'
+                    : 'Autorize só a leitura do YouTube para navegar nas suas playlists, curtidas e recentes aqui.'}
+                </p>
+                {isEmbedded && (
+                  <p className="text-[10px] leading-relaxed text-amber-300/90">
+                    No preview incorporado essa autorização não abre; use o SYNAPSE publicado no Render.
+                  </p>
+                )}
+                <button
+                  onClick={() => void handleConnectYouTube()}
+                  disabled={connectingYouTube || isEmbedded}
+                  className="w-full px-3 py-2 bg-red-600 hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {connectingYouTube ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Youtube className="w-4 h-4" />}
+                  {connectingYouTube ? 'Conectando…' : 'Conectar YouTube'}
+                </button>
+              </div>
+            ) : libraryLoading && !library ? (
+              <p className="px-3 py-3 text-[11px] text-slate-400 flex items-center gap-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Carregando suas playlists…
+              </p>
+            ) : library ? (
+              <div>
+                {library.channel && (
+                  <div className="px-3 py-2.5 flex items-center gap-2.5 border-b border-slate-800/70">
+                    {library.channel.thumbnail ? (
+                      <img src={library.channel.thumbnail} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" loading="lazy" />
+                    ) : (
+                      <span className="w-8 h-8 rounded-full bg-slate-800 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold text-slate-100 truncate">{library.channel.title || 'Seu canal do YouTube'}</p>
+                      <p className="text-[10px] text-slate-500 truncate">
+                        {library.playlists.length} listas, incluindo curtidas
+                        {library.channel.subscriberCount ? ` · ${Number(library.channel.subscriberCount).toLocaleString('pt-BR')} inscritos` : ''}
+                        {library.channel.videoCount ? ` · ${Number(library.channel.videoCount).toLocaleString('pt-BR')} vídeos` : ''}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                <div className="relative px-3 pt-2.5">
+                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-6 top-1/2 -translate-y-1/3" />
+                  <input
+                    value={libraryQuery}
+                    onChange={(e) => setLibraryQuery(e.target.value)}
+                    placeholder="Buscar nas suas playlists"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div className="max-h-64 overflow-y-auto py-1.5">
+                  {library.playlists
+                    .filter((pl) => `${pl.title} ${pl.description || ''}`.toLowerCase().includes(libraryQuery.trim().toLowerCase()))
+                    .map((pl) => (
+                      <button
+                        key={pl.id}
+                        onClick={() => void playConnectedPlaylist(pl)}
+                        disabled={playlistLoadingId !== null}
+                        className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer disabled:opacity-60 ${
+                          selectedPlaylistId === pl.id ? 'bg-indigo-600/20' : 'hover:bg-slate-800/70'
+                        }`}
+                        title="Tocar esta playlist"
+                      >
+                        {pl.thumbnail ? (
+                          <img src={pl.thumbnail} alt="" className="w-14 h-9 object-cover rounded-lg shrink-0" loading="lazy" />
+                        ) : (
+                          <span className="w-14 h-9 rounded-lg bg-slate-800 shrink-0 flex items-center justify-center text-slate-500"><ListMusic className="w-4 h-4" /></span>
+                        )}
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[11px] font-bold leading-tight text-slate-100 truncate">{pl.title}</span>
+                          <span className="block text-[10px] text-slate-500 truncate mt-0.5">
+                            {typeof pl.itemCount === 'number' ? `${pl.itemCount} faixas` : 'Quantidade não informada'}
+                            {privacyLabel(pl.privacyStatus) ? ` · ${privacyLabel(pl.privacyStatus)}` : ''}
+                          </span>
+                        </span>
+                        {playlistLoadingId === pl.id ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-cyan-300 shrink-0" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        )}
+                      </button>
+                    ))}
+                  {library.playlists.filter((pl) => `${pl.title} ${pl.description || ''}`.toLowerCase().includes(libraryQuery.trim().toLowerCase())).length === 0 && (
+                    <p className="px-3 py-3 text-[11px] text-slate-400">Nenhuma playlist encontrada com esse nome.</p>
+                  )}
+                </div>
+                {library.recentActivities.length > 0 && (
+                  <div className="border-t border-slate-800/70 px-3 py-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1.5">Recentes da sua conta</p>
+                    <div className="space-y-1">
+                      {library.recentActivities.slice(0, 8).map((act) => (
+                        <button
+                          key={act.id}
+                          onClick={() => {
+                            if (act.playlistId) {
+                              const found = library.playlists.find((pl) => pl.id === act.playlistId);
+                              void playConnectedPlaylist(found || { id: act.playlistId, title: act.title, itemCount: null });
+                            } else if (act.videoId) playRecentVideo(act.videoId, act.title);
+                          }}
+                          className="w-full flex items-center gap-2 text-left px-1.5 py-1.5 rounded-lg hover:bg-slate-800/70 cursor-pointer"
+                          title="Tocar"
+                        >
+                          {act.thumbnail ? <img src={act.thumbnail} alt="" className="w-10 h-6 object-cover rounded shrink-0" loading="lazy" /> : <span className="w-10 h-6 rounded bg-slate-800 shrink-0" />}
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[11px] text-slate-200 truncate">{act.title}</span>
+                            {act.channelTitle && <span className="block text-[10px] text-slate-500 truncate">{act.channelTitle}</span>}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : null}
+            {libraryError && (
+              <p className="px-3 py-2.5 text-[11px] leading-relaxed text-rose-300 border-t border-slate-800/70">{libraryError}</p>
+            )}
+          </div>
+
           {errorToast && (
             <div className="bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs p-2.5 rounded-xl flex items-start gap-2 animate-in fade-in">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
@@ -566,6 +890,7 @@ export const MusicWidget: React.FC<{ planLabel?: string }> = ({ planLabel }) => 
                   <span className="truncate">{playlistTitle || 'Faixas da playlist'}</span>
                   {tracks.length > 0 && <span className="text-slate-500 font-medium">({tracks.length})</span>}
                 </p>
+                {tracksTruncated && <p className="text-[10px] text-amber-300/90 mt-0.5">Mostrando as primeiras {tracks.length} faixas reproduzíveis.</p>}
                 {playlistAuthor && (
                   <p className="text-[10px] text-slate-500 truncate mt-0.5">{playlistAuthor}</p>
                 )}

@@ -1,6 +1,8 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
-import { createServer as createViteServer } from 'vite';
+// Vite é devDependency: import dinâmico só em desenvolvimento, para o
+// servidor de produção (Render) não exigir o pacote ao subir.
 import { GoogleGenAI, GenerateVideosOperation } from '@google/genai';
 import dotenv from 'dotenv';
 import { handleAIChat } from './api/ai/chat';
@@ -30,6 +32,7 @@ import {
 import {
   extractVideoId,
   fetchYouTubeLibrary,
+  fetchYouTubePlaylistItems,
   optionalGoogleOAuthToken,
   requireGoogleOAuthToken,
   searchMusic,
@@ -1331,8 +1334,8 @@ Retorne APENAS um array JSON de objetos com as vagas encontradas nas fontes. Nã
     }
   });
 
-  // Itens de playlist: token OAuth do usuário ou YOUTUBE_API_KEY própria,
-  // com rate-limit. Sem nenhum dos dois, erro explícito de configuração.
+  // Itens de playlist: mesma implementação paginada de
+  // api/youtube-playlist-items.ts (token do aluno ou chave própria).
   app.get('/api/youtube-playlist-items', async (req, res) => {
     try {
       const auth = await authenticate(req, { required: false, allowAuthorization: false });
@@ -1342,65 +1345,8 @@ Retorne APENAS um array JSON de objetos com as vagas encontradas nas fontes. Nã
         'playlistId',
         /^[A-Za-z0-9_-]{2,64}$/
       );
-      const targetListId = playlistId === 'LM' ? 'LL' : playlistId;
-      const headers: Record<string, string> = { Accept: 'application/json' };
-      let url =
-        'https://www.googleapis.com/youtube/v3/playlistItems?part=snippet,contentDetails' +
-        `&maxResults=50&playlistId=${encodeURIComponent(targetListId)}`;
-      const oauthToken = optionalGoogleOAuthToken(req);
-      if (oauthToken) {
-        headers.Authorization = `Bearer ${oauthToken}`;
-      } else {
-        const apiKey = youtubeApiKey();
-        if (!apiKey) {
-          throw new ApiError(
-            503,
-            'CONFIG_ERROR',
-            'YOUTUBE_API_KEY não configurada no servidor e nenhuma conta YouTube conectada.'
-          );
-        }
-        url += `&key=${encodeURIComponent(apiKey)}`;
-      }
-      const ytRes = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
-      const data: any = await ytRes.json().catch(() => ({}));
-      if (!ytRes.ok) {
-        if (playlistId === 'LM' || playlistId === 'LL') {
-          return res.status(200).json({
-            success: true,
-            useDirectEmbed: true,
-            isFallback: true,
-            directEmbedUrl: `https://www.youtube.com/embed/videoseries?list=${playlistId}&autoplay=1`,
-            tracks: [],
-          });
-        }
-        throw new ApiError(
-          ytRes.status,
-          ytRes.status === 401 ? 'AUTH_EXPIRED' : 'YOUTUBE_API_ERROR',
-          ytRes.status === 401
-            ? 'Sua sessão do YouTube expirou. Por favor, autorize novamente.'
-            : 'Erro ao carregar faixas da playlist.'
-        );
-      }
-      const tracks = (Array.isArray(data.items) ? data.items : [])
-        .map((item: any) => ({
-          id: item.id,
-          videoId: item.snippet?.resourceId?.videoId || item.contentDetails?.videoId,
-          title: item.snippet?.title || 'Faixa de Música',
-          channel: item.snippet?.channelTitle || 'YouTube',
-          thumbnail:
-            item.snippet?.thumbnails?.medium?.url ||
-            item.snippet?.thumbnails?.default?.url ||
-            `https://i.ytimg.com/vi/${item.snippet?.resourceId?.videoId}/hqdefault.jpg`,
-        }))
-        .filter(
-          (t: any) =>
-            Boolean(t.videoId) && t.title !== 'Private video' && t.title !== 'Deleted video'
-        );
-      return res.status(200).json({
-        success: true,
-        tracks,
-        directEmbedUrl: `https://www.youtube.com/embed/videoseries?list=${playlistId}&autoplay=1`,
-      });
+      const result = await fetchYouTubePlaylistItems(playlistId, optionalGoogleOAuthToken(req));
+      return res.status(200).json({ success: true, ...result });
     } catch (err) {
       return sendApiError(res, err);
     }
@@ -1431,13 +1377,21 @@ Retorne APENAS um array JSON de objetos com as vagas encontradas nas fontes. Nã
 
   // Vite middleware in development or static serve in production
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
+    // dist/ na raiz do projeto (cwd do Render) ou junto do server.cjs bundle.
+    const candidates = [
+      path.join(process.cwd(), 'dist'),
+      ...(typeof __dirname !== 'undefined' ? [__dirname] : []),
+    ];
+    const distPath =
+      candidates.find((candidate) => fs.existsSync(path.join(candidate, 'index.html'))) ??
+      candidates[0];
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
