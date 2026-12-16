@@ -430,15 +430,49 @@ export const ConcursosSearch: React.FC<ConcursosSearchProps> = ({
         return false;
       }
 
-      // Search term filter
+      // Search term filter — sem acento/espaço e com siglas usuais,
+      // para "PC MG", "PCMG" e "policia civil" acharem o mesmo órgão.
       if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        const matches =
-          item.orgao.toLowerCase().includes(q) ||
-          item.cargo.toLowerCase().includes(q) ||
-          (item.resumo && item.resumo.toLowerCase().includes(q)) ||
-          (item.banca && item.banca.toLowerCase().includes(q));
-        if (!matches) return false;
+        const norm = (s: string) =>
+          s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const aliases: Record<string, string[]> = {
+          pc: ['pcmg', 'policiacivil'],
+          pcmg: ['pcmg', 'policiacivil'],
+          policiacivil: ['policiacivil', 'pcmg'],
+          policiacivilmg: ['policiacivil', 'pcmg'],
+          pm: ['pmmg', 'policiamilitar'],
+          pmmg: ['pmmg', 'policiamilitar'],
+          policiamilitar: ['policiamilitar', 'pmmg'],
+          policiamilitarmg: ['policiamilitar', 'pmmg'],
+          cbm: ['cbmmg', 'bombeiros'],
+          cbmmg: ['cbmmg', 'bombeiros'],
+          bombeirosmg: ['bombeiros', 'cbmmg'],
+          prf: ['prf', 'policiarodoviariafederal'],
+          policiarodoviariafederal: ['policiarodoviariafederal', 'prf'],
+          pf: ['policiafederal'],
+          policiafederal: ['policiafederal'],
+          gcm: ['gcm', 'guardamunicipal', 'guardacivil'],
+          guardamunicipal: ['guardamunicipal', 'gcm'],
+          guardacivil: ['guardacivil', 'gcm'],
+        };
+        const q = norm(searchTerm);
+        const terms = aliases[q] ?? [q];
+        let haystack = norm([item.orgao, item.cargo, item.resumo ?? '', item.banca ?? '', item.uf ?? ''].join(' '));
+        // Expansão nos dois sentidos: título com sigla acha pela forma
+        // extensa e título extenso acha pela sigla. Só casa item real
+        // já presente no catálogo; nenhum item é inventado.
+        const tokens = new Set(
+          [item.orgao, item.cargo, item.resumo ?? '', item.banca ?? '', item.uf ?? '']
+            .join(' ')
+            .split(/[^A-Za-zÀ-ÿ0-9]+/)
+            .map(norm)
+            .filter(Boolean)
+        );
+        for (const [sigla, formas] of Object.entries(aliases)) {
+          if (tokens.has(sigla)) haystack += formas.join('');
+          if (formas.some((f) => haystack.includes(f))) haystack += sigla;
+        }
+        if (!terms.some((t) => haystack.includes(t))) return false;
       }
 
       return true;
