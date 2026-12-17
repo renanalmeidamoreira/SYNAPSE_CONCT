@@ -32,6 +32,7 @@ import { callGeminiAPI } from '../utils/gemini';
 import { openCoupledWindow } from '../utils/media';
 import { ModalShell, btnPrimary, btnSecondary, btnGhost } from './ui';
 import { dedupeStations, isProtectedPreview } from '../utils/stationDedupe';
+import { GuidedTour } from './GuidedTour';
 
 interface DashboardProps {
   courses: CourseData[];
@@ -500,6 +501,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <GuidedTour tourId="criar-estacao" userId={currentUserId} autoOpen={!isGuest} />
           <button
             onClick={() => { setEditCourseId(null); setShowNewModal(true); setStep('initial'); }}
             className={btnPrimary}
