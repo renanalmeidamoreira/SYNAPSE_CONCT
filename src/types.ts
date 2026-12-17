@@ -27,7 +27,11 @@ export interface QuestionStructure {
   id: string;
   materia: string;
   questoes: number;
+  /** Pontos por questão. Só é peso do edital se pesoDeclarado=true;
+   *  sem declaração, vale 1 como base e o peso da disciplina na prova
+   *  é o percentual de questões (nunca peso inventado). */
   peso: number;
+  pesoDeclarado?: boolean;
 }
 
 export interface CourseEtapa {
@@ -53,6 +57,9 @@ export interface CourseData {
   carreira?: string[];
   etapas?: CourseEtapa[];
   questoes?: QuestionStructure[];
+  /** TAF extraído/cadastrado do edital da estação. Ausente = não
+   *  extraído; nenhum teste/índice é inventado. */
+  taf?: TafConfig;
   materials?: MaterialItem[];
   disciplines?: DisciplineItem[];
   progress?: number;
@@ -140,10 +147,14 @@ export type TafGender = 'M' | 'F';
 export interface TafTestConfig {
   id: string;
   nome: string;
-  minM: number;
-  minF: number;
-  unit: string; // e.g. 'rep', 'm', 's'
+  /** Índices do edital; ausente = não extraído/informado (não inventar). */
+  minM?: number;
+  minF?: number;
+  unidade?: string; // 'rep' | 'm' | 's' | texto do edital
+  /** Legado de estações antigas. */
+  unit?: string;
   higherIsBetter: boolean;
+  detalhes?: string;
 }
 
 export interface TafConfig {

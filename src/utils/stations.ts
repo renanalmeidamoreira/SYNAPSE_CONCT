@@ -44,6 +44,7 @@ export interface StationDoc {
   carreira?: string[];
   etapas?: CourseData['etapas'];
   questoes?: CourseData['questoes'];
+  taf?: CourseData['taf'];
   disciplines?: CourseData['disciplines'];
   materials: MaterialItem[];
   status: 'draft' | 'pending' | 'published';
@@ -143,6 +144,7 @@ export function stationContentFromCourse(
   if (course.carreira?.length) content.carreira = course.carreira;
   if (course.etapas?.length) content.etapas = course.etapas;
   if (course.questoes?.length) content.questoes = course.questoes;
+  if (course.taf?.hasTaf && course.taf.tests.length) content.taf = course.taf;
   if (course.disciplines?.length) content.disciplines = course.disciplines;
   if (status === 'published') {
     content.publishedAt = now;
@@ -263,6 +265,7 @@ export function courseFromStation(
     carreira: station.carreira,
     etapas: station.etapas,
     questoes: station.questoes,
+    taf: station.taf,
     disciplines: station.disciplines,
     materials,
     progress: materials.length

@@ -33,6 +33,10 @@ import { openCoupledWindow } from '../utils/media';
 import { ModalShell, btnPrimary, btnSecondary, btnGhost } from './ui';
 import { dedupeStations, isProtectedPreview } from '../utils/stationDedupe';
 import { GuidedTour } from './GuidedTour';
+import {
+  buildEditalExtractionPrompt,
+  parseEditalExtraction,
+} from '../utils/editalExtraction';
 
 interface DashboardProps {
   courses: CourseData[];
@@ -163,56 +167,22 @@ export const Dashboard: React.FC<DashboardProps> = ({
     try {
       const text = await extractTextFromPDF(pdfFile);
       setExtractedTextPreview(text.slice(0, 1200));
-      const prompt = `Analise o seguinte edital de concurso e extraia a estrutura completa.
-Texto do Edital:
-"""
-${text.substring(0, 150000)}
-"""
-Responda ESTRITAMENTE em formato JSON com o seguinte schema:
-{
-  "cargo": "Nome do Cargo / Concurso",
-  "banca": "Nome da Banca",
-  "vagas": "Quantidade de Vagas",
-  "remuneracao": "Salário / Remuneração",
-  "requisitos": "Requisitos mínimos",
-  "resumoIA": "Resumo estruturado com cargo, requisitos, remuneração, etapas, disciplinas e pesos em formato texto (2-3 parágrafos)",
-  "etapas": [
-    { "nome": "Nome da Etapa", "caracter": "Eliminatória/Classificatória", "detalhes": "Detalhes curtos" }
-  ],
-  "questoes": [
-    { "materia": "Nome da Disciplina", "questoes": 15, "peso": 2.0 }
-  ]
-}`;
-      const result = await callGeminiAPI(prompt, 'Você é um especialista em análise de edital. Retorne apenas JSON válido conforme instruído.');
-      const cleanJson = result.replace(/```json/g, '').replace(/```/g, '').trim();
-      let parsed: any;
-      try {
-        parsed = JSON.parse(cleanJson);
-      } catch {
-        throw new Error('A IA retornou JSON inválido. Nenhuma estação foi criada a partir disso; tente novamente ou preencha manualmente.');
-      }
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('A IA retornou formato inesperado. Nenhuma estação foi criada a partir disso.');
-      }
-      const questoesValidas = Array.isArray(parsed.questoes)
-        ? parsed.questoes
-            .filter((q: any) => typeof q?.materia === 'string' && q.materia.trim() && Number.isFinite(Number(q.questoes)) && Number(q.questoes) > 0 && Number.isFinite(Number(q.peso)) && Number(q.peso) > 0)
-            .map((q: any, idx: number) => ({ id: `ai-q-${Date.now()}-${idx}`, materia: q.materia.trim(), questoes: Number(q.questoes), peso: Number(q.peso) }))
-        : [];
-      const etapasValidas = Array.isArray(parsed.etapas)
-        ? parsed.etapas
-            .filter((e: any) => typeof e?.nome === 'string' && e.nome.trim())
-            .map((e: any) => ({ nome: e.nome.trim(), caracter: typeof e.caracter === 'string' ? e.caracter : '', detalhes: typeof e.detalhes === 'string' ? e.detalhes : undefined }))
-        : [];
-      const cleaned: Partial<CourseData> & { cargo?: string } = {
-        banca: typeof parsed.banca === 'string' ? parsed.banca : '',
-        vagas: typeof parsed.vagas === 'string' ? parsed.vagas : '',
-        remuneracao: typeof parsed.remuneracao === 'string' ? parsed.remuneracao : undefined,
-        requisitos: typeof parsed.requisitos === 'string' ? parsed.requisitos : undefined,
-        resumoIA: typeof parsed.resumoIA === 'string' ? parsed.resumoIA : undefined,
-        etapas: etapasValidas,
-        questoes: questoesValidas,
-        cargo: typeof parsed.cargo === 'string' ? parsed.cargo : undefined,
+      const result = await callGeminiAPI(
+        buildEditalExtractionPrompt(text),
+        'Você é um especialista em análise de edital. Retorne apenas JSON válido conforme instruído, sem fundir disciplinas e sem inventar peso, questão ou teste do TAF.'
+      );
+      const extraction = parseEditalExtraction(result);
+      const cleaned: Partial<CourseData> & { cargo?: string; avisos?: string[] } = {
+        banca: extraction.banca || '',
+        vagas: extraction.vagas || '',
+        remuneracao: extraction.remuneracao,
+        requisitos: extraction.requisitos,
+        resumoIA: extraction.resumoIA,
+        etapas: extraction.etapas,
+        questoes: extraction.questoes,
+        taf: extraction.taf.hasTaf ? extraction.taf : undefined,
+        cargo: extraction.cargo,
+        avisos: extraction.avisos,
       };
       setExtractedData(cleaned);
       setNewBanca(cleaned.banca || '');
@@ -242,7 +212,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
          });
        }
     } else {
-       const { cargo: _cargo, ...extra } = (extractedData || {}) as Partial<CourseData> & { cargo?: string };
+       const { cargo: _cargo, avisos: _avisos, ...extra } = (extractedData || {}) as Partial<CourseData> & { cargo?: string; avisos?: string[] };
        onCreateCourse(newTitle.trim(), newBanca.trim(), newVagas.trim(), extractedData ? extra : undefined);
     }
     
@@ -643,7 +613,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                 <Upload className="w-8 h-8 text-indigo-600 dark:text-indigo-400 mx-auto mb-3" />
                 <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-1">Importar Edital (PDF)</h4>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mb-4">
-                  Nossa IA vai extrair as disciplinas, etapas e resumo.
+                  A IA propõe disciplinas sem juntar matérias, questões, peso só se declarado e testes do TAF. Você confere a prévia editável antes de criar.
                 </p>
                 <input
                   type="file"
@@ -724,13 +694,129 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                       </ul>
                     </div>
 
-                    <div className="pt-2">
-                      <strong className="block mb-1">Disciplinas ({extractedData.questoes?.length || 0}):</strong>
-                      <ul className="list-disc list-inside pl-1">
-                        {extractedData.questoes?.map((q: any, i: number) => (
-                          <li key={i}>{q.materia} <span className="opacity-70">({q.questoes}Q, Peso {q.peso})</span></li>
+                    {(extractedData as any).avisos?.length > 0 && (
+                      <ul className="space-y-1 font-semibold text-amber-700 dark:text-amber-400">
+                        {(extractedData as any).avisos.map((a: string, i: number) => (
+                          <li key={i}>⚠ {a}</li>
                         ))}
                       </ul>
+                    )}
+
+                    <div className="pt-2">
+                      <strong className="block mb-1">
+                        Disciplinas ({extractedData.questoes?.length || 0}) — prévia editável, uma linha por disciplina:
+                      </strong>
+                      <div className="space-y-1.5">
+                        {extractedData.questoes?.map((q: any) => (
+                          <div key={q.id} className="grid grid-cols-[1fr_56px_56px_auto] items-center gap-1.5">
+                            <input
+                              value={q.materia}
+                              onChange={(e) =>
+                                setExtractedData((prev: any) => ({
+                                  ...prev,
+                                  questoes: prev.questoes.map((x: any) =>
+                                    x.id === q.id ? { ...x, materia: e.target.value } : x
+                                  ),
+                                }))
+                              }
+                              className="min-w-0 bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-900 rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-white"
+                              aria-label="Disciplina"
+                            />
+                            <input
+                              type="number"
+                              min="0"
+                              value={q.questoes || ''}
+                              placeholder="Q"
+                              onChange={(e) =>
+                                setExtractedData((prev: any) => ({
+                                  ...prev,
+                                  questoes: prev.questoes.map((x: any) =>
+                                    x.id === q.id ? { ...x, questoes: Number(e.target.value) || 0 } : x
+                                  ),
+                                }))
+                              }
+                              className="bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-900 rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-white"
+                              aria-label="Questões"
+                            />
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.1"
+                              value={q.pesoDeclarado ? q.peso : ''}
+                              placeholder="Peso"
+                              title="Só preencha se o edital declarar pontos por questão"
+                              onChange={(e) => {
+                                const v = Number(e.target.value);
+                                setExtractedData((prev: any) => ({
+                                  ...prev,
+                                  questoes: prev.questoes.map((x: any) =>
+                                    x.id === q.id
+                                      ? { ...x, peso: v > 0 ? v : 1, pesoDeclarado: v > 0 }
+                                      : x
+                                  ),
+                                }));
+                              }}
+                              className="bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-900 rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-white"
+                              aria-label="Peso declarado por questão"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExtractedData((prev: any) => ({
+                                  ...prev,
+                                  questoes: prev.questoes.filter((x: any) => x.id !== q.id),
+                                }))
+                              }
+                              className="p-1 text-slate-500 hover:text-rose-400"
+                              title="Remover linha"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExtractedData((prev: any) => ({
+                            ...prev,
+                            questoes: [
+                              ...(prev.questoes || []),
+                              { id: `manual-q-${Date.now()}`, materia: '', questoes: 0, peso: 1, pesoDeclarado: false },
+                            ],
+                          }))
+                        }
+                        className="mt-1.5 inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Adicionar disciplina que faltou
+                      </button>
+                      <p className="opacity-70 mt-1">
+                        Peso em branco = edital não declarou; o peso da disciplina é o percentual de questões.
+                      </p>
+                    </div>
+
+                    <div className="pt-2">
+                      <strong className="block mb-1">
+                        TAF do edital ({extractedData.taf?.tests.length || 0} teste(s)):
+                      </strong>
+                      {extractedData.taf?.hasTaf ? (
+                        <ul className="list-disc list-inside pl-1">
+                          {extractedData.taf.tests.map((t: any) => (
+                            <li key={t.id}>
+                              {t.nome}
+                              <span className="opacity-70">
+                                {' '}({t.minM !== undefined ? `M ${t.minM}` : 'M conferir no edital'}
+                                {' · '}
+                                {t.minF !== undefined ? `F ${t.minF}` : 'F conferir no edital'})
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="opacity-70">
+                          Nenhum teste extraído e nenhum inventado. Confira na aba TAF após criar.
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>

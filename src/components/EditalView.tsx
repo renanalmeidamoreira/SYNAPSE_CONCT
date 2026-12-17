@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
-import { CourseData, QuestionStructure, SimuladoItem } from '../types';
+import { CourseData, QuestionStructure, SimuladoItem, TafConfig } from '../types';
+import {
+  buildEditalExtractionPrompt,
+  parseEditalExtraction,
+  pesoRelativoPercentual,
+} from '../utils/editalExtraction';
 import { callGeminiAPI } from '../utils/gemini';
 import { extractTextFromPDF } from '../utils/pdfParser';
 import { MarkdownText } from './MarkdownText';
@@ -17,6 +22,7 @@ import {
   Loader2,
   Info,
   Upload,
+  Activity,
 } from 'lucide-react';
 
 interface EditalViewProps {
@@ -32,6 +38,9 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], 
   const [loadingAi, setLoadingAi] = useState(false);
   const [aiError, setAiError] = useState('');
   const [pendingQuestoes, setPendingQuestoes] = useState<QuestionStructure[] | null>(null);
+  const [pendingTaf, setPendingTaf] = useState<TafConfig | null>(null);
+  const [pendingAvisos, setPendingAvisos] = useState<string[]>([]);
+  const [pendingTotal, setPendingTotal] = useState<number | null>(null);
   const [extractedPreview, setExtractedPreview] = useState('');
   const [extractedSource, setExtractedSource] = useState('');
 
@@ -103,6 +112,9 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], 
     setRawText('');
     setAiError('');
     setPendingQuestoes(null);
+    setPendingTaf(null);
+    setPendingAvisos([]);
+    setPendingTotal(null);
     setExtractedPreview('');
     setExtractedSource('');
   };
@@ -112,6 +124,9 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], 
     setLoadingAi(true);
     setAiError('');
     setPendingQuestoes(null);
+    setPendingTaf(null);
+    setPendingAvisos([]);
+    setPendingTotal(null);
 
     try {
       // PDF do edital: extrai o texto de verdade antes de chamar a IA.
@@ -127,56 +142,18 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], 
       setExtractedSource(sourceName);
       setExtractedPreview(sourceText.slice(0, 1200));
 
-      const prompt = `Analise o seguinte texto de edital de concurso e extraia a estrutura de disciplinas, quantidade de questões e pesos em formato JSON.
-Texto do Edital:
-"""
-${sourceText.slice(0, 150000)}
-"""
-
-Responda ESTRITAMENTE em formato JSON com o seguinte schema:
-[
-  { "materia": "Nome da Disciplina", "questoes": 15, "peso": 2.0 }
-]`;
-
       const result = await callGeminiAPI(
-        prompt,
-        'Você é um especialista em análise de edital de concursos públicos. Retorne apenas JSON válido conforme instruído.'
+        buildEditalExtractionPrompt(sourceText),
+        'Você é um especialista em análise de edital de concursos públicos. Retorne apenas JSON válido conforme instruído, sem fundir disciplinas e sem inventar peso, questão ou teste do TAF.'
       );
-
-      const jsonStart = result.indexOf('[');
-      const jsonEnd = result.lastIndexOf(']');
-      if (jsonStart < 0 || jsonEnd <= jsonStart) {
-        throw new Error('A IA não retornou a tabela de disciplinas em JSON. Nada foi alterado.');
-      }
-      let parsed: any;
-      try {
-        parsed = JSON.parse(result.substring(jsonStart, jsonEnd + 1));
-      } catch {
-        throw new Error('A IA retornou JSON inválido. Nada foi alterado; tente novamente.');
-      }
-      if (!Array.isArray(parsed)) {
-        throw new Error('A IA retornou formato inesperado. Nada foi alterado.');
-      }
-
-      const stamp = Date.now();
-      const valid: QuestionStructure[] = [];
-      parsed.forEach((item: any, idx: number) => {
-        const materia = typeof item?.materia === 'string' ? item.materia.trim() : '';
-        const questoes = Number(item?.questoes);
-        const peso = Number(item?.peso);
-        if (!materia || !Number.isFinite(questoes) || questoes <= 0 || !Number.isFinite(peso) || peso <= 0) {
-          return;
-        }
-        valid.push({ id: `ai-q-${stamp}-${idx}`, materia, questoes, peso });
-      });
-      if (valid.length === 0) {
-        throw new Error(
-          'Nenhuma disciplina válida foi extraída (nome, questões e peso). Nada foi alterado — confira se o texto é mesmo o edital.'
-        );
-      }
+      const extraction = parseEditalExtraction(result);
+      const valid = extraction.questoes;
 
       // Prévia: nada é salvo até o estudante confirmar substituir ou mesclar.
       setPendingQuestoes(valid);
+      setPendingTaf(extraction.taf);
+      setPendingAvisos(extraction.avisos);
+      setPendingTotal(extraction.totalQuestoesDeclarado);
     } catch (err: any) {
       setAiError(err?.message || 'Erro ao processar edital. Nada foi alterado.');
     } finally {
@@ -186,14 +163,34 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
 
   const confirmPendingQuestoes = (mode: 'replace' | 'merge') => {
     if (!pendingQuestoes) return;
+    const cleaned = pendingQuestoes
+      .map((q) => ({ ...q, materia: q.materia.trim() }))
+      .filter((q) => q.materia && q.questoes > 0 && q.peso > 0);
+    if (cleaned.length === 0) {
+      setAiError('Complete nome e questões de ao menos uma disciplina antes de confirmar. Nada foi salvo.');
+      return;
+    }
+    const tafClean: TafConfig | undefined =
+      pendingTaf?.hasTaf && pendingTaf.tests.some((t) => t.nome.trim())
+        ? {
+            hasTaf: true,
+            tests: pendingTaf.tests
+              .filter((t) => t.nome.trim())
+              .map((t) => ({ ...t, nome: t.nome.trim() })),
+          }
+        : undefined;
     if (mode === 'replace') {
-      onUpdateCourse({ ...course, questoes: pendingQuestoes });
+      onUpdateCourse({ ...course, questoes: cleaned, taf: tafClean });
     } else {
       const existingNames = new Set(questionsList.map((q) => q.materia.trim().toLowerCase()));
-      const additions = pendingQuestoes.filter(
+      const additions = cleaned.filter(
         (q) => !existingNames.has(q.materia.trim().toLowerCase())
       );
-      onUpdateCourse({ ...course, questoes: [...questionsList, ...additions] });
+      onUpdateCourse({
+        ...course,
+        questoes: [...questionsList, ...additions],
+        taf: tafClean ?? course.taf,
+      });
     }
     closeAiModal();
   };
@@ -460,14 +457,14 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                 <th className="py-3 px-4 text-center">Questões</th>
                 <th className="py-3 px-4 text-center">Peso</th>
                 <th className="py-3 px-4 text-center">Pontos Totais</th>
-                <th className="py-3 px-4 text-center">% da Prova</th>
+                <th className="py-3 px-4 text-center">Peso (% questões)</th>
                 <th className="py-3 px-4 text-right">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 font-medium">
               {questionsList.map((item) => {
                 const subTotal = (item.questoes || 0) * (item.peso || 1);
-                const percent = totalPoints > 0 ? ((subTotal / totalPoints) * 100).toFixed(1) : '0';
+                const percent = pesoRelativoPercentual(item, questionsList).toFixed(1);
 
                 return (
                   <tr key={item.id} className="hover:bg-slate-200 dark:bg-slate-800/40 transition-colors">
@@ -476,7 +473,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
                       {item.questoes}
                     </td>
                     <td className="py-3.5 px-4 text-center font-mono text-cyan-400">
-                      {item.peso}x
+                      {item.pesoDeclarado ? `${item.peso}x` : '—'}
                     </td>
                     <td className="py-3.5 px-4 text-center font-mono text-indigo-300 font-bold">
                       {subTotal.toFixed(1)} pts
@@ -501,6 +498,43 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
         </div>
       </div>
 
+      {/* TAF do edital — seção própria, só testes extraídos/cadastrados */}
+      <div className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6">
+        <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2 mb-1">
+          <Activity className="w-5 h-5 text-rose-400" />
+          TAF — Testes do Edital
+        </h3>
+        {course.taf?.hasTaf && course.taf.tests.length > 0 ? (
+          <>
+            <p className="text-xs text-slate-600 dark:text-slate-400 mb-4">
+              Testes extraídos do edital e confirmados na prévia. Índice em branco não foi
+              extraído — confira o número no edital antes de treinar por ele.
+            </p>
+            <ul className="space-y-2">
+              {course.taf.tests.map((t) => (
+                <li
+                  key={t.id}
+                  className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 rounded-2xl text-xs"
+                >
+                  <span className="font-bold text-slate-800 dark:text-white">{t.nome}</span>
+                  <span className="font-mono text-slate-600 dark:text-slate-400">
+                    {t.minM !== undefined ? `M: ${t.minM}${t.unidade || t.unit || ''}` : 'M: conferir no edital'}
+                    {' · '}
+                    {t.minF !== undefined ? `F: ${t.minF}${t.unidade || t.unit || ''}` : 'F: conferir no edital'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            Nenhum teste do TAF extraído para esta estação ainda. Importe o edital com IA e
+            confirme os testes na prévia, ou cadastre manualmente na aba TAF — nenhum teste
+            ou índice é inventado.
+          </p>
+        )}
+      </div>
+
       {/* AI Edital Import Modal */}
       {showAiModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-50/80 dark:bg-slate-950/80 backdrop-blur-sm">
@@ -510,7 +544,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
               Extração Completa de Edital com IA
             </h3>
             <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
-              Envie o PDF do edital ou cole o texto. Nossa inteligência artificial extrairá o resumo, etapas, disciplinas e pesos para estruturar sua estação automaticamente.
+              Envie o PDF do edital ou cole o texto. A IA propõe disciplinas (uma linha por disciplina, sem juntar matérias), questões, peso só se declarado e os testes do TAF em seção própria. Você confere e edita a prévia antes de salvar — nada é inventado.
             </p>
 
             <div className="mb-6 bg-slate-50 dark:bg-slate-950 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-6 text-center">
@@ -577,44 +611,199 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
             {pendingQuestoes && (
               <div className="mb-4 p-4 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 rounded-xl">
                 <h4 className="text-sm font-bold text-emerald-800 dark:text-emerald-400 mb-1">
-                  Prévia — {pendingQuestoes.length} disciplina(s) extraída(s)
+                  Prévia editável — {pendingQuestoes.length} disciplina(s)
+                  {pendingTotal !== null ? ` · total declarado no edital: ${pendingTotal} questões` : ''}
+                  {` · soma na prévia: ${pendingQuestoes.reduce((a, q) => a + (q.questoes || 0), 0)}`}
                 </h4>
                 <p className="text-[11px] text-emerald-700 dark:text-emerald-500 mb-2">
-                  Nada foi salvo ainda. Confira e escolha substituir as disciplinas atuais ou mesclar (adicionar as novas).
+                  Nada foi salvo ainda. Confira linha a linha contra a tabela do edital: uma linha por
+                  disciplina, sem juntar matérias. Peso só aparece se o edital declarar; o peso de cada
+                  disciplina na prova é o percentual de questões. Edite, adicione ou remova antes de confirmar.
                 </p>
-                <ul className="text-xs text-emerald-800 dark:text-emerald-300 space-y-1 max-h-40 overflow-y-auto mb-3">
+                {pendingAvisos.length > 0 && (
+                  <ul className="mb-3 space-y-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                    {pendingAvisos.map((a, i) => (
+                      <li key={i}>⚠ {a}</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="space-y-2 max-h-72 overflow-y-auto mb-3 pr-1">
                   {pendingQuestoes.map((q) => (
-                    <li key={q.id}>
-                      {q.materia} <span className="opacity-70">({q.questoes}Q, peso {q.peso})</span>
-                    </li>
+                    <div key={q.id} className="grid grid-cols-[1fr_64px_64px_auto] items-center gap-2">
+                      <input
+                        value={q.materia}
+                        onChange={(e) =>
+                          setPendingQuestoes((prev) =>
+                            (prev || []).map((x) => (x.id === q.id ? { ...x, materia: e.target.value } : x))
+                          )
+                        }
+                        className="min-w-0 bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-900 rounded-lg px-2 py-1.5 text-xs text-slate-800 dark:text-white"
+                        aria-label="Disciplina"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        value={q.questoes || ''}
+                        placeholder="Questões"
+                        onChange={(e) =>
+                          setPendingQuestoes((prev) =>
+                            (prev || []).map((x) =>
+                              x.id === q.id ? { ...x, questoes: Number(e.target.value) || 0 } : x
+                            )
+                          )
+                        }
+                        className="bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-900 rounded-lg px-2 py-1.5 text-xs text-slate-800 dark:text-white"
+                        aria-label="Questões"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.1"
+                        value={q.pesoDeclarado ? q.peso : ''}
+                        placeholder="Peso"
+                        title="Só preencha se o edital declarar pontos por questão"
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setPendingQuestoes((prev) =>
+                            (prev || []).map((x) =>
+                              x.id === q.id
+                                ? { ...x, peso: v > 0 ? v : 1, pesoDeclarado: v > 0 }
+                                : x
+                            )
+                          );
+                        }}
+                        className="bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-900 rounded-lg px-2 py-1.5 text-xs text-slate-800 dark:text-white"
+                        aria-label="Peso declarado por questão"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingQuestoes((prev) => (prev || []).filter((x) => x.id !== q.id))
+                        }
+                        className="p-1.5 text-slate-500 hover:text-rose-400"
+                        title="Remover linha"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   ))}
-                </ul>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPendingQuestoes((prev) => [
+                      ...(prev || []),
+                      { id: `manual-q-${Date.now()}`, materia: '', questoes: 0, peso: 1, pesoDeclarado: false },
+                    ])
+                  }
+                  className="mb-3 inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Adicionar disciplina que faltou
+                </button>
+
+                <div className="mb-3 rounded-xl border border-emerald-200 dark:border-emerald-900/60 p-3">
+                  <h5 className="text-xs font-bold text-emerald-800 dark:text-emerald-400 mb-1">
+                    TAF do edital {pendingTaf?.hasTaf ? `— ${pendingTaf.tests.length} teste(s)` : '— não extraído'}
+                  </h5>
+                  {pendingTaf?.hasTaf ? (
+                    <div className="space-y-2">
+                      {pendingTaf.tests.map((t) => (
+                        <div key={t.id} className="grid grid-cols-[1fr_72px_72px_auto] items-center gap-2">
+                          <input
+                            value={t.nome}
+                            onChange={(e) =>
+                              setPendingTaf((prev) =>
+                                prev
+                                  ? { ...prev, tests: prev.tests.map((x) => (x.id === t.id ? { ...x, nome: e.target.value } : x)) }
+                                  : prev
+                              )
+                            }
+                            className="min-w-0 bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-900 rounded-lg px-2 py-1.5 text-xs text-slate-800 dark:text-white"
+                            aria-label="Teste do TAF"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={t.minM ?? ''}
+                            placeholder="Índice M"
+                            onChange={(e) =>
+                              setPendingTaf((prev) =>
+                                prev
+                                  ? { ...prev, tests: prev.tests.map((x) => (x.id === t.id ? { ...x, minM: e.target.value === '' ? undefined : Number(e.target.value) } : x)) }
+                                  : prev
+                              )
+                            }
+                            className="bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-900 rounded-lg px-2 py-1.5 text-xs text-slate-800 dark:text-white"
+                            aria-label="Índice masculino do edital"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={t.minF ?? ''}
+                            placeholder="Índice F"
+                            onChange={(e) =>
+                              setPendingTaf((prev) =>
+                                prev
+                                  ? { ...prev, tests: prev.tests.map((x) => (x.id === t.id ? { ...x, minF: e.target.value === '' ? undefined : Number(e.target.value) } : x)) }
+                                  : prev
+                              )
+                            }
+                            className="bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-900 rounded-lg px-2 py-1.5 text-xs text-slate-800 dark:text-white"
+                            aria-label="Índice feminino do edital"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingTaf((prev) =>
+                                prev ? { ...prev, tests: prev.tests.filter((x) => x.id !== t.id) } : prev
+                              )
+                            }
+                            className="p-1.5 text-slate-500 hover:text-rose-400"
+                            title="Remover teste"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                      <p className="text-[11px] text-emerald-700 dark:text-emerald-500">
+                        Índices em branco = não extraídos; complete somente com os números do edital.
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-emerald-700 dark:text-emerald-500">
+                      Nenhum teste do TAF foi extraído deste texto e nenhum foi inventado. Se o edital
+                      tiver TAF, cadastre os testes manualmente na aba TAF.
+                    </p>
+                  )}
+                </div>
+
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => confirmPendingQuestoes('merge')}
                     className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2 rounded-xl transition-all"
                   >
-                    Mesclar com as atuais
+                    Confirmar e mesclar
                   </button>
                   <button
                     type="button"
                     onClick={() => confirmPendingQuestoes('replace')}
                     className="bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs px-4 py-2 rounded-xl transition-all"
                   >
-                    Substituir disciplinas
+                    Confirmar e substituir
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPendingQuestoes(null)}
+                    onClick={() => { setPendingQuestoes(null); setPendingTaf(null); setPendingAvisos([]); }}
                     className="text-xs font-semibold text-slate-600 dark:text-slate-400 px-3 py-2"
                   >
                     Descartar prévia
                   </button>
                 </div>
               </div>
-            )}
-            
+            )}            
             <div className="flex items-center justify-end gap-3">
               <button
                 type="button"
