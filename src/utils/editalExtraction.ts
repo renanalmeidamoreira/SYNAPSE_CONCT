@@ -63,6 +63,7 @@ REGRAS OBRIGATÓRIAS:
 5. TAF é seção PRÓPRIA, separada das disciplinas: liste em "taf.testes" cada teste físico nomeado no edital (ex.: flexão de braços em 1 minuto, corrida de 50 metros, impulsão horizontal, corrida de 12 minutos), com índices mínimos masculino/feminino SOMENTE se o edital declarar os números; sem número no texto, use null. Se o edital não tiver TAF, "taf": { "hasTaf": false, "testes": [] }. Nunca acrescente teste que não esteja no edital (ex.: não invente abdominal).
 6. Não invente cargo, banca, vagas, remuneração, requisitos nem etapas: campo sem informação no texto = null ou lista vazia.
 7. Tópicos do conteúdo programático NÃO são disciplinas: não crie entrada para tópico.
+8. Unidade do TAF sem conversão de escala: distância em metros fica em metros (ex.: edital "2.400 metros" = minM 2400, unidade "m" — NUNCA 2.4 com unidade "m"). Só use unidade "km" se o edital escrever quilômetros, mantendo o número como está.
 
 Texto do Edital:
 """
@@ -108,6 +109,60 @@ const asPositiveNumber = (v: unknown): number | null => {
 
 const asString = (v: unknown): string | undefined =>
   typeof v === 'string' && v.trim() ? v.trim() : undefined;
+
+
+/** Formata índice do TAF com unidade clara: 2400 -> "2.400 m". */
+export function formatTafValue(value: number, unidade?: string): string {
+  const unit = (unidade || '').trim();
+  const formatted = value.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  return unit ? `${formatted} ${unit}` : formatted;
+}
+
+/**
+ * Normaliza distância do TAF para metros, sem confusão de escala.
+ * IA já retornou 2.4 com unidade "m" para edital "2.400 metros":
+ * em corrida/Cooper, valor < 20 em "m" é km disfarçado -> 2400 m,
+ * com aviso para conferir na prévia. Impulsão/salto (2,4 m reais)
+ * não são tocados.
+ */
+function normalizeTafDistance(
+  nome: string,
+  unidadeRaw: string,
+  minM: number | null,
+  minF: number | null,
+  avisos: string[]
+): { unidade: string; minM: number | null; minF: number | null } {
+  const unitNorm = normalize(unidadeRaw);
+  const isKm = unitNorm === 'km' || unitNorm.startsWith('quilometro');
+  const isMeters = unitNorm === 'm' || unitNorm.startsWith('metro');
+  if (isKm) {
+    avisos.push(
+      `"${nome}": distância convertida de km para metros na prévia (ex.: 2,4 km = 2.400 m). Confira no edital.`
+    );
+    return {
+      unidade: 'm',
+      minM: minM === null ? null : Math.round(minM * 1000),
+      minF: minF === null ? null : Math.round(minF * 1000),
+    };
+  }
+  if (isMeters) {
+    const nameNorm = normalize(nome);
+    const isRun = nameNorm.includes('corrida') || nameNorm.includes('cooper');
+    const looksLikeKm = (v: number | null) => v !== null && v > 0 && v < 20;
+    if (isRun && (looksLikeKm(minM) || looksLikeKm(minF))) {
+      avisos.push(
+        `"${nome}": índice de corrida veio em escala de km com unidade "m"; ajustado para metros na prévia (ex.: 2,4 -> 2.400 m). Confira no edital antes de confirmar.`
+      );
+      return {
+        unidade: 'm',
+        minM: looksLikeKm(minM) ? Math.round((minM as number) * 1000) : minM,
+        minF: looksLikeKm(minF) ? Math.round((minF as number) * 1000) : minF,
+      };
+    }
+    return { unidade: 'm', minM, minF };
+  }
+  return { unidade: unidadeRaw, minM, minF };
+}
 
 /**
  * Valida e normaliza a resposta da IA. Peso ausente vira 1 ponto por
@@ -197,12 +252,19 @@ export function parseEditalExtraction(raw: string): EditalExtraction {
     const key = normalize(nome);
     if (seenTaf.has(key)) return;
     seenTaf.add(key);
+    const normalized = normalizeTafDistance(
+      nome,
+      asString(t?.unidade) || 'rep',
+      asPositiveNumber(t?.minM),
+      asPositiveNumber(t?.minF),
+      avisos
+    );
     testes.push({
       id: `ai-taf-${stamp}-${idx}`,
       nome,
-      unidade: asString(t?.unidade) || 'rep',
-      minM: asPositiveNumber(t?.minM) ?? undefined,
-      minF: asPositiveNumber(t?.minF) ?? undefined,
+      unidade: normalized.unidade,
+      minM: normalized.minM ?? undefined,
+      minF: normalized.minF ?? undefined,
       higherIsBetter: t?.maiorMelhor !== false && t?.higherIsBetter !== false,
       detalhes: asString(t?.detalhes),
     });

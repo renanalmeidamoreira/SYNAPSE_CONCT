@@ -36,6 +36,7 @@ import { GuidedTour } from './GuidedTour';
 import {
   buildEditalExtractionPrompt,
   parseEditalExtraction,
+  formatTafValue,
 } from '../utils/editalExtraction';
 
 interface DashboardProps {
@@ -805,9 +806,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             <li key={t.id}>
                               {t.nome}
                               <span className="opacity-70">
-                                {' '}({t.minM !== undefined ? `M ${t.minM}` : 'M conferir no edital'}
+                                {' '}({t.minM !== undefined ? `M ${formatTafValue(t.minM, t.unidade || t.unit)}` : 'M conferir no edital'}
                                 {' · '}
-                                {t.minF !== undefined ? `F ${t.minF}` : 'F conferir no edital'})
+                                {t.minF !== undefined ? `F ${formatTafValue(t.minF, t.unidade || t.unit)}` : 'F conferir no edital'})
                               </span>
                             </li>
                           ))}

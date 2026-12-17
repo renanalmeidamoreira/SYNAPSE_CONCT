@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CourseData, TafGender, TafTestConfig } from '../types';
 import { Activity, CheckCircle2, XCircle, HelpCircle } from 'lucide-react';
+import { formatTafValue } from '../utils/editalExtraction';
 
 type MarkStatus = 'APTO' | 'INAPTO' | 'SEM MARCA' | 'SEM ÍNDICE';
 
@@ -147,7 +148,7 @@ export const TafView: React.FC<{ course?: CourseData }> = ({ course }) => {
                   </h5>
                   <span className="text-xs text-slate-600 dark:text-slate-400">
                     {limit !== undefined
-                      ? `${test.higherIsBetter ? 'Meta mínima' : 'Tempo máximo'}: ${limit}${unit}`
+                      ? `${test.higherIsBetter ? 'Meta mínima' : 'Tempo máximo'}: ${formatTafValue(limit, unit)}`
                       : 'Índice não extraído — confira no edital'}
                   </span>
                   {test.detalhes && (
@@ -162,7 +163,7 @@ export const TafView: React.FC<{ course?: CourseData }> = ({ course }) => {
                 <div className="flex items-center justify-between text-xs mb-1 font-mono">
                   <span className="text-slate-600 dark:text-slate-400">Sua marca:</span>
                   <span className="text-slate-800 dark:text-white font-bold">
-                    {value === null ? 'Não informado' : `${value}${unit}`}
+                    {value === null ? 'Não informado' : `${formatTafValue(value, unit)}`}
                   </span>
                 </div>
                 <input

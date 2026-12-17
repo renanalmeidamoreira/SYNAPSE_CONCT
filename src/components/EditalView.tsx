@@ -4,6 +4,7 @@ import {
   buildEditalExtractionPrompt,
   parseEditalExtraction,
   pesoRelativoPercentual,
+  formatTafValue,
 } from '../utils/editalExtraction';
 import { callGeminiAPI } from '../utils/gemini';
 import { extractTextFromPDF } from '../utils/pdfParser';
@@ -518,9 +519,9 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], 
                 >
                   <span className="font-bold text-slate-800 dark:text-white">{t.nome}</span>
                   <span className="font-mono text-slate-600 dark:text-slate-400">
-                    {t.minM !== undefined ? `M: ${t.minM}${t.unidade || t.unit || ''}` : 'M: conferir no edital'}
+                    {t.minM !== undefined ? `M: ${formatTafValue(t.minM, t.unidade || t.unit)}` : 'M: conferir no edital'}
                     {' · '}
-                    {t.minF !== undefined ? `F: ${t.minF}${t.unidade || t.unit || ''}` : 'F: conferir no edital'}
+                    {t.minF !== undefined ? `F: ${formatTafValue(t.minF, t.unidade || t.unit)}` : 'F: conferir no edital'}
                   </span>
                 </li>
               ))}
