@@ -7,6 +7,7 @@ import { FlashcardsView } from './FlashcardsView';
 import { CadernoView } from './CadernoView';
 import { TafView } from './TafView';
 import { PomodoroTimer } from './PomodoroTimer';
+import { StationTitle, StationBadge, StationCounters } from './StationTitle';
 import {
   ArrowLeft,
   FileText,
@@ -79,16 +80,20 @@ export const CourseView: React.FC<CourseViewProps> = ({
             </button>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold text-cyan-400 bg-cyan-950 border border-cyan-800/80 px-2 py-0.5 rounded-full uppercase">
-                  {course.banca || 'Banca Geral'}
-                </span>
+                <StationBadge tone="cyan">{course.banca || 'Banca Geral'}</StationBadge>
+                {(course.demoType === 'pcmg-teste' || /pr[ée]via/i.test(course.title)) && (
+                  <StationBadge>Prévia</StationBadge>
+                )}
                 <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 font-mono">
                   ID: {course.id}
                 </span>
               </div>
-              <h2 className="text-xl md:text-2xl font-extrabold text-slate-800 dark:text-white tracking-tight mt-1">
-                {course.title}
-              </h2>
+              <StationTitle title={course.title} size="lg" className="mt-1" />
+              <StationCounters
+                materials={totalMaterials}
+                questions={simulados.reduce((sum, sim) => sum + (sim.questoes?.length || 0), 0)}
+                className="mt-2"
+              />
             </div>
           </div>
 

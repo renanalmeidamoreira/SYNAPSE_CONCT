@@ -4,6 +4,7 @@ import { CourseData } from '../types';
 import { useAuth } from './AuthContext';
 import { btnPrimary, btnSecondary } from './ui';
 import { dedupeStations } from '../utils/stationDedupe';
+import { StationTitle, StationBadge, StationCounters, stationQuestionCount } from './StationTitle';
 import {
   StationDoc,
   approveStation,
@@ -177,16 +178,19 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
               key={station.id}
               className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 flex flex-col gap-2"
             >
-              <h3 className="font-bold text-sm text-slate-800 dark:text-white">
-                {station.title}
-              </h3>
+              <div className="flex items-start justify-between gap-2">
+                <StationTitle title={station.title} size="sm" />
+                {/pr[ée]via/i.test(station.title) && <StationBadge>Prévia</StationBadge>}
+              </div>
               <p className="text-xs text-slate-500">
                 {[station.banca, station.vagas ? `${station.vagas} vagas` : '']
                   .filter(Boolean)
                   .join(' · ') || 'Edital publicado'}
-                {' · '}
-                {station.materials?.length || 0} materiais
               </p>
+              <StationCounters
+                materials={station.materials?.length || 0}
+                questions={stationQuestionCount(station.questoes)}
+              />
               <button
                 onClick={() => onOpenStation(station)}
                 className={`${btnPrimary} mt-auto w-full`}
@@ -210,8 +214,8 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
                 key={course.id}
                 className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 p-3"
               >
-                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex-1 min-w-[160px]">
-                  {course.title}
+                <span className="flex-1 min-w-[160px]">
+                  <StationTitle title={course.title} size="sm" />
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
                   {effectiveStatus(course) === 'published' ? (
@@ -269,8 +273,8 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
                 key={station.id}
                 className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/40 p-3"
               >
-                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex-1 min-w-[160px]">
-                  {station.title}
+                <span className="flex-1 min-w-[160px]">
+                  <StationTitle title={station.title} size="sm" />
                   <span className="block font-normal text-slate-500">
                     por {station.authorEmail} · {station.materials?.length || 0} materiais
                   </span>

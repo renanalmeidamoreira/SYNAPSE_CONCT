@@ -33,6 +33,7 @@ import { openCoupledWindow } from '../utils/media';
 import { ModalShell, btnPrimary, btnSecondary, btnGhost } from './ui';
 import { dedupeStations, isProtectedPreview } from '../utils/stationDedupe';
 import { GuidedTour } from './GuidedTour';
+import { StationTitle, StationBadge, StationCounters, stationQuestionCount } from './StationTitle';
 import {
   buildEditalExtractionPrompt,
   parseEditalExtraction,
@@ -259,7 +260,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <section className="order-1 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 md:p-6">
               <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Continuar estudando</p>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white">{continueCourse.title}</h1>
+                <StationTitle title={continueCourse.title} size="lg" />
                 <button onClick={() => onOpenCourse(continueCourse.id)} className={btnPrimary}>
                   Continuar <ArrowRight className="h-4 w-4" />
                 </button>
@@ -359,13 +360,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="bg-white dark:bg-slate-900/80 border border-amber-300/70 dark:border-amber-800/70 hover:border-amber-500/50 rounded-2xl p-4 flex flex-col justify-between transition-all group shadow-xs">
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800">
-                  Prévia • base 04/2024
-                </span>
+                <StationBadge>Prévia · base 04/2024</StationBadge>
               </div>
-              <h3 className="text-sm font-bold text-slate-800 dark:text-white group-hover:text-indigo-500 transition-colors mb-1">
-                PC MG Investigador (prévia)
-              </h3>
+              <StationTitle title="PC MG Investigador — Prévia para o próximo edital" size="md" className="mb-1.5" />
+              {(() => {
+                const preview = visibleCourses.find((c) => c.demoType === 'pcmg-teste');
+                return preview ? (
+                  <StationCounters
+                    materials={preview.materials?.length || 0}
+                    questions={stationQuestionCount(preview.questoes)}
+                    className="mb-2"
+                  />
+                ) : null;
+              })()}
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
                 Preparação para o edital que vai sair, com base no edital anterior 04/2024. Matérias serão incluídas ou excluídas quando o novo edital sair.
               </p>
@@ -517,13 +524,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   {/* Top Badges */}
                   <div className="flex items-center justify-between gap-2 mb-4">
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold text-cyan-400 bg-cyan-950/80 border border-cyan-800/80 px-2.5 py-1 rounded-full uppercase">
+                      <span className="text-[11px] font-bold text-cyan-700 bg-cyan-50 border border-cyan-200 dark:text-cyan-300 dark:bg-cyan-950/80 dark:border-cyan-800/80 px-1.5 py-0.5 rounded-md uppercase leading-none">
                         {course.banca || 'Banca não informada'}
                       </span>
                       {(course.isDemo || course.id.startsWith('estacao-')) && (
-                        <span className="text-[10px] font-bold text-amber-700 bg-amber-100 border border-amber-300 dark:text-amber-300 dark:bg-amber-950/60 dark:border-amber-800 px-2 py-1 rounded-full uppercase">
+                        <StationBadge>
                           {course.demoType === 'pcmg-teste' ? 'Prévia' : 'Demonstração'}
-                        </span>
+                        </StationBadge>
                       )}
                     </div>
 
@@ -536,12 +543,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </div>
 
                   {/* Title */}
-                  <h3
+                  <div
                     onClick={() => onOpenCourse(course.id)}
-                    className="text-lg font-bold text-slate-800 dark:text-white group-hover:text-indigo-300 transition-colors cursor-pointer line-clamp-2 mb-3"
+                    className="cursor-pointer mb-2"
                   >
-                    {course.title}
-                  </h3>
+                    <StationTitle title={course.title} size="md" />
+                  </div>
+                  <StationCounters
+                    materials={totalMaterials}
+                    questions={stationQuestionCount(course.questoes)}
+                    className="mb-3"
+                  />
 
                   {/* Details Badges */}
                   <div className="space-y-2 mb-6 text-xs text-slate-800 dark:text-slate-300">
@@ -573,9 +585,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       <span className="text-slate-600 dark:text-slate-400">Materiais concluídos</span>
                       <span className="text-indigo-300 font-mono">{computedProgress}%</span>
                     </div>
-                    <div className="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden p-0.5 border border-slate-300 dark:border-slate-700/50">
+                    <div className="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-md overflow-hidden p-0.5 border border-slate-300 dark:border-slate-700/50">
                       <div
-                        className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 rounded-full transition-all duration-500"
+                        className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 rounded-sm transition-all duration-500"
                         style={{ width: `${computedProgress}%` }}
                       />
                     </div>
