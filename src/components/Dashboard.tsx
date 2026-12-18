@@ -33,7 +33,7 @@ import { openCoupledWindow } from '../utils/media';
 import { ModalShell, btnPrimary, btnSecondary, btnGhost } from './ui';
 import { dedupeStations, isProtectedPreview } from '../utils/stationDedupe';
 import { GuidedTour } from './GuidedTour';
-import { StationTitle, StationBadge, StationCounters, stationQuestionCount } from './StationTitle';
+import { StationTitle, StationBadge, BancaBadge, StationCounters, stationQuestionCount } from './StationTitle';
 import {
   buildEditalExtractionPrompt,
   parseEditalExtraction,
@@ -521,25 +521,25 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 className="group relative bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500/50 rounded-3xl p-6 transition-all duration-300 hover:shadow-xl hover:shadow-indigo-500/10 flex flex-col justify-between"
               >
                 <div>
-                  {/* Top Badges */}
-                  <div className="flex items-center justify-between gap-2 mb-4">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold text-cyan-700 bg-cyan-50 border border-cyan-200 dark:text-cyan-300 dark:bg-cyan-950/80 dark:border-cyan-800/80 px-1.5 py-0.5 rounded-md uppercase leading-none">
-                        {course.banca || 'Banca não informada'}
-                      </span>
-                      {(course.isDemo || course.id.startsWith('estacao-')) && (
+                  {/* Top Badges: selo da banca horizontal em largura total */}
+                  <div className="mb-4 space-y-2">
+                    <BancaBadge banca={course.banca} />
+                    <div className="flex items-center justify-between gap-2">
+                      {(course.isDemo || course.id.startsWith('estacao-')) ? (
                         <StationBadge>
                           {course.demoType === 'pcmg-teste' ? 'Prévia' : 'Demonstração'}
                         </StationBadge>
+                      ) : (
+                        <span />
                       )}
-                    </div>
 
-                    {/* Trash Button */}
-                    {!isGuest && (isSuperAdmin || !course.authorId || course.authorId === currentUserId) && (
-                    <div className="flex gap-1">
-                      <button onClick={(e) => handleEditClick(e, course)} className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-indigo-100 hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-indigo-500/10" title="Editar estação"><Edit3 className="w-3.5 h-3.5" /> Editar</button>
-                      {!isProtectedPreview(course) && <button onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(course.id); }} className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-rose-100 hover:text-rose-700 dark:text-slate-300 dark:hover:bg-rose-500/10" title="Excluir estação duplicada ou com erro"><Trash2 className="w-3.5 h-3.5" /> Excluir</button>}
-                    </div>)}
+                      {/* Trash Button */}
+                      {!isGuest && (isSuperAdmin || !course.authorId || course.authorId === currentUserId) && (
+                      <div className="flex shrink-0 gap-1">
+                        <button onClick={(e) => handleEditClick(e, course)} className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-indigo-100 hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-indigo-500/10" title="Editar estação"><Edit3 className="w-3.5 h-3.5" /> Editar</button>
+                        {!isProtectedPreview(course) && <button onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(course.id); }} className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-rose-100 hover:text-rose-700 dark:text-slate-300 dark:hover:bg-rose-500/10" title="Excluir estação duplicada ou com erro"><Trash2 className="w-3.5 h-3.5" /> Excluir</button>}
+                      </div>)}
+                    </div>
                   </div>
 
                   {/* Title */}

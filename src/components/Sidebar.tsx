@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { CourseData } from '../types';
+import { shortBancaLabel } from './StationTitle';
 import { useAuth } from './AuthContext';
 import { useTheme } from './ThemeProvider';
 import { isSuperAdminEmail } from '../lib/firebase';
@@ -298,8 +299,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   </div>
                   <p className="font-bold text-xs truncate leading-snug">{activeCourse.title}</p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    {activeCourse.banca || 'Banca Geral'} • {activeCourse.materials?.length || 0} materiais
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate" title={activeCourse.banca || undefined}>
+                    {shortBancaLabel(activeCourse.banca) || 'Banca Geral'} • {activeCourse.materials?.length || 0} materiais
                   </p>
                 </div>
               ) : (

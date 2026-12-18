@@ -71,9 +71,11 @@ export function StationTitle({
 export function StationBadge({
   children,
   tone = 'amber',
+  className = '',
 }: {
   children: React.ReactNode;
   tone?: 'amber' | 'cyan';
+  className?: string;
 }) {
   const tones = {
     amber:
@@ -82,9 +84,55 @@ export function StationBadge({
   } as const;
   return (
     <span
-      className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none ${tones[tone]}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none ${tones[tone]} ${className}`}
     >
       {children}
+    </span>
+  );
+}
+
+/**
+ * Rótulo curto da banca para o selo (pedido de Renan em 18/12/2026):
+ * texto longo como "FGV + ACADEPOL no edital anterior 04/2024 — banca
+ * do novo edital a confirmar" virava retângulo vertical com várias
+ * linhas. O selo mostra a forma curta; o texto completo fica no
+ * tooltip (title) e nos dados, sem alteração.
+ */
+export function shortBancaLabel(raw?: string | null): string {
+  const banca = (raw || '').replace(/\s+/g, ' ').trim();
+  if (!banca) return '';
+  if (/fgv/i.test(banca) && /acadepol/i.test(banca) && /anterior/i.test(banca)) {
+    return 'FGV + ACADEPOL · banca anterior · a confirmar';
+  }
+  if (banca.length <= 48) return banca;
+  const head = banca.split(/\s+[—–-]\s+/)[0].trim();
+  if (head.length >= 3 && head.length <= 48) return head;
+  return `${banca.slice(0, 47).trimEnd()}…`;
+}
+
+/**
+ * Selo da banca: horizontal, compacto e em largura total, em uma
+ * linha só (trunca com reticências se não couber, nunca empilha
+ * várias linhas num retângulo vertical).
+ */
+export function BancaBadge({
+  banca,
+  fallback = 'Banca não informada',
+  className = '',
+}: {
+  banca?: string | null;
+  fallback?: string;
+  className?: string;
+}) {
+  const full = (banca || '').trim();
+  return (
+    <span
+      title={full || fallback}
+      className={`flex w-full min-w-0 items-center rounded-md border border-cyan-200 bg-cyan-50 px-2 py-1 text-[10px] font-bold uppercase leading-tight text-cyan-700 dark:border-cyan-800/80 dark:bg-cyan-950/80 dark:text-cyan-300 ${className}`}
+    >
+      <span className="truncate whitespace-nowrap">
+        {shortBancaLabel(full) || fallback}
+      </span>
     </span>
   );
 }

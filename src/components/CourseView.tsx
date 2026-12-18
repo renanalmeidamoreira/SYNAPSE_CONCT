@@ -7,7 +7,7 @@ import { FlashcardsView } from './FlashcardsView';
 import { CadernoView } from './CadernoView';
 import { TafView } from './TafView';
 import { PomodoroTimer } from './PomodoroTimer';
-import { StationTitle, StationBadge, StationCounters } from './StationTitle';
+import { StationTitle, StationBadge, BancaBadge, StationCounters } from './StationTitle';
 import {
   ArrowLeft,
   FileText,
@@ -69,22 +69,22 @@ export const CourseView: React.FC<CourseViewProps> = ({
       {/* Top Navigation & Station Header */}
       <div className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xl">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 border-b border-slate-200 dark:border-slate-800 pb-4">
-          <div className="flex items-center gap-3">
+          <div className="flex w-full min-w-0 items-start gap-3">
             <button
               onClick={handleBack}
-              className="p-2.5 bg-slate-200 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 text-slate-800 dark:text-slate-200 rounded-2xl border border-slate-300 dark:border-slate-700 transition-all flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+              className="shrink-0 p-2.5 bg-slate-200 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 text-slate-800 dark:text-slate-200 rounded-2xl border border-slate-300 dark:border-slate-700 transition-all flex items-center gap-1.5 text-xs font-bold cursor-pointer"
               title="Voltar ao Painel de Estações"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Voltar</span>
             </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <StationBadge tone="cyan">{course.banca || 'Banca Geral'}</StationBadge>
+            <div className="min-w-0 flex-1">
+              <BancaBadge banca={course.banca} fallback="Banca Geral" />
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
                 {(course.demoType === 'pcmg-teste' || /pr[ée]via/i.test(course.title)) && (
                   <StationBadge>Prévia</StationBadge>
                 )}
-                <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 font-mono">
+                <span className="min-w-0 truncate text-[10px] font-semibold text-slate-600 dark:text-slate-400 font-mono">
                   ID: {course.id}
                 </span>
               </div>

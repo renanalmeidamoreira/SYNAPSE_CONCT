@@ -4,7 +4,7 @@ import { CourseData } from '../types';
 import { useAuth } from './AuthContext';
 import { btnPrimary, btnSecondary } from './ui';
 import { dedupeStations } from '../utils/stationDedupe';
-import { StationTitle, StationBadge, StationCounters, stationQuestionCount } from './StationTitle';
+import { StationTitle, StationBadge, StationCounters, stationQuestionCount, shortBancaLabel } from './StationTitle';
 import {
   StationDoc,
   approveStation,
@@ -182,8 +182,8 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
                 <StationTitle title={station.title} size="sm" />
                 {/pr[ée]via/i.test(station.title) && <StationBadge>Prévia</StationBadge>}
               </div>
-              <p className="text-xs text-slate-500">
-                {[station.banca, station.vagas ? `${station.vagas} vagas` : '']
+              <p className="truncate text-xs text-slate-500" title={station.banca || undefined}>
+                {[shortBancaLabel(station.banca), station.vagas ? `${station.vagas} vagas` : '']
                   .filter(Boolean)
                   .join(' · ') || 'Edital publicado'}
               </p>
