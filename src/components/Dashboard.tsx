@@ -43,6 +43,7 @@ import { openCoupledWindow } from '../utils/media';
 import { ModalShell, btnPrimary, btnSecondary, btnGhost } from './ui';
 import { dedupeStations, isProtectedPreview } from '../utils/stationDedupe';
 import { GuidedTour } from './GuidedTour';
+import { PlansPixSupport } from './PlansPixSupport';
 import { StationTitle, StationBadge, BancaBadge, StationCounters, stationQuestionCount } from './StationTitle';
 import {
   buildEditalExtractionPrompt,
@@ -667,6 +668,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
       )}
 
       </section>
+
+      <PlansPixSupport isSuperAdmin={isSuperAdmin} isGuest={isGuest} />
 
       {/* New Course Modal */}
       {showNewModal && (

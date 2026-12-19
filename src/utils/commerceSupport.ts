@@ -1,0 +1,187 @@
+/**
+ * Pix, suporte e biblioteca-base (19/12/2026) — estado honesto.
+ *
+ * Nenhuma chave Pix, QR ou recebedor vem no código: Renan ainda não
+ * escolheu qual Pix usar, e chave é dado dele. O super admin configura
+ * no aparelho (imagem do QR gerada no banco dele + copia-e-cola) e só
+ * então a tela de pagamento mostra o código. Pagamento NUNCA libera
+ * acesso sozinho: a intenção fica "aguardando confirmação" até Renan
+ * conferir o comprovante e confirmar manualmente.
+ *
+ * Suporte/comentário: ainda não há coleção/regra publicada nem envio
+ * automático de e-mail/WhatsApp (WhatsApp não está conectado). O
+ * registro fica neste aparelho, com resumo copiável e, se o e-mail de
+ * suporte estiver configurado, rascunho mailto — nada finge envio.
+ *
+ * Biblioteca-base: catálogo de METADADOS no SYNAPSE referenciando
+ * arquivo externo (Drive do Renan). Arquivo não é movido nem copiado
+ * para o Firestore; permissão de pasta não é alterada aqui.
+ */
+export interface SynapsePlan {
+  id: 'fundador' | 'ciclo-3' | 'ciclo-6' | 'ciclo-12';
+  nome: string;
+  valor: string;
+  valorNumerico: number;
+  detalhe: string;
+}
+
+export const SYNAPSE_PLANS: SynapsePlan[] = [
+  { id: 'fundador', nome: 'Fundador', valor: 'R$ 19,90', valorNumerico: 19.9, detalhe: 'Turma de validação, limite de 5 pessoas. Preço travado na renovação contínua.' },
+  { id: 'ciclo-3', nome: 'Ciclo 3 meses', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.' },
+  { id: 'ciclo-6', nome: 'Ciclo 6 meses', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.' },
+  { id: 'ciclo-12', nome: 'Ciclo anual', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.' },
+];
+
+export interface PixConfig {
+  /** Chave Pix de recebimento, configurada pelo super admin (nunca no código). */
+  chavePix?: string;
+  /** Cidade do recebedor como consta no banco (campo obrigatório do BR Code). */
+  cidadeRecebedor?: string;
+  /** Imagem do QR gerada no banco do Renan (data URL, só neste aparelho). */
+  qrImageDataUrl?: string;
+  /** Código Pix copia-e-cola gerado no banco do Renan. */
+  copiaECola?: string;
+  /** Nome do recebedor como aparece no banco, para o aluno conferir. */
+  recebedor?: string;
+  /** E-mail de suporte configurado pelo super admin. */
+  supportEmail?: string;
+}
+
+export interface PaymentIntent {
+  id: string;
+  planId: SynapsePlan['id'];
+  pagadorNome: string;
+  pagadorEmail: string;
+  comprovanteNome?: string;
+  observacao?: string;
+  status: 'aguardando-confirmacao';
+  createdAt: number;
+}
+
+export interface SupportRequest {
+  id: string;
+  categoria: 'duvida' | 'erro-material' | 'erro-questao' | 'pagamento' | 'outro';
+  contexto?: string;
+  mensagem: string;
+  status: 'preparada';
+  createdAt: number;
+}
+
+export interface LibraryEntry {
+  id: string;
+  titulo: string;
+  disciplina: string;
+  nivel?: string;
+  /** Link externo do arquivo (Drive do Renan ou fonte oficial). */
+  urlExterna: string;
+  origemLicenca: string;
+  createdAt: number;
+}
+
+const PIX_KEY = 'synapse_pix_config';
+const PAY_KEY = 'synapse_payment_intents';
+const SUP_KEY = 'synapse_support_requests';
+const LIB_KEY = 'synapse_library_catalog';
+
+function load<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export const loadPixConfig = (): PixConfig => load<PixConfig>(PIX_KEY, {});
+export function savePixConfig(cfg: PixConfig): PixConfig {
+  localStorage.setItem(PIX_KEY, JSON.stringify(cfg));
+  return cfg;
+}
+export const pixConfigured = (cfg: PixConfig) =>
+  Boolean(cfg.qrImageDataUrl || cfg.copiaECola || (cfg.chavePix && cfg.recebedor && cfg.cidadeRecebedor));
+
+/** Remove acentos e limita ao tamanho do campo EMV/BR Code. */
+function emvText(value: string, max: number): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().slice(0, max);
+}
+function emv(id: string, value: string): string {
+  return `${id}${String(value.length).padStart(2, '0')}${value}`;
+}
+/** CRC16-CCITT (polinômio 0x1021, inicial 0xFFFF), padrão do BR Code/Pix. */
+export function crc16Ccitt(payload: string): string {
+  let crc = 0xffff;
+  for (let i = 0; i < payload.length; i++) {
+    crc ^= payload.charCodeAt(i) << 8;
+    for (let bit = 0; bit < 8; bit++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+/**
+ * Gera o Pix copia-e-cola estático (BR Code) de um plano, com valor fixo.
+ * Só gera com chave + nome + cidade confirmados pelo super admin;
+ * nome/cidade nunca são inventados aqui.
+ */
+export function buildPixPayload(cfg: PixConfig, plan: SynapsePlan): string | null {
+  if (!cfg.chavePix?.trim() || !cfg.recebedor?.trim() || !cfg.cidadeRecebedor?.trim()) return null;
+  const merchantAccount = emv('00', 'br.gov.bcb.pix') + emv('01', cfg.chavePix.trim());
+  const txid = `SYNAPSE${plan.id.replace(/-/g, '').toUpperCase()}`.slice(0, 25);
+  const body =
+    emv('00', '01') +
+    emv('26', merchantAccount) +
+    emv('52', '0000') +
+    emv('53', '986') +
+    emv('54', plan.valorNumerico.toFixed(2)) +
+    emv('58', 'BR') +
+    emv('59', emvText(cfg.recebedor, 25)) +
+    emv('60', emvText(cfg.cidadeRecebedor, 15)) +
+    emv('62', emv('05', txid)) +
+    '6304';
+  return body + crc16Ccitt(body);
+}
+
+export const loadPaymentIntents = (): PaymentIntent[] => load<PaymentIntent[]>(PAY_KEY, []);
+export function savePaymentIntent(
+  input: Omit<PaymentIntent, 'id' | 'status' | 'createdAt'>
+): PaymentIntent {
+  const intent: PaymentIntent = {
+    ...input,
+    id: `pagamento-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    status: 'aguardando-confirmacao',
+    createdAt: Date.now(),
+  };
+  localStorage.setItem(PAY_KEY, JSON.stringify([intent, ...loadPaymentIntents()]));
+  return intent;
+}
+
+export const loadSupportRequests = (): SupportRequest[] => load<SupportRequest[]>(SUP_KEY, []);
+export function saveSupportRequest(
+  input: Omit<SupportRequest, 'id' | 'status' | 'createdAt'>
+): SupportRequest {
+  const req: SupportRequest = {
+    ...input,
+    id: `suporte-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    status: 'preparada',
+    createdAt: Date.now(),
+  };
+  localStorage.setItem(SUP_KEY, JSON.stringify([req, ...loadSupportRequests()]));
+  return req;
+}
+
+export const loadLibraryCatalog = (): LibraryEntry[] => load<LibraryEntry[]>(LIB_KEY, []);
+export function saveLibraryEntry(
+  input: Omit<LibraryEntry, 'id' | 'createdAt'>
+): LibraryEntry[] {
+  const entry: LibraryEntry = {
+    ...input,
+    id: `biblioteca-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    createdAt: Date.now(),
+  };
+  const list = [entry, ...loadLibraryCatalog()];
+  localStorage.setItem(LIB_KEY, JSON.stringify(list));
+  return list;
+}
+export function deleteLibraryEntry(id: string): LibraryEntry[] {
+  const list = loadLibraryCatalog().filter((e) => e.id !== id);
+  localStorage.setItem(LIB_KEY, JSON.stringify(list));
+  return list;
+}
