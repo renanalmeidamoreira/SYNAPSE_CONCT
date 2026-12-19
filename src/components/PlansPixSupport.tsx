@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Copy, LifeBuoy, Library, QrCode, Trash2 } from 'lucide-react';
 import {
   SYNAPSE_PLANS,
+  SYNAPSE_SALES_OPEN,
   loadPixConfig,
   savePixConfig,
   pixConfigured,
@@ -85,7 +86,7 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
         </div>
         <p className="text-xs text-slate-600 dark:text-slate-400">{plan.detalhe}</p>
 
-        {configured ? (
+        {configured && SYNAPSE_SALES_OPEN ? (
           <div className="rounded-2xl border-2 border-indigo-500/60 bg-white p-4 text-center space-y-2">
             <p className="text-xs font-black tracking-wide text-indigo-700">SYNAPSE · {plan.nome} · {plan.valor}</p>
             {cfg.qrImageDataUrl && (
@@ -100,7 +101,7 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
           </div>
         ) : (
           <p className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-3 text-xs text-amber-800 dark:text-amber-200">
-            Pagamento ainda não aberto: falta o administrador confirmar chave, nome e cidade do Pix exatamente como no banco. Nenhum valor é cobrado nesta tela por enquanto.
+            Pagamento ainda não aberto: a venda abre só com o domínio próprio do SYNAPSE. Nenhum valor é cobrado nesta tela por enquanto.
           </p>
         )}
 
@@ -111,7 +112,7 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
             <input className={inputCls} placeholder="Nome do arquivo do comprovante (opcional)" value={comprovante} onChange={(e) => setComprovante(e.target.value)} />
             <button
               className={`${btnPrimary} w-full`}
-              disabled={!configured || !nome.trim() || !email.trim()}
+              disabled={!SYNAPSE_SALES_OPEN || !configured || !nome.trim() || !email.trim()}
               onClick={() => {
                 const intent = savePaymentIntent({ planId, pagadorNome: nome.trim(), pagadorEmail: email.trim(), comprovanteNome: comprovante.trim() || undefined });
                 setPayMsg(`Registrado (${intent.id}). Acesso liberado só depois da conferência manual do comprovante.`);
@@ -127,6 +128,10 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
         {isSuperAdmin && (
           <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
             <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Super admin: configurar Pix (só neste aparelho)</p>
+            <p className="text-[11px] text-slate-500">
+              Link Pix do plano {plan.nome} já configurado ({plan.valor}), venda fechada até o domínio próprio:{' '}
+              <a className="font-bold text-indigo-600 dark:text-indigo-400 break-all" href={plan.pixLink} target="_blank" rel="noreferrer">{plan.pixLink}</a>
+            </p>
             <label className="block text-xs text-slate-600 dark:text-slate-400">
               Imagem do QR gerada no seu banco
               <input type="file" accept="image/*" className="mt-1 w-full text-xs" onChange={(e) => onQrFile(e.target.files?.[0])} />

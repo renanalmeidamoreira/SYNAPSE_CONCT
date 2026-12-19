@@ -23,13 +23,23 @@ export interface SynapsePlan {
   valor: string;
   valorNumerico: number;
   detalhe: string;
+  /** Link de cobrança Pix gerado no banco do Renan (valor fixo do plano). */
+  pixLink: string;
 }
 
+/**
+ * Venda FECHADA até o domínio próprio (decisão de Renan: comercializar só
+ * depois do domínio). Os links Pix já estão configurados por plano para
+ * teste do super admin, mas a tela do aluno mantém "pagamento ainda não
+ * aberto" e nenhum pagamento é aceito enquanto isto for false.
+ */
+export const SYNAPSE_SALES_OPEN = false;
+
 export const SYNAPSE_PLANS: SynapsePlan[] = [
-  { id: 'fundador', nome: 'Fundador', valor: 'R$ 19,90', valorNumerico: 19.9, detalhe: 'Turma de validação, limite de 5 pessoas. Preço travado na renovação contínua.' },
-  { id: 'ciclo-3', nome: 'Ciclo 3 meses', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.' },
-  { id: 'ciclo-6', nome: 'Ciclo 6 meses', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.' },
-  { id: 'ciclo-12', nome: 'Ciclo anual', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.' },
+  { id: 'fundador', nome: 'Fundador', valor: 'R$ 19,90', valorNumerico: 19.9, detalhe: 'Turma de validação, limite de 5 pessoas. Preço travado na renovação contínua.', pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270c1c-b292-4f52-8eba-f642ebb77e56' },
+  { id: 'ciclo-3', nome: 'Ciclo 3 meses', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.', pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270ccf-7891-4afb-9ad0-cd19124b514e' },
+  { id: 'ciclo-6', nome: 'Ciclo 6 meses', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.', pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270ccf-7891-4afb-9ad0-cd19124b514e' },
+  { id: 'ciclo-12', nome: 'Ciclo anual', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.', pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270ccf-7891-4afb-9ad0-cd19124b514e' },
 ];
 
 export interface PixConfig {
