@@ -54,12 +54,12 @@ export function StationTitle({
   return (
     <span className={`block min-w-0 ${className}`} title={title}>
       <span
-        className={`block font-extrabold leading-tight tracking-tight text-blue-600 dark:text-sky-400 ${sizeClasses[size]}`}
+        className={`block min-w-0 max-w-full break-words font-extrabold leading-tight tracking-tight text-blue-600 dark:text-sky-400 ${sizeClasses[size]}`}
       >
         {main}
       </span>
       {subtitle && (
-        <span className="mt-0.5 block truncate text-[11px] font-medium leading-snug text-slate-500 dark:text-slate-400">
+        <span className="mt-0.5 block max-w-full truncate text-[11px] font-medium leading-snug text-slate-500 dark:text-slate-400">
           {subtitle}
         </span>
       )}
@@ -84,7 +84,7 @@ export function StationBadge({
   } as const;
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none ${tones[tone]} ${className}`}
+      className={`inline-flex max-w-full items-center whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none ${tones[tone]} ${className}`}
     >
       {children}
     </span>
@@ -128,9 +128,9 @@ export function BancaBadge({
   return (
     <span
       title={full || fallback}
-      className={`flex w-full min-w-0 items-center rounded-md border border-cyan-200 bg-cyan-50 px-2 py-1 text-[10px] font-bold uppercase leading-tight text-cyan-700 dark:border-cyan-800/80 dark:bg-cyan-950/80 dark:text-cyan-300 ${className}`}
+      className={`flex w-full min-w-0 max-w-full items-center overflow-hidden rounded-md border border-cyan-200 bg-cyan-50 px-2 py-1 text-[10px] font-bold uppercase leading-tight text-cyan-700 dark:border-cyan-800/80 dark:bg-cyan-950/80 dark:text-cyan-300 ${className}`}
     >
-      <span className="truncate whitespace-nowrap">
+      <span className="min-w-0 max-w-full truncate whitespace-nowrap">
         {shortBancaLabel(full) || fallback}
       </span>
     </span>

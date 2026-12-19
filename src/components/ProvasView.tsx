@@ -3,6 +3,7 @@ import { CourseData, SimuladoItem, ExamQuestion } from '../types';
 import { ManualSimuladoModal } from './ManualSimuladoModal';
 import { callGeminiAPI } from '../utils/gemini';
 import { MarkdownText } from './MarkdownText';
+import { buildSimuladoFgv2024, SIMULADO_FGV2024_ID } from '../utils/simuladoFgv2024';
 import {
   FileCheck,
   Award,
@@ -23,17 +24,32 @@ interface ProvasViewProps {
   course: CourseData;
   simulados: SimuladoItem[];
   onUpdateSimulados: (updated: SimuladoItem[]) => void;
+  /** Abre a aba Prova Comentada da estação (comentário completo Q1–Q10). */
+  onOpenProvaComentada?: () => void;
 }
+
+// Imagens oficiais da Q1/Q16 resolvidas pelo id da questão, sempre do
+// bundle atual: o simulado salvo no aparelho/conta pode guardar uma
+// referência antiga (ou nenhuma) e a imagem sumia no celular.
+const FGV_IMAGENS: Record<string, { src: string; alt: string; legenda?: string }> = {};
+buildSimuladoFgv2024().questoes.forEach((q) => {
+  if (q.imagem) FGV_IMAGENS[q.id] = q.imagem;
+});
 
 export const ProvasView: React.FC<ProvasViewProps> = ({
   course,
   simulados,
   onUpdateSimulados,
+  onOpenProvaComentada,
 }) => {
   const [activeExam, setActiveExam] = useState<SimuladoItem | null>(null);
   const [userAnswers, setUserAnswers] = useState<Record<string, number>>({});
   const [examSubmitted, setExamSubmitted] = useState(false);
   const [examScore, setExamScore] = useState<number | null>(null);
+  const [examStartedAt, setExamStartedAt] = useState<number | null>(null);
+  const [examElapsedSec, setExamElapsedSec] = useState<number | null>(null);
+  const [resultFilter, setResultFilter] = useState<'todas' | 'erros'>('todas');
+  const [resultDiscipline, setResultDiscipline] = useState<string>('todas');
 
   // AI Generator Modal
   const [showAiModal, setShowAiModal] = useState(false);
@@ -49,6 +65,10 @@ export const ProvasView: React.FC<ProvasViewProps> = ({
     setUserAnswers({});
     setExamSubmitted(false);
     setExamScore(null);
+    setExamStartedAt(Date.now());
+    setExamElapsedSec(null);
+    setResultFilter('todas');
+    setResultDiscipline('todas');
   };
 
   const handleSelectAnswer = (qId: string, optIdx: number) => {
@@ -79,6 +99,7 @@ export const ProvasView: React.FC<ProvasViewProps> = ({
       corrigiveis.length > 0 ? Math.round((correct / corrigiveis.length) * 100) : null;
     setExamScore(scorePercent);
     setExamSubmitted(true);
+    if (examStartedAt) setExamElapsedSec(Math.round((Date.now() - examStartedAt) / 1000));
 
     const updated = simulados.map((s) => {
       if (s.id === activeExam.id) {
@@ -328,6 +349,35 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
   ).length;
   const activeAnuladas = activeExam ? activeExam.questoes.length - activeCorrigiveis.length : 0;
 
+  // Resultado comentado (só depois do envio): acertos por disciplina e
+  // filtros da correção. Gabarito é o já cadastrado (oficial no FGV
+  // 2024); comentário completo só existe para Q1–Q10 (piloto).
+  const resultByDiscipline: Record<string, { correct: number; total: number }> = {};
+  if (activeExam && examSubmitted) {
+    activeCorrigiveis.forEach((q) => {
+      const m = q.materia || 'Geral';
+      resultByDiscipline[m] = resultByDiscipline[m] || { correct: 0, total: 0 };
+      resultByDiscipline[m].total++;
+      if (userAnswers[q.id] === q.respostaCorreta) resultByDiscipline[m].correct++;
+    });
+  }
+  const resultCorrect = Object.values(resultByDiscipline).reduce((a, d) => a + d.correct, 0);
+  const visibleQuestions = activeExam
+    ? activeExam.questoes
+        .map((q, idx) => ({ q, idx }))
+        .filter(({ q }) => {
+          if (!examSubmitted) return true;
+          if (resultDiscipline !== 'todas' && (q.materia || 'Geral') !== resultDiscipline) return false;
+          if (resultFilter === 'erros') {
+            const anulada = !!q.anulada || q.respostaCorreta === null || q.respostaCorreta === undefined;
+            return !anulada && userAnswers[q.id] !== q.respostaCorreta;
+          }
+          return true;
+        })
+    : [];
+  const formatElapsed = (sec: number) =>
+    `${Math.floor(sec / 60)}min ${String(sec % 60).padStart(2, '0')}s`;
+
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       {/* Header Banner */}
@@ -342,17 +392,17 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <button
             onClick={() => setShowManualModal(true)}
-            className="flex items-center gap-2 bg-slate-200 dark:bg-slate-800 hover:bg-indigo-600 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs px-4 py-2.5 rounded-2xl transition-all border border-slate-300 dark:border-slate-700"
+            className="flex min-w-0 flex-1 items-center justify-center gap-2 bg-slate-200 dark:bg-slate-800 hover:bg-indigo-600 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs px-4 py-2.5 rounded-2xl transition-all border border-slate-300 dark:border-slate-700 sm:flex-none"
           >
             <Plus className="w-4 h-4" />
             <span>Novo Simulado Manual</span>
           </button>
           <button
             onClick={() => setShowAiModal(true)}
-            className="flex items-center gap-2 bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-slate-800 dark:text-white font-bold text-xs px-4 py-2.5 rounded-2xl shadow-lg shadow-indigo-500/20 transition-all"
+            className="flex min-w-0 flex-1 items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-slate-800 dark:text-white font-bold text-xs px-4 py-2.5 rounded-2xl shadow-lg shadow-indigo-500/20 transition-all sm:flex-none"
           >
             <Sparkles className="w-4 h-4 text-amber-300" />
             <span>Gerar Simulado com IA</span>
@@ -408,7 +458,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
             className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 flex flex-col justify-between hover:border-slate-300 dark:border-slate-700 transition-all"
           >
             <div>
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2.5 py-0.5 rounded-full uppercase">
                   {sim.questoes.length} Questões
                 </span>
@@ -478,7 +528,77 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
 
             {/* Questions List */}
             <div className="space-y-6 max-h-[60vh] overflow-y-auto pr-2">
-              {activeExam.questoes.map((q, idx) => {
+              {examSubmitted && (
+                <div className="p-5 bg-slate-50 dark:bg-slate-950 border border-indigo-300 dark:border-indigo-800 rounded-2xl space-y-3">
+                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                    <span className="text-2xl font-extrabold text-cyan-500 dark:text-cyan-400 font-mono">
+                      {examScore !== null ? `${examScore}%` : '—'}
+                    </span>
+                    <span className="text-xs font-bold text-slate-800 dark:text-white">
+                      {resultCorrect} de {activeCorrigiveis.length} acertos
+                      {activeAnuladas > 0 && ` • ${activeAnuladas} anulada(s) fora da correção (ponto para todos)`}
+                    </span>
+                    {examElapsedSec !== null && (
+                      <span className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" /> Tempo: {formatElapsed(examElapsedSec)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="space-y-1.5">
+                    {Object.entries(resultByDiscipline).map(([materia, d]) => (
+                      <div key={materia} className="flex items-center gap-2 text-[11px]">
+                        <span className="w-36 shrink-0 truncate font-semibold text-slate-700 dark:text-slate-300">{materia}</span>
+                        <span className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                          <span
+                            className="block h-full rounded-full bg-indigo-500"
+                            style={{ width: `${d.total ? Math.round((d.correct / d.total) * 100) : 0}%` }}
+                          />
+                        </span>
+                        <span className="w-14 shrink-0 text-right font-mono text-slate-600 dark:text-slate-400">
+                          {d.correct}/{d.total}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Correção questão a questão abaixo: sua resposta × gabarito.
+                    {activeExam.id === SIMULADO_FGV2024_ID &&
+                      ' Comentário completo disponível para Q1–Q10 na Prova Comentada; Q11–Q70 em produção.'}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(['todas', 'erros'] as const).map((f) => (
+                      <button
+                        key={f}
+                        onClick={() => setResultFilter(f)}
+                        className={`text-[11px] font-bold px-3 py-1.5 rounded-full border transition-all ${
+                          resultFilter === f
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        {f === 'todas' ? 'Todas as questões' : 'Só os erros'}
+                      </button>
+                    ))}
+                    <select
+                      value={resultDiscipline}
+                      onChange={(e) => setResultDiscipline(e.target.value)}
+                      className="max-w-full text-[11px] font-bold px-3 py-1.5 rounded-full border bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700"
+                      aria-label="Filtrar correção por disciplina"
+                    >
+                      <option value="todas">Todas as disciplinas</option>
+                      {Object.keys(resultByDiscipline).map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+              {examSubmitted && visibleQuestions.length === 0 && (
+                <p className="text-xs text-center text-slate-600 dark:text-slate-400 py-4">
+                  Nenhuma questão neste filtro.
+                </p>
+              )}
+              {visibleQuestions.map(({ q, idx }) => {
                 const selectedOption = userAnswers[q.id];
                 const isAnulada = !!q.anulada || q.respostaCorreta === null || q.respostaCorreta === undefined;
                 const isCorrect = !isAnulada && selectedOption === q.respostaCorreta;
@@ -521,17 +641,17 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                       {q.enunciado}
                     </p>
 
-                    {q.imagem && (
+                    {(FGV_IMAGENS[q.id] || q.imagem) && (
                       <figure className="mx-auto w-full max-w-md">
                         <img
-                          src={q.imagem.src}
-                          alt={q.imagem.alt}
-                          loading="lazy"
+                          src={(FGV_IMAGENS[q.id] || q.imagem)!.src}
+                          alt={(FGV_IMAGENS[q.id] || q.imagem)!.alt}
+                          loading="eager"
                           className="mx-auto h-auto w-auto max-w-full rounded-xl border border-slate-200 bg-white object-contain dark:border-slate-700"
                         />
-                        {q.imagem.legenda && (
+                        {(FGV_IMAGENS[q.id] || q.imagem)!.legenda && (
                           <figcaption className="mt-1.5 text-center text-[11px] text-slate-500 dark:text-slate-400">
-                            {q.imagem.legenda}
+                            {(FGV_IMAGENS[q.id] || q.imagem)!.legenda}
                           </figcaption>
                         )}
                       </figure>
@@ -585,7 +705,39 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                         <span className="font-bold text-indigo-300 flex items-center gap-1">
                           <BookOpen className="w-3.5 h-3.5" /> {isAnulada ? 'Questão anulada — ponto para todos, fora da correção:' : 'Gabarito Comentado:'}
                         </span>
+                        {!isAnulada && (
+                          <p className="text-slate-700 dark:text-slate-300">
+                            Sua resposta:{' '}
+                            <strong>
+                              {selectedOption !== undefined
+                                ? `alternativa ${String.fromCharCode(65 + selectedOption)}`
+                                : 'sem resposta'}
+                            </strong>
+                            {' • '}Gabarito:{' '}
+                            <strong>alternativa {String.fromCharCode(65 + (q.respostaCorreta as number))}</strong>
+                          </p>
+                        )}
                         <MarkdownText text={q.explicacao} className="text-slate-600 dark:text-slate-400" />
+                        {activeExam.id === SIMULADO_FGV2024_ID && !isAnulada && (
+                          idx < 10 ? (
+                            onOpenProvaComentada && (
+                              <button
+                                onClick={() => {
+                                  setActiveExam(null);
+                                  onOpenProvaComentada();
+                                }}
+                                className="mt-1 inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] px-3 py-1.5 rounded-full transition-all"
+                              >
+                                <BookOpen className="w-3.5 h-3.5" />
+                                Comentário completo na Prova Comentada (Q1–Q10)
+                              </button>
+                            )
+                          ) : (
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Comentário completo em produção — por enquanto, vale o gabarito oficial acima.
+                            </p>
+                          )
+                        )}
                       </div>
                     )}
                   </div>

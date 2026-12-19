@@ -4,6 +4,23 @@
 @custom-variant swat (&:where([data-theme="swat"], [data-theme="swat"] *));
 @custom-variant pink (&:where([data-theme="pink"], [data-theme="pink"] *));
 
+/* Overflow mobile (19/12/2026): a página nunca rola na horizontal.
+   Rolagem lateral só contida, dentro de barras de abas/chips/tabelas. */
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+img,
+iframe,
+video,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+
 /* Theme CSS Variables & Architectural Styling */
 :root {
   --synapse-bg: #f8fafc;

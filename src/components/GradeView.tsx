@@ -487,21 +487,21 @@ export const GradeView: React.FC<GradeViewProps> = ({
       {/* Search, Filter & Block Action Bar */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-3xl shadow-xl">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+          <div className="relative min-w-0 max-w-full flex-1 sm:flex-none">
             <Search className="w-4 h-4 text-slate-500 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Buscar mídias ou blocos..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-white placeholder-slate-500 pl-9 pr-3 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 w-48 sm:w-60"
+              className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-white placeholder-slate-500 pl-9 pr-3 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full min-w-0 sm:w-60"
             />
           </div>
 
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
-            className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-300 px-3 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+            className="max-w-full min-w-0 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-300 px-3 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
           >
             <option value="all">Todas as Mídias</option>
             <option value="link">Vídeos & Links (YouTube/Web)</option>
@@ -535,10 +535,10 @@ export const GradeView: React.FC<GradeViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setShowManageDisciplinesModal(true)}
-            className="flex items-center justify-center gap-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold px-3.5 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 transition-all"
+            className="flex min-w-0 flex-1 items-center justify-center gap-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold px-3.5 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 transition-all sm:flex-none"
             title="Gerenciar, editar e excluir disciplinas desta estação"
           >
             <FolderPlus className="w-4 h-4 text-cyan-400" />
@@ -546,7 +546,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
           </button>
           <button
             onClick={openAddModalWithDefaults}
-            className="flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-lg shadow-indigo-500/20 transition-all"
+            className="flex min-w-0 flex-1 items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-lg shadow-indigo-500/20 transition-all sm:flex-none"
           >
             <Plus className="w-4 h-4" />
             <span>Cadastrar Material</span>
@@ -557,7 +557,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
       {/* Filtro por disciplina: chips com contagem; tocar de novo no ativo limpa */}
       {disciplineFilterOptions.length > 1 && (
         <div
-          className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none"
+          className="flex max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 scrollbar-none"
           role="group"
           aria-label="Filtrar por disciplina"
         >
@@ -700,7 +700,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
                             <select
                               value={item.category || 'Sem disciplina'}
                               onChange={(e) => handleMoveCategory(item.id, e.target.value)}
-                              className="bg-slate-100 dark:bg-slate-900 text-[10px] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-0.5 max-w-[140px] truncate"
+                              className="bg-slate-100 dark:bg-slate-900 text-[10px] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-0.5 min-w-0 max-w-[110px] sm:max-w-[140px] truncate"
                               title="Mover para outra disciplina"
                             >
                               {currentDisciplines.map((d) => (

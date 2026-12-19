@@ -3,6 +3,9 @@ import { CourseData, MaterialItem, SimuladoItem, Flashcard } from '../types';
 import { EditalView } from './EditalView';
 import { GradeView } from './GradeView';
 import { ProvasView } from './ProvasView';
+import { ProvaComentadaView } from './ProvaComentadaView';
+import { MindMapView } from './MindMapView';
+import { StationProgress } from './StationProgress';
 import { FlashcardsView } from './FlashcardsView';
 import { CadernoView } from './CadernoView';
 import { TafView } from './TafView';
@@ -13,6 +16,8 @@ import {
   FileText,
   PlaySquare,
   FileCheck2,
+  BookOpenCheck,
+  Network,
   Layers,
   BookOpen,
   Activity,
@@ -51,7 +56,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
 }) => {
   const [globalSearch, setGlobalSearch] = useState('');
   const [activeTab, setActiveTab] = useState<
-    'edital' | 'grade' | 'provas' | 'flashcards' | 'caderno' | 'taf' | 'pomodoro'
+    'edital' | 'grade' | 'provas' | 'prova-comentada' | 'mapa' | 'flashcards' | 'caderno' | 'taf' | 'pomodoro'
   >('edital');
 
   const handleBack = () => {
@@ -65,9 +70,9 @@ export const CourseView: React.FC<CourseViewProps> = ({
   const progressPercent = totalMaterials > 0 ? Math.round((completedMaterials / totalMaterials) * 100) : 0;
 
   return (
-    <div id="course-view" className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6">
+    <div id="course-view" className="w-full min-w-0 max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6">
       {/* Top Navigation & Station Header */}
-      <div className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xl">
+      <div className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl min-w-0">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 border-b border-slate-200 dark:border-slate-800 pb-4">
           <div className="flex w-full min-w-0 items-start gap-3">
             <button
@@ -84,7 +89,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
                 {(course.demoType === 'pcmg-teste' || /pr[ée]via/i.test(course.title)) && (
                   <StationBadge>Prévia</StationBadge>
                 )}
-                <span className="min-w-0 truncate text-[10px] font-semibold text-slate-600 dark:text-slate-400 font-mono">
+                <span className="min-w-0 max-w-full flex-1 truncate text-[10px] font-semibold text-slate-600 dark:text-slate-400 font-mono">
                   ID: {course.id}
                 </span>
               </div>
@@ -108,6 +113,8 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </div>
         </div>
 
+        <StationProgress course={course} simulados={simulados} flashcards={flashcards} />
+
                 <div className="mb-4">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -126,10 +133,10 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </div>
         </div>
         {/* Tab Navigation Menu */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+        <div className="flex max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 scrollbar-none">
           <button
             onClick={() => setActiveTab('grade')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'grade'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
                 : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
@@ -141,7 +148,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
 
           <button
             onClick={() => setActiveTab('edital')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'edital'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
                 : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
@@ -153,7 +160,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
 
           <button
             onClick={() => setActiveTab('provas')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'provas'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
                 : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
@@ -164,8 +171,32 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </button>
 
           <button
+            onClick={() => setActiveTab('prova-comentada')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
+              activeTab === 'prova-comentada'
+                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
+            }`}
+          >
+            <BookOpenCheck className="w-4 h-4" />
+            <span>Prova Comentada</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('mapa')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
+              activeTab === 'mapa'
+                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
+            }`}
+          >
+            <Network className="w-4 h-4" />
+            <span>Mapa Mental</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('flashcards')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'flashcards'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
                 : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
@@ -177,7 +208,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
 
           <button
             onClick={() => setActiveTab('caderno')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'caderno'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
                 : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
@@ -189,7 +220,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
 
           <button
             onClick={() => setActiveTab('taf')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'taf'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
                 : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
@@ -201,7 +232,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
 
           <button
             onClick={() => setActiveTab('pomodoro')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'pomodoro'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
                 : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
@@ -233,7 +264,16 @@ export const CourseView: React.FC<CourseViewProps> = ({
           course={course}
           simulados={simulados}
           onUpdateSimulados={onUpdateSimulados}
+          onOpenProvaComentada={() => setActiveTab('prova-comentada')}
         />
+      )}
+
+      {activeTab === 'prova-comentada' && (
+        <ProvaComentadaView course={course} onOpenMedia={onOpenMedia} />
+      )}
+
+      {activeTab === 'mapa' && (
+        <MindMapView course={course} onOpenMedia={onOpenMedia} />
       )}
 
       {activeTab === 'flashcards' && (

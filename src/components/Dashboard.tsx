@@ -26,7 +26,17 @@ import {
   FileText,
   CheckCircle2,
   Edit3,
+  Hammer,
+  Send,
+  Copy,
 } from 'lucide-react';
+import {
+  loadStationRequests,
+  saveStationRequest,
+  deleteStationRequest,
+  stationRequestSummary,
+  type StationRequestDraft,
+} from '../utils/stationRequests';
 import { ConcursosSearch, ConcursoResult } from './ConcursosSearch';
 import { callGeminiAPI } from '../utils/gemini';
 import { openCoupledWindow } from '../utils/media';
@@ -83,6 +93,22 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [extractedTextPreview, setExtractedTextPreview] = useState('');
   const [extractError, setExtractError] = useState('');
   const [step, setStep] = useState<'initial' | 'review'>('initial');
+  // Dois caminhos de estação (19/12/2026): aluno cria a própria ou
+  // solicita a criação. Solicitação hoje é rascunho honesto neste
+  // aparelho (fila no servidor depende de decisão do Renan).
+  const [creationPath, setCreationPath] = useState<'choose' | 'self' | 'request'>('choose');
+  const [requestForm, setRequestForm] = useState({
+    concurso: '',
+    cargo: '',
+    banca: '',
+    editalUrl: '',
+    disciplinas: '',
+    observacoes: '',
+  });
+  const [stationRequests, setStationRequests] = useState<StationRequestDraft[]>(() =>
+    loadStationRequests()
+  );
+  const [requestFeedback, setRequestFeedback] = useState('');
   
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   // Fechamento Fase 1 (13/12/2026): demonstrações genéricas fora do
@@ -139,6 +165,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
     setExtractError('');
     setStep('initial');
     setIsExtracting(false);
+    setCreationPath('choose');
+    setRequestFeedback('');
   };
 
   const handleEditClick = (e: React.MouseEvent, course: CourseData) => {
@@ -149,6 +177,36 @@ export const Dashboard: React.FC<DashboardProps> = ({
     setNewVagas(course.vagas || '');
     setShowNewModal(true);
     setStep('initial');
+    setCreationPath('self');
+  };
+
+  const handleSaveStationRequest = () => {
+    if (!requestForm.concurso.trim() || !requestForm.cargo.trim()) {
+      setRequestFeedback('Informe pelo menos o concurso/órgão e o cargo.');
+      return;
+    }
+    const draft = saveStationRequest({
+      concurso: requestForm.concurso.trim(),
+      cargo: requestForm.cargo.trim(),
+      banca: requestForm.banca.trim() || undefined,
+      editalUrl: requestForm.editalUrl.trim() || undefined,
+      disciplinas: requestForm.disciplinas.trim() || undefined,
+      observacoes: requestForm.observacoes.trim() || undefined,
+    });
+    setStationRequests(loadStationRequests());
+    setRequestForm({ concurso: '', cargo: '', banca: '', editalUrl: '', disciplinas: '', observacoes: '' });
+    setRequestFeedback(
+      `Solicitação preparada neste aparelho (${draft.concurso} · ${draft.cargo}). A fila de criação ainda não abriu no servidor: copie o resumo abaixo e envie ao Renan.`
+    );
+  };
+
+  const handleCopyStationRequest = async (draft: StationRequestDraft) => {
+    try {
+      await navigator.clipboard.writeText(stationRequestSummary(draft));
+      setRequestFeedback('Resumo copiado. É só colar e enviar ao Renan.');
+    } catch {
+      setRequestFeedback('Não foi possível copiar automaticamente neste aparelho.');
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -618,10 +676,132 @@ export const Dashboard: React.FC<DashboardProps> = ({
               {editCourseId ? 'Editar Estação' : 'Criar Nova Estação'}
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 mb-6">
-              {editCourseId ? 'Edite as informações do cartão de acesso.' : 'Importe o edital (PDF) ou defina o nome manualmente.'}
+              {editCourseId
+                ? 'Edite as informações do cartão de acesso.'
+                : creationPath === 'choose'
+                  ? 'Escolha como a sua estação nasce.'
+                  : creationPath === 'request'
+                    ? 'Conte o concurso e o cargo. A gente organiza a criação para você.'
+                    : 'Importe o edital (PDF) ou defina o nome manualmente.'}
             </p>
-            
-            {step === 'initial' && !editCourseId && (
+
+            {!editCourseId && creationPath === 'choose' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-2">
+                <button
+                  type="button"
+                  onClick={() => setCreationPath('self')}
+                  className="min-w-0 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-4 text-left hover:border-indigo-500 transition-all"
+                >
+                  <Hammer className="w-6 h-6 text-indigo-500 mb-2" />
+                  <span className="block text-sm font-bold text-slate-800 dark:text-white">Eu mesmo crio</span>
+                  <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">
+                    Importo o edital ou monto manualmente, confiro a grade e já começo.
+                    Nasce em rascunho, só meu; publicar no catálogo passa pela aprovação do Renan.
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreationPath('request')}
+                  className="min-w-0 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-4 text-left hover:border-indigo-500 transition-all"
+                >
+                  <Send className="w-6 h-6 text-indigo-500 mb-2" />
+                  <span className="block text-sm font-bold text-slate-800 dark:text-white">Solicitar criação</span>
+                  <span className="mt-1 block text-xs text-slate-600 dark:text-slate-400">
+                    Informo concurso e cargo e a criação é organizada para mim, com
+                    material original ou os links da plataforma que já comprei.
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {!editCourseId && creationPath === 'request' && (
+              <div className="mb-2 space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setCreationPath('choose')}
+                  className="text-xs font-bold text-indigo-600 dark:text-indigo-300"
+                >
+                  ← Voltar aos caminhos
+                </button>
+                {(
+                  [
+                    ['concurso', 'Concurso / órgão *', 'Ex.: Polícia Civil de Minas Gerais'],
+                    ['cargo', 'Cargo *', 'Ex.: Investigador de Polícia I'],
+                    ['banca', 'Banca (se já definida)', 'Ex.: FGV'],
+                    ['editalUrl', 'Link do edital na fonte oficial', 'Cole o link do órgão ou da banca'],
+                    ['disciplinas', 'Disciplinas que mais precisa', 'Ex.: Direito Penal, Medicina Legal'],
+                    ['observacoes', 'Observações', 'Já tem plataforma comprada? Qual?'],
+                  ] as const
+                ).map(([field, label, placeholder]) => (
+                  <label key={field} className="block">
+                    <span className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">{label}</span>
+                    <input
+                      value={requestForm[field]}
+                      onChange={(e) => setRequestForm((f) => ({ ...f, [field]: e.target.value }))}
+                      placeholder={placeholder}
+                      className="w-full min-w-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-800 dark:text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </label>
+                ))}
+                <button type="button" onClick={handleSaveStationRequest} className={`${btnPrimary} w-full`}>
+                  <Send className="w-4 h-4" /> Preparar solicitação
+                </button>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Sendo direto: a fila de criação ainda não abriu no servidor. Sua
+                  solicitação fica preparada neste aparelho, com resumo pronto para
+                  copiar e enviar ao Renan — nada fica fingindo que já entrou numa fila.
+                </p>
+                {requestFeedback && (
+                  <p className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 p-3 text-xs text-emerald-800 dark:text-emerald-300">
+                    {requestFeedback}
+                  </p>
+                )}
+                {stationRequests.length > 0 && (
+                  <ul className="space-y-2">
+                    {stationRequests.map((draft) => (
+                      <li
+                        key={draft.id}
+                        className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 p-3"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-xs font-bold text-slate-800 dark:text-white">
+                            {draft.concurso} · {draft.cargo}
+                          </span>
+                          <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                            Preparada neste aparelho · aguardando abertura da fila
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyStationRequest(draft)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                        >
+                          <Copy className="w-3.5 h-3.5" /> Copiar resumo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStationRequests(deleteStationRequest(draft.id))}
+                          className="shrink-0 rounded-lg px-2 py-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400"
+                          aria-label={`Excluir solicitação ${draft.concurso} ${draft.cargo}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {step === 'initial' && !editCourseId && creationPath === 'self' && (
+              <>
+              <button
+                type="button"
+                onClick={() => setCreationPath('choose')}
+                className="mb-3 text-xs font-bold text-indigo-600 dark:text-indigo-300"
+              >
+                ← Voltar aos caminhos
+              </button>
               <div className="mb-6 bg-slate-50 dark:bg-slate-950 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-6 text-center">
                 <Upload className="w-8 h-8 text-indigo-600 dark:text-indigo-400 mx-auto mb-3" />
                 <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-1">Importar Edital (PDF)</h4>
@@ -676,8 +856,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </button>
                 )}
               </div>
+              </>
             )}
-            
+
+            {(editCourseId || creationPath === 'self') && (
             <form onSubmit={handleSubmitNew} className="space-y-4">
               {step === 'review' && extractedData && (
                 <div className="mb-4 p-4 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 rounded-xl max-h-64 overflow-y-auto">
@@ -891,6 +1073,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </button>
               </div>
             </form>
+            )}
           </div>
         </ModalShell>
       )}

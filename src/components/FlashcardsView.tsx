@@ -289,7 +289,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl">
         <div className="flex flex-wrap items-center gap-2 flex-1">
           {/* Search Input */}
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative min-w-0 flex-1 basis-full sm:basis-auto sm:min-w-[200px]">
             <Search className="w-4 h-4 text-slate-500 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -353,7 +353,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-sm mx-auto mb-6">
             Não há flashcards criados ainda. Crie novos manualmente ou deixe a IA do Gemini gerar para você.
           </p>
-          <div className="flex justify-center gap-4">
+          <div className="flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center sm:gap-4">
             <button
               onClick={() => setShowAddModal(true)}
               className="flex items-center gap-2 bg-slate-200 dark:bg-slate-800 hover:bg-indigo-600 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold px-6 py-3 rounded-xl transition-all"

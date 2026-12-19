@@ -9,6 +9,24 @@ import {
 } from '../utils/media';
 import { getEditalDownloadUrl } from '../utils/editalLinks';
 
+/**
+ * Asset estático do próprio SYNAPSE (ex.: PDF da Prova Comentada em
+ * public/): caminho da mesma origem, sem host. Só PDF local entra;
+ * qualquer outra coisa continua seguindo a regra de fonte externa.
+ */
+function isLocalPdfPath(rawUrl: string | undefined | null): boolean {
+  if (!rawUrl) return false;
+  const u = rawUrl.trim();
+  // Blob criado pelo próprio app (ex.: PDF da Prova Comentada).
+  if (u.startsWith('blob:')) return true;
+  return (
+    u.startsWith('/') &&
+    !u.startsWith('//') &&
+    !u.includes('\\') &&
+    /\.pdf(?:[?#].*)?$/i.test(u)
+  );
+}
+
 interface ExternalSourceWindowProps {
   title: string;
   url?: string;
@@ -35,7 +53,7 @@ export const ExternalSourceWindow: React.FC<ExternalSourceWindowProps> = ({
   onSaveNotes,
   onBack,
 }) => {
-  const initialUrl = (material?.url && isHttpUrl(material.url) ? material.url.trim() : url || '').trim();
+  const initialUrl = (material?.url && (isHttpUrl(material.url) || isLocalPdfPath(material.url)) ? material.url.trim() : url || '').trim();
   const [currentUrl, setCurrentUrl] = useState(initialUrl);
   const [inputUrl, setInputUrl] = useState(initialUrl);
   const [pageTitle, setPageTitle] = useState(title);
@@ -65,14 +83,17 @@ export const ExternalSourceWindow: React.FC<ExternalSourceWindowProps> = ({
           : null;
       if (focusEmbed) return focusEmbed;
     }
+    if (isLocalPdfPath(currentUrl)) return currentUrl;
     return currentUrl ? extractEmbedUrl(currentUrl, material?.partnerId || '2608811') : null;
   }, [currentUrl, initialUrl, material, textContent]);
 
-  const externalUrl = isHttpUrl(currentUrl) ? currentUrl : embedUrl;
+  const isLocalPdf = isLocalPdfPath(currentUrl);
+  const externalUrl = isHttpUrl(currentUrl) || isLocalPdf ? currentUrl : embedUrl;
   // Download direto só de PDF em domínio oficial reconhecível, sem proxy:
   // o navegador baixa da própria fonte.
   const pdfDownloadUrl = getEditalDownloadUrl({ linkOficial: currentUrl });
   const provider = useMemo(() => {
+    if (isLocalPdfPath(currentUrl)) return 'SYNAPSE · arquivo da estação';
     try {
       return new URL(currentUrl).hostname.replace(/^www\./, '');
     } catch {
@@ -128,6 +149,7 @@ export const ExternalSourceWindow: React.FC<ExternalSourceWindowProps> = ({
           </p>
         </div>
 
+        {!isLocalPdf && (
         <form onSubmit={handleNavigate} className="hidden md:block flex-1 max-w-md">
           <input
             type="text"
@@ -138,6 +160,7 @@ export const ExternalSourceWindow: React.FC<ExternalSourceWindowProps> = ({
             className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-slate-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </form>
+        )}
 
         {embedUrl && (
           <button
@@ -202,7 +225,7 @@ export const ExternalSourceWindow: React.FC<ExternalSourceWindowProps> = ({
               key={`external-frame-${iframeKey}`}
               src={embedUrl}
               title={pageTitle}
-              sandbox={embedSandbox(embedUrl)}
+              sandbox={isLocalPdf ? undefined : embedSandbox(embedUrl)}
               referrerPolicy="strict-origin-when-cross-origin"
               allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
               allowFullScreen
