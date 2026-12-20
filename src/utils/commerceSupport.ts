@@ -26,7 +26,8 @@ export interface SynapsePlan {
   valorNumerico: number;
   detalhe: string;
   /** Link de cobrança Pix gerado no banco do Renan (valor fixo do plano). */
-  pixLink: string;
+  /** Ausente enquanto Renan não gerar o link daquele valor no banco dele. */
+  pixLink?: string;
 }
 
 /**
@@ -37,10 +38,11 @@ export interface SynapsePlan {
  */
 export const SYNAPSE_SALES_OPEN = false;
 
+/** Preços ajustados por Renan em 20/12/2026: 3 meses R$ 29,90; 6 meses R$ 39,90; anual R$ 49,90. */
 export const SYNAPSE_PLANS: SynapsePlan[] = [
   { id: 'fundador', nome: 'Fundador', valor: 'R$ 19,90', valorNumerico: 19.9, detalhe: 'Turma de validação, limite de 5 pessoas. Preço travado na renovação contínua.', pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270c1c-b292-4f52-8eba-f642ebb77e56' },
-  { id: 'ciclo-3', nome: 'Ciclo 3 meses', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.', pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270ccf-7891-4afb-9ad0-cd19124b514e' },
-  { id: 'ciclo-6', nome: 'Ciclo 6 meses', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.', pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270ccf-7891-4afb-9ad0-cd19124b514e' },
+  { id: 'ciclo-3', nome: 'Ciclo 3 meses', valor: 'R$ 29,90', valorNumerico: 29.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.' },
+  { id: 'ciclo-6', nome: 'Ciclo 6 meses', valor: 'R$ 39,90', valorNumerico: 39.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.' },
   { id: 'ciclo-12', nome: 'Ciclo anual', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.', pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270ccf-7891-4afb-9ad0-cd19124b514e' },
 ];
 

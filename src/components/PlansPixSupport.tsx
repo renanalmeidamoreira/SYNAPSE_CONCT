@@ -135,7 +135,7 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
         <details className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
           <summary className="cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200">Termos e reembolso (rascunho para aprovação)</summary>
           <div className="mt-2 space-y-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-            <p>Planos: Fundador R$ 19,90 (limite de 5 pessoas, preço travado na renovação contínua) e ciclos de 3, 6 e 12 meses a R$ 49,90 no total do ciclo. Pagamento somente via Pix, com conferência manual do comprovante antes da liberação do acesso.</p>
+            <p>Planos: Fundador R$ 19,90 (limite de 5 pessoas, preço travado na renovação contínua) e ciclo de 3 meses R$ 29,90, 6 meses R$ 39,90 e anual R$ 49,90, sempre no total do ciclo. Pagamento somente via Pix, com conferência manual do comprovante antes da liberação do acesso.</p>
             <p>Reembolso: até 7 dias da compra, conforme o Código de Defesa do Consumidor para compra online. Depois desse prazo, a regra proposta é análise caso a caso quando o serviço não tiver sido prestado — texto final aguardando aprovação.</p>
             <p>Privacidade: progresso de estudo é privado do aluno; dados de cadastro e pagamento são usados só para operar a conta e o suporte, conforme a LGPD.</p>
             <p>Suporte: resposta em até 1 dia útil, fora do horário de serviço. Este texto é rascunho e só vale depois de aprovado e publicado com a abertura da venda.</p>
@@ -145,10 +145,16 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
         {isSuperAdmin && (
           <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
             <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Super admin: configurar Pix (só neste aparelho)</p>
-            <p className="text-[11px] text-slate-500">
-              Link Pix do plano {plan.nome} já configurado ({plan.valor}), venda fechada até o domínio próprio:{' '}
-              <a className="font-bold text-indigo-600 dark:text-indigo-400 break-all" href={plan.pixLink} target="_blank" rel="noreferrer">{plan.pixLink}</a>
-            </p>
+            {plan.pixLink ? (
+              <p className="text-[11px] text-slate-500">
+                Link Pix do plano {plan.nome} já configurado ({plan.valor}), venda fechada até o domínio próprio:{' '}
+                <a className="font-bold text-indigo-600 dark:text-indigo-400 break-all" href={plan.pixLink} target="_blank" rel="noreferrer">{plan.pixLink}</a>
+              </p>
+            ) : (
+              <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                Link Pix do plano {plan.nome} ({plan.valor}) ainda não gerado no banco. Gere no Nubank do mesmo jeito dos outros e configure aqui; até lá, este plano fica sem link Pix.
+              </p>
+            )}
             <label className="block text-xs text-slate-600 dark:text-slate-400">
               Imagem do QR gerada no seu banco
               <input type="file" accept="image/*" className="mt-1 w-full text-xs" onChange={(e) => onQrFile(e.target.files?.[0])} />

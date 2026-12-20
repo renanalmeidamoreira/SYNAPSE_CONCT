@@ -230,9 +230,14 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && isValidStationWrite()
         && request.resource.data.id == stationId
-        && request.resource.data.authorId == request.auth.uid
-        && request.resource.data.authorEmail.lower() == tokenEmail()
-        && (request.resource.data.status in ['draft', 'pending'] || isSuperAdmin());
+        && (
+          (request.resource.data.authorId == request.auth.uid
+            && request.resource.data.authorEmail.lower() == tokenEmail()
+            && (request.resource.data.status in ['draft', 'pending'] || isSuperAdmin()))
+          // Aprovação de solicitação: super admin cria o RASCUNHO em
+          // nome do aluno solicitante (nunca publicada direto por ele).
+          || (isSuperAdmin() && request.resource.data.status == 'draft')
+        );
 
       // Autor edita a própria estação, mas nunca se publica sozinho nem
       // troca de autor; super admin aprova (pending -> published),
@@ -251,6 +256,45 @@ service cloud.firestore {
 
       allow delete: if isSuperAdmin()
         || (isSelf(resource.data.authorId) && resource.data.status != 'published');
+    }
+
+
+    // Fila de solicitação de estação + biblioteca-base + suporte
+    // (preparado em 20/12/2026 e aprovado por Renan em 20/12/2026
+    // para publicação no banco nomeado — editar este arquivo não
+    // muda o banco; a publicação é no Firebase Console/CLI).
+    // Publicar libera: aluno conectado cria/lê a própria solicitação,
+    // super admin lê a fila e muda status, catálogo da biblioteca é
+    // lido por cadastrado e escrito só pelo super admin, e suporte
+    // grava a mensagem do aluno para o super admin ler.
+    match /stationRequests/{requestId} {
+      allow get, list: if isSuperAdmin() || isSelf(resource.data.authorId);
+      allow create: if isAuthenticated()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.authorEmail.lower() == tokenEmail()
+        && request.resource.data.status == 'recebida'
+        && isShortString(request.resource.data.concurso, 200)
+        && isShortString(request.resource.data.cargo, 200)
+        && request.resource.data.createdAt is number;
+      allow update: if isSuperAdmin()
+        || (isSelf(resource.data.authorId)
+            && request.resource.data.status == resource.data.status
+            && request.resource.data.authorId == resource.data.authorId);
+      allow delete: if isSuperAdmin() || isSelf(resource.data.authorId);
+    }
+
+    match /library/{entryId} {
+      allow get, list: if isAuthenticated();
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+    match /supportRequests/{supportId} {
+      allow get, list: if isSuperAdmin() || isSelf(resource.data.authorId);
+      allow create: if isAuthenticated()
+        && request.resource.data.authorId == request.auth.uid
+        && isShortString(request.resource.data.mensagem, 4000)
+        && request.resource.data.createdAt is number;
+      allow update, delete: if isSuperAdmin();
     }
 
     // Qualquer outra coleção/documento (inclui o antigo test/connection):
