@@ -24,7 +24,6 @@ import { CourseData, MaterialItem } from '../types';
  * original continua disponível como saída (abrir/baixar).
  */
 
-const PILOTO_PDF_URL = '/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q1-q10.pdf';
 const PILOTO_TITULO = 'Prova Comentada · FGV 2024 · Q1–Q10';
 
 interface ProvaComentadaViewProps {
@@ -100,6 +99,7 @@ const PilotoReader: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [numPages, setNumPages] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState<string | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -117,6 +117,9 @@ const PilotoReader: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         const bin = atob(b64);
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        // PDF original a partir dos mesmos bytes (o arquivo público não
+        // vai no repositório; link fixo cairia na página inicial).
+        setPdfUrl(URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })));
         const doc = await pdfjs.getDocument({ data: bytes }).promise;
         if (cancelled) return;
         setPdf(doc);
@@ -193,7 +196,7 @@ const PilotoReader: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
       <div className="mt-4 flex min-w-0 flex-wrap gap-2">
         <a
-          href={PILOTO_PDF_URL}
+          href={pdfUrl ?? undefined}
           target="_blank"
           rel="noreferrer"
           className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:flex-none"
@@ -202,7 +205,7 @@ const PilotoReader: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           Abrir PDF original
         </a>
         <a
-          href={PILOTO_PDF_URL}
+          href={pdfUrl ?? undefined}
           download="prova-comentada-fgv-2024-q1-q10.pdf"
           className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:flex-none"
         >
