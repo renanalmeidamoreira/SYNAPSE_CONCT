@@ -61,15 +61,53 @@ export interface PixConfig {
   supportEmail?: string;
 }
 
+export const PIX_RECEBEDOR = 'Renan de Almeida Moreira';
+
+export type ReceiptCheck = 'confere' | 'diverge' | 'nao-deu-para-ler';
+
 export interface PaymentIntent {
   id: string;
   planId: SynapsePlan['id'];
   pagadorNome: string;
   pagadorEmail: string;
   comprovanteNome?: string;
+  /** Dados lidos/informados do comprovante, para conferência assistida. */
+  valorComprovante?: number;
+  dataHoraComprovante?: string;
+  recebedorComprovante?: string;
+  check?: ReceiptCheck;
+  checkDetalhe?: string;
   observacao?: string;
   status: 'aguardando-confirmacao';
   createdAt: number;
+}
+
+const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * Conferência ASSISTIDA do comprovante: compara valor e recebedor
+ * informados/lidos com o plano. Nunca libera acesso sozinha —
+ * comprovante pode ser editado; a liberação é confirmação do Renan.
+ */
+export function checkReceipt(
+  plan: SynapsePlan,
+  input: { valor?: number; recebedor?: string }
+): { check: ReceiptCheck; detalhe: string } {
+  const motivos: string[] = [];
+  let lido = false;
+  if (typeof input.valor === 'number' && Number.isFinite(input.valor)) {
+    lido = true;
+    if (Math.abs(input.valor - plan.valorNumerico) > 0.005)
+      motivos.push(`valor R$ ${input.valor.toFixed(2).replace('.', ',')} difere do plano ${plan.valor}`);
+  }
+  if (input.recebedor?.trim()) {
+    lido = true;
+    if (!norm(input.recebedor).includes(norm(PIX_RECEBEDOR)))
+      motivos.push(`recebedor "${input.recebedor.trim()}" difere de ${PIX_RECEBEDOR}`);
+  }
+  if (!lido) return { check: 'nao-deu-para-ler', detalhe: 'Não deu para ler valor/recebedor do comprovante; conferir na imagem.' };
+  if (motivos.length) return { check: 'diverge', detalhe: motivos.join('; ') };
+  return { check: 'confere', detalhe: `Valor e recebedor conferem com ${plan.nome} (${plan.valor}).` };
 }
 
 export interface SupportRequest {

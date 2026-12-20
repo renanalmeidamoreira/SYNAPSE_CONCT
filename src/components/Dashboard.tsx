@@ -745,7 +745,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </section>
       )}
 
-      <PlansPixSupport isSuperAdmin={isSuperAdmin} isGuest={isGuest} />
+      <PlansPixSupport isSuperAdmin={isSuperAdmin} isGuest={isGuest} currentUserId={currentUserId} currentUserEmail={currentUserEmail} />
 
       {/* New Course Modal */}
       {showNewModal && (

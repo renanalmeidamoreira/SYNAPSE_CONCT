@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import QRCode from 'react-qr-code';
+import { addDoc, collection, doc, getDocs, updateDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { Copy, LifeBuoy, Library, QrCode, Trash2 } from 'lucide-react';
 import {
   SYNAPSE_PLANS,
@@ -12,8 +15,11 @@ import {
   loadLibraryCatalog,
   saveLibraryEntry,
   deleteLibraryEntry,
+  PIX_RECEBEDOR,
+  checkReceipt,
   type PixConfig,
   type LibraryEntry,
+  type ReceiptCheck,
 } from '../utils/commerceSupport';
 import { btnPrimary, btnSecondary } from './ui';
 
@@ -27,15 +33,23 @@ const cardCls =
  * Sem chave no código: QR/copia-e-cola só aparecem depois que o super
  * admin configura o Pix dele. Pagamento não libera acesso sozinho.
  */
-export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boolean }> = ({
-  isSuperAdmin = false,
-  isGuest = false,
-}) => {
+export const PlansPixSupport: React.FC<{
+  isSuperAdmin?: boolean;
+  isGuest?: boolean;
+  currentUserId?: string;
+  currentUserEmail?: string;
+}> = ({ isSuperAdmin = false, isGuest = false, currentUserId, currentUserEmail }) => {
   const [cfg, setCfg] = useState<PixConfig>(() => loadPixConfig());
   const [planId, setPlanId] = useState(SYNAPSE_PLANS[0].id);
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [comprovante, setComprovante] = useState('');
+  const [receiptPreview, setReceiptPreview] = useState('');
+  const [receiptValor, setReceiptValor] = useState('');
+  const [receiptDataHora, setReceiptDataHora] = useState('');
+  const [receiptRecebedor, setReceiptRecebedor] = useState('');
+  const [receiptCheck, setReceiptCheck] = useState<{ check: ReceiptCheck; detalhe: string } | null>(null);
+  const [serverPayments, setServerPayments] = useState<Array<{ id: string; mensagem: string; status?: string }>>([]);
   const [payMsg, setPayMsg] = useState('');
   const [categoria, setCategoria] = useState<'duvida' | 'erro-material' | 'erro-questao' | 'pagamento' | 'outro'>('duvida');
   const [contexto, setContexto] = useState('');
@@ -73,6 +87,55 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
     reader.readAsDataURL(file);
   };
 
+  const runCheck = (valorTxt: string, recebedor: string) => {
+    const valor = valorTxt ? Number(valorTxt.replace(/[^0-9,.-]/g, '').replace('.', '').replace(',', '.')) : undefined;
+    const result = checkReceipt(plan, { valor, recebedor });
+    setReceiptCheck(result);
+    return { valor, result };
+  };
+
+  // Comprovante: PDF é lido aqui no aparelho (pdf.js local, nada sai
+  // para serviço externo); imagem ganha prévia e campos para conferir.
+  // OCR de imagem seria pesado demais para a leveza do SYNAPSE.
+  const onReceiptFile = async (file?: File) => {
+    if (!file) return;
+    setComprovante(file.name);
+    setReceiptPreview(file.type.startsWith('image/') ? URL.createObjectURL(file) : '');
+    if (file.type !== 'application/pdf') {
+      setReceiptCheck({ check: 'nao-deu-para-ler', detalhe: 'Imagem do comprovante anexada para conferência visual; confira valor, data/hora e recebedor nos campos abaixo.' });
+      return;
+    }
+    try {
+      const pdfjs = await import('pdfjs-dist');
+      const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+      pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+      const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+      let text = '';
+      for (let i = 1; i <= Math.min(pdf.numPages, 3); i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        text += content.items.map((it: any) => it.str || '').join(' ') + ' ';
+      }
+      const amounts = [...text.matchAll(/R\$\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2})/g)].map((m) => m[1]);
+      const chosen = amounts.find((a) => Math.abs(Number(a.replace('.', '').replace(',', '.')) - plan.valorNumerico) < 0.005) || amounts[0] || '';
+      const recebedor = text.toLowerCase().includes('renan de almeida moreira') ? PIX_RECEBEDOR : '';
+      const dataMatch = text.match(/(\d{2}\/\d{2}\/\d{4})[^0-9]*(\d{2}:\d{2})/);
+      if (chosen) setReceiptValor(chosen);
+      if (recebedor) setReceiptRecebedor(recebedor);
+      if (dataMatch) setReceiptDataHora(`${dataMatch[1]} ${dataMatch[2]}`);
+      runCheck(chosen, recebedor);
+    } catch {
+      setReceiptCheck({ check: 'nao-deu-para-ler', detalhe: 'Não consegui ler o PDF do comprovante neste aparelho; confira nos campos abaixo.' });
+    }
+  };
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    getDocs(collection(db, 'supportRequests'))
+      .then((snap) => setServerPayments(snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })).filter((d: any) => d.categoria === 'pagamento')))
+      .catch(() => setServerPayments([]));
+  }, [isSuperAdmin]);
+
   return (
     <section className="order-8 grid grid-cols-1 lg:grid-cols-3 gap-3.5">
       {/* Planos + Pix */}
@@ -94,14 +157,27 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
         </div>
         <p className="text-xs text-slate-600 dark:text-slate-400">{plan.detalhe}</p>
 
-        {configured && SYNAPSE_SALES_OPEN ? (
-          <div className="rounded-2xl border-2 border-indigo-500/60 bg-white p-4 text-center space-y-2">
+        {plan.pixLink ? (
+          <div className="rounded-2xl border-2 border-indigo-500/60 bg-white p-4 text-center space-y-2 min-w-0">
             <p className="text-xs font-black tracking-wide text-indigo-700">SYNAPSE · {plan.nome} · {plan.valor}</p>
-            {cfg.qrImageDataUrl && (
-              <img src={cfg.qrImageDataUrl} alt="QR code Pix configurado pelo administrador" className="mx-auto max-w-[220px] w-full" />
+            <div className="mx-auto w-[200px] max-w-full bg-white p-2">
+              <QRCode value={plan.pixLink} size={184} style={{ width: '100%', height: 'auto' }} />
+            </div>
+            <p className="text-xs text-slate-700">Recebedor: <strong>{PIX_RECEBEDOR}</strong> · {plan.valor}</p>
+            <p className="text-[11px] text-slate-500 break-all">{plan.pixLink}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button className={btnSecondary} onClick={() => copy(plan.pixLink!, setPayMsg)}>
+                <Copy className="w-4 h-4" /> Copiar link
+              </button>
+              <a className={`${btnSecondary} text-center`} href={plan.pixLink} target="_blank" rel="noreferrer">Abrir pagamento</a>
+            </div>
+            {!SYNAPSE_SALES_OPEN && (
+              <p className="rounded-xl bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800">
+                Abertura oficial da venda é com o domínio próprio do SYNAPSE. Se pagar agora, guarde o
+                comprovante: o acesso só é liberado após a confirmação manual do Renan.
+              </p>
             )}
-            {cfg.recebedor && <p className="text-xs text-slate-700">Confira o recebedor no banco: <strong>{cfg.recebedor}</strong></p>}
-            {copiaECola && (
+            {copiaECola && SYNAPSE_SALES_OPEN && (
               <button className={`${btnSecondary} w-full`} onClick={() => copy(copiaECola, setPayMsg)}>
                 <Copy className="w-4 h-4" /> Copiar código Pix
               </button>
@@ -109,7 +185,7 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
           </div>
         ) : (
           <p className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-3 text-xs text-amber-800 dark:text-amber-200">
-            Pagamento ainda não aberto: a venda abre só com o domínio próprio do SYNAPSE. Nenhum valor é cobrado nesta tela por enquanto.
+            Link Pix deste plano ainda não configurado.
           </p>
         )}
 
@@ -117,18 +193,53 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
           <div className="space-y-2">
             <input className={inputCls} placeholder="Seu nome (quem pagou)" value={nome} onChange={(e) => setNome(e.target.value)} />
             <input className={inputCls} placeholder="Seu e-mail de cadastro" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <input className={inputCls} placeholder="Nome do arquivo do comprovante (opcional)" value={comprovante} onChange={(e) => setComprovante(e.target.value)} />
+            <label className="block text-xs text-slate-600 dark:text-slate-400">
+              Comprovante do Pix (imagem ou PDF)
+              <input type="file" accept="image/*,application/pdf" className="mt-1 w-full text-xs" onChange={(e) => void onReceiptFile(e.target.files?.[0])} />
+            </label>
+            {receiptPreview && <img src={receiptPreview} alt="Prévia do comprovante enviado" className="w-full max-w-[260px] mx-auto rounded-xl border border-slate-200" />}
+            {comprovante && <p className="text-[11px] text-slate-500 break-all">Arquivo: {comprovante}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <input className={inputCls} placeholder={`Valor no comprovante (ex.: ${plan.valor.replace('R$ ', '')})`} value={receiptValor} onChange={(e) => { setReceiptValor(e.target.value); runCheck(e.target.value, receiptRecebedor); }} />
+              <input className={inputCls} placeholder="Data/hora do pagamento" value={receiptDataHora} onChange={(e) => setReceiptDataHora(e.target.value)} />
+            </div>
+            <input className={inputCls} placeholder="Recebedor no comprovante" value={receiptRecebedor} onChange={(e) => { setReceiptRecebedor(e.target.value); runCheck(receiptValor, e.target.value); }} />
+            {receiptCheck && (
+              <p className={`rounded-xl border p-2 text-[11px] ${receiptCheck.check === 'confere' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : receiptCheck.check === 'diverge' ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
+                Check do comprovante: <strong>{receiptCheck.check === 'confere' ? 'confere' : receiptCheck.check === 'diverge' ? 'diverge' : 'não deu para ler'}</strong> — {receiptCheck.detalhe} A liberação continua sendo confirmação manual do Renan.
+              </p>
+            )}
             <button
               className={`${btnPrimary} w-full`}
-              disabled={!SYNAPSE_SALES_OPEN || !configured || !nome.trim() || !email.trim()}
-              onClick={() => {
-                const intent = savePaymentIntent({ planId, pagadorNome: nome.trim(), pagadorEmail: email.trim(), comprovanteNome: comprovante.trim() || undefined });
-                setPayMsg(`Registrado (${intent.id}). Acesso liberado só depois da conferência manual do comprovante.`);
+              disabled={!nome.trim() || !email.trim()}
+              onClick={async () => {
+                const { valor, result } = runCheck(receiptValor, receiptRecebedor);
+                const intent = savePaymentIntent({
+                  planId, pagadorNome: nome.trim(), pagadorEmail: email.trim(),
+                  comprovanteNome: comprovante.trim() || undefined,
+                  valorComprovante: valor, dataHoraComprovante: receiptDataHora.trim() || undefined,
+                  recebedorComprovante: receiptRecebedor.trim() || undefined,
+                  check: result.check, checkDetalhe: result.detalhe,
+                });
+                const resumo = `Pagamento Pix para conferência\nPlano: ${plan.nome} (${plan.valor})\nPagador: ${nome.trim()} <${email.trim()}>\nComprovante: ${comprovante || 'não anexado'} (arquivo fica com o aluno)\nValor informado: ${receiptValor || '-'} · Data/hora: ${receiptDataHora || '-'} · Recebedor: ${receiptRecebedor || '-'}\nCheck assistido: ${result.check} — ${result.detalhe}\nRegistro local: ${intent.id}`;
+                if (currentUserId) {
+                  try {
+                    await addDoc(collection(db, 'supportRequests'), {
+                      authorId: currentUserId, authorEmail: currentUserEmail || email.trim(),
+                      categoria: 'pagamento', contexto: `Plano ${plan.nome}`, mensagem: resumo.slice(0, 3900),
+                      status: 'aguardando-confirmacao', createdAt: Date.now(),
+                    });
+                    setPayMsg('Registrado e enviado para conferência do Renan. Acesso liberado só depois da confirmação manual dele.');
+                    return;
+                  } catch { /* cai para o registro local honesto abaixo */ }
+                }
+                void copy(resumo, () => undefined);
+                setPayMsg('Registrado neste aparelho e resumo copiado para enviar ao suporte. Guarde o comprovante; liberação só após confirmação manual.');
               }}
             >
-              Já paguei, registrar para conferência
+              Já paguei, enviar para conferência
             </button>
-            <p className="text-[11px] text-slate-500">O registro fica neste aparelho até a fila no servidor abrir; guarde o comprovante.</p>
+            <p className="text-[11px] text-slate-500">O arquivo do comprovante não é enviado para serviço externo; vão só os dados conferidos acima. Guarde o comprovante original.</p>
           </div>
         )}
         {payMsg && <p className="text-xs text-emerald-700 dark:text-emerald-300">{payMsg}</p>}
@@ -154,6 +265,24 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
               <p className="text-[11px] text-amber-700 dark:text-amber-300">
                 Link Pix do plano {plan.nome} ({plan.valor}) ainda não gerado no banco. Gere no Nubank do mesmo jeito dos outros e configure aqui; até lá, este plano fica sem link Pix.
               </p>
+            )}
+            {serverPayments.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Pagamentos aguardando sua conferência</p>
+                {serverPayments.map((pay) => (
+                  <div key={pay.id} className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+                    <pre className="whitespace-pre-wrap break-words text-[11px] text-slate-600 dark:text-slate-400">{pay.mensagem}</pre>
+                    <p className="text-[11px] text-slate-500">Status: {pay.status || 'aguardando-confirmacao'}</p>
+                    {pay.status !== 'confirmado-manual' && (
+                      <button className={`${btnSecondary} w-full`} onClick={async () => {
+                        await updateDoc(doc(db, 'supportRequests', pay.id), { status: 'confirmado-manual' });
+                        setServerPayments((list) => list.map((x) => x.id === pay.id ? { ...x, status: 'confirmado-manual' } : x));
+                        setPayMsg('Pagamento marcado como confirmado. Libere o acesso do aluno manualmente.');
+                      }}>Confirmar conferência (um toque)</button>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
             <label className="block text-xs text-slate-600 dark:text-slate-400">
               Imagem do QR gerada no seu banco
