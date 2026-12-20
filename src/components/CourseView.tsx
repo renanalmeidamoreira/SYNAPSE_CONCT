@@ -281,7 +281,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
       )}
 
       {activeTab === 'mapa' && (
-        <MindMapView course={course} onOpenMedia={onOpenMedia} />
+        <MindMapView course={course} onOpenMedia={onOpenMedia} isGuest={isGuest} />
       )}
 
       {activeTab === 'flashcards' && (

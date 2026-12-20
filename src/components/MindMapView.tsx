@@ -10,9 +10,13 @@ import {
   Plus,
   Trash2,
   Upload,
+  Sparkles,
+  Loader2,
+  Save,
 } from 'lucide-react';
 import type { CourseData, MaterialItem } from '../types';
 import { openCoupledWindow } from '../utils/media';
+import { callGeminiAPI } from '../utils/gemini';
 
 /**
  * Mapa mental da estação (visual, 20/12/2026 — pedido de Renan no teste
@@ -50,6 +54,24 @@ function loadCustom(courseId: string): CustomNode[] {
   } catch {
     return [];
   }
+}
+
+interface AiMapCache {
+  nodes: CustomNode[];
+  generatedAt: number;
+  fingerprint: string;
+  sourceCount: number;
+}
+const aiCacheKey = (courseId: string, discipline: string) =>
+  `synapse_mindmap_ai_${courseId}_${discipline.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')}`;
+function loadAiCache(courseId: string, discipline: string): AiMapCache | null {
+  try {
+    const raw = localStorage.getItem(aiCacheKey(courseId, discipline));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.nodes) || typeof parsed.fingerprint !== 'string') return null;
+    return parsed as AiMapCache;
+  } catch { return null; }
 }
 
 let seq = 0;
@@ -248,7 +270,8 @@ const BRANCH_COLORS = [
 export const MindMapView: React.FC<{
   course: CourseData;
   onOpenMedia: (item: MaterialItem) => void;
-}> = ({ course, onOpenMedia }) => {
+  isGuest?: boolean;
+}> = ({ course, onOpenMedia, isGuest = false }) => {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [openTopics, setOpenTopics] = useState<Set<string>>(new Set());
   const [custom, setCustom] = useState<CustomNode[]>(() => loadCustom(course.id));
@@ -260,6 +283,10 @@ export const MindMapView: React.FC<{
   const [showTools, setShowTools] = useState(false);
   const [nbDiscipline, setNbDiscipline] = useState('');
   const [copied, setCopied] = useState<'command' | 'sources' | null>(null);
+  const [aiBusy, setAiBusy] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<Record<string, string>>({});
+  const [aiMaps, setAiMaps] = useState<Record<string, AiMapCache>>({});
+  const [aiSaved, setAiSaved] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setCustom(loadCustom(course.id));
@@ -309,6 +336,87 @@ export const MindMapView: React.FC<{
       else next.add(name);
       return next;
     });
+
+  const fingerprintOf = (items: MaterialItem[]) =>
+    items.map((m) => `${m.title}|${m.url || ''}`).join('\n');
+
+  const cachedAiMap = (name: string, items: MaterialItem[]): AiMapCache | null => {
+    const inState = aiMaps[name];
+    if (inState && inState.fingerprint === fingerprintOf(items)) return inState;
+    const cached = loadAiCache(course.id, name);
+    return cached && cached.fingerprint === fingerprintOf(items) ? cached : null;
+  };
+
+  const generateAiMap = async (node: { name: string; items: MaterialItem[]; questoes?: number }) => {
+    if (isGuest) return;
+    setAiBusy(node.name);
+    setAiError((prev) => ({ ...prev, [node.name]: '' }));
+    try {
+      const branches = topicBranches(node.items)
+        .map((b) => `- ${b.topic}: ${b.items.map((m) => m.title).join('; ')}`)
+        .join('\n');
+      const materials = node.items.slice(0, 60)
+        .map((m, i) => `${i + 1}. ${m.title}${m.url ? ` (${m.url})` : ''}`)
+        .join('\n');
+      const prompt = [
+        `Crie um mapa mental de estudos da disciplina "${node.name}" da estação "${course.title}"${course.banca ? ` (banca/órgão registrado: ${course.banca})` : ''}.`,
+        node.questoes ? `Questões desta disciplina na prova registrada na estação: ${node.questoes}.` : '',
+        'FONTES PERMITIDAS — use somente isto:',
+        '1) Os títulos/links dos materiais reais cadastrados abaixo e os agrupamentos de temas já derivados desses títulos.',
+        '2) Nenhuma outra fonte. Você NÃO leu o conteúdo interno dos vídeos/arquivos: trabalhe só com o que os títulos dizem.',
+        'REGRAS: não invente artigo, inciso, lei, tópico ou pegadinha que não esteja escrito nos títulos abaixo. Se um título não disser o subtema, agrupe pelo tema do título sem detalhar conteúdo. Não inclua URL na saída.',
+        `Temas já derivados dos títulos:\n${branches || '- Nenhum tema derivado.'}`,
+        `Materiais cadastrados (${node.items.length}):\n${materials || '- Nenhum material cadastrado.'}`,
+        'SAÍDA: somente texto estruturado indentado, uma linha por nó, dois espaços por nível, no máximo 4 níveis, nós curtos. Primeira linha: nome da disciplina. Segundo nível: temas. Terceiro nível: subtemas ou materiais (use o título resumido do material). Quarto nível, só se o título sustentar: ponto de estudo. Sem introdução, sem explicação fora da estrutura, sem markdown.',
+      ].filter(Boolean).join('\n\n');
+      const text = await callGeminiAPI(
+        prompt,
+        'Você organiza mapas mentais de estudo somente a partir das fontes passadas, sem inventar conteúdo fora delas.',
+        undefined,
+        undefined,
+        { model: 'gemini-3.1-flash-lite', maxRetries: 1 }
+      );
+      const cleaned = text.replace(/```[a-z]*|```/gi, '').trim();
+      let nodesParsed: CustomNode[];
+      try {
+        nodesParsed = parseImport(cleaned);
+      } catch {
+        throw new Error('A IA respondeu fora do formato de mapa. Nada foi salvo; tente gerar novamente.');
+      }
+      nodesParsed = nodesParsed
+        .map((n) => ({ ...n, label: n.label.replace(/https?:\/\/\S+/g, '').trim().slice(0, 120) }))
+        .filter((n) => n.label.length > 0);
+      if (nodesParsed.length < 3 || nodesParsed.length > 140) {
+        throw new Error('A IA gerou um mapa fora do tamanho esperado. Nada foi salvo; tente gerar novamente.');
+      }
+      const cache: AiMapCache = {
+        nodes: nodesParsed,
+        generatedAt: Date.now(),
+        fingerprint: fingerprintOf(node.items),
+        sourceCount: node.items.length,
+      };
+      try { localStorage.setItem(aiCacheKey(course.id, node.name), JSON.stringify(cache)); } catch { /* segue na tela */ }
+      setAiMaps((prev) => ({ ...prev, [node.name]: cache }));
+    } catch (e: any) {
+      setAiError((prev) => ({
+        ...prev,
+        [node.name]: e?.message || 'Não foi possível gerar o mapa com IA agora. O mapa de tópicos acima continua valendo.',
+      }));
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const saveAiToMyMap = (name: string, cache: AiMapCache) => {
+    const remap = new Map<string, string>();
+    const copiedNodes = cache.nodes.map((n) => {
+      const id = newId();
+      remap.set(n.id, id);
+      return { id, label: n.label, parentId: n.parentId };
+    }).map((n) => ({ ...n, parentId: n.parentId ? remap.get(n.parentId) ?? null : null }));
+    saveCustom([...custom, ...copiedNodes]);
+    setAiSaved((prev) => ({ ...prev, [name]: true }));
+  };
 
   const addNode = () => {
     const label = newLabel.trim();
@@ -609,6 +717,74 @@ export const MindMapView: React.FC<{
                             })}
                           </ul>
                         )}
+                        {(() => {
+                          const aiCache = cachedAiMap(node.name, node.items);
+                          const busy = aiBusy === node.name;
+                          return (
+                            <div className="mt-3 min-w-0 rounded-2xl border border-indigo-300 bg-indigo-50 p-3 dark:border-indigo-800 dark:bg-indigo-950/40">
+                              <p className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-800 dark:text-white">
+                                <Sparkles className="h-4 w-4 shrink-0 text-indigo-500" />
+                                Mapa gerado com IA do SYNAPSE
+                                {aiCache && (
+                                  <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                                    gerado por IA a partir dos materiais da estação — confira
+                                  </span>
+                                )}
+                              </p>
+                              <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+                                A IA organiza os temas a partir dos títulos e
+                                links dos materiais cadastrados e dos tópicos
+                                já registrados da estação. Ela não lê o
+                                conteúdo interno dos vídeos/arquivos.
+                              </p>
+                              {isGuest ? (
+                                <p className="mt-2 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                                  IA leve para visitante: o mapa de tópicos
+                                  acima já está aberto. Gerar o mapa completo
+                                  com IA é só para aluno cadastrado.
+                                </p>
+                              ) : (
+                                <div className="mt-2 flex min-w-0 flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={busy || node.items.length === 0}
+                                    onClick={() => generateAiMap(node)}
+                                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50"
+                                  >
+                                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                                    {busy ? 'Gerando mapa…' : aiCache ? 'Gerar de novo com IA' : 'Gerar mapa com IA'}
+                                  </button>
+                                  {aiCache && (
+                                    <button
+                                      type="button"
+                                      onClick={() => saveAiToMyMap(node.name, aiCache)}
+                                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-400 px-4 py-2.5 text-xs font-bold text-indigo-700 dark:text-indigo-200"
+                                    >
+                                      <Save className="h-4 w-4" />
+                                      {aiSaved[node.name] ? 'Salvo em Meu mapa' : 'Salvar em Meu mapa'}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                              {aiError[node.name] && (
+                                <p className="mt-2 rounded-xl border border-rose-300 bg-rose-50 p-2.5 text-[11px] leading-relaxed text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
+                                  {aiError[node.name]}
+                                </p>
+                              )}
+                              {aiCache && (
+                                <div className="mt-3 min-w-0">
+                                  <p className="mb-2 text-[11px] text-slate-500 dark:text-slate-400">
+                                    Prévia gerada de {aiCache.sourceCount} materiais
+                                    cadastrados, guardada neste aparelho para não
+                                    gerar de novo à toa. Confira antes de estudar
+                                    por ela; salvar copia para “Meu mapa”.
+                                  </p>
+                                  {renderCustomTree(aiCache.nodes, null, 0, false)}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
                   </li>
