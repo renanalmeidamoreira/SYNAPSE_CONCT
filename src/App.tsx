@@ -23,6 +23,7 @@ import { isSuperAdminEmail } from './lib/firebase';
 import { UserManagementModal } from './components/UserManagementModal';
 import { FloatingAIAssistant } from './components/FloatingAIAssistant';
 import { Dashboard } from './components/Dashboard';
+import { PresentationPage } from './components/PresentationPage';
 import { StationCatalog } from './components/StationCatalog';
 import {
   StationDoc,
@@ -62,7 +63,7 @@ interface ToastMessage {
 }
 
 export default function App() {
-  const { user, isSuperAdmin, role } = useAuth();
+  const { user, isSuperAdmin, role, loginWithGoogle } = useAuth();
   // Gestão/visual completo: só super admin designado (lista em lib/firebase).
   const isAdmin = isSuperAdmin && isSuperAdminEmail(user?.email);
   // Fase 1 (decisão do Renan): visitante vê o catálogo, só estuda cadastrado.
@@ -131,6 +132,40 @@ export default function App() {
   // Gaveta da sidebar em tela estreita (< lg): fechada por padrão para o
   // conteúdo ocupar a largura toda; abre pelo botão de menu do Header.
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  // Página de apresentação (20/12/2026): visitante novo chega nela e
+  // entra sem bloqueio ("Conhecer sem cadastro"); aluno logado vai
+  // direto ao painel. Quem já entrou nesta sessão não vê de novo.
+  const [enteredPlatform, setEnteredPlatform] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('synapse_entered') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  // Sessão Google salva no aparelho: espera a autenticação resolver
+  // antes de mostrar a apresentação, para aluno logado não piscar nela.
+  const [authWaitDone, setAuthWaitDone] = useState<boolean>(() => {
+    try {
+      return !Object.keys(localStorage).some((k) => k.startsWith('firebase:authUser'));
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    if (authWaitDone) return;
+    const t = window.setTimeout(() => setAuthWaitDone(true), 2500);
+    return () => window.clearTimeout(t);
+  }, [authWaitDone]);
+  const enterPlatform = useCallback(() => {
+    try {
+      sessionStorage.setItem('synapse_entered', 'true');
+    } catch {}
+    setEnteredPlatform(true);
+  }, []);
+  useEffect(() => {
+    if (!isGuest) enterPlatform();
+  }, [isGuest, enterPlatform]);
 
   // Retorno da janela interna (aula/material/fonte): a tela de origem
   // (estação na aba Grade & Mídias, ou Painel Geral) fica montada e oculta
@@ -610,6 +645,32 @@ export default function App() {
     setNewCourseVagas('');
     setShowNewCourseModal(false);
   };
+
+  const showPresentation =
+    isGuest && authWaitDone && !enteredPlatform && !activeCourseId;
+  if (showPresentation) {
+    return (
+      <PresentationPage
+        previewMaterials={
+          courses.find((c) => c.demoType === 'pcmg-teste')?.materials?.length || 0
+        }
+        onEnterGuest={enterPlatform}
+        onOpenPreview={() => {
+          enterPlatform();
+          handleLoadUnifiedModel('pcmg-teste');
+        }}
+        onLogin={async () => {
+          try {
+            await loginWithGoogle();
+            enterPlatform();
+            return true;
+          } catch {
+            return false;
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans flex flex-col antialiased selection:bg-indigo-500 selection:text-slate-800 dark:text-white">

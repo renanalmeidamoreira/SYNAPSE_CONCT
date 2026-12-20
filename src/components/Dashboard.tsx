@@ -450,7 +450,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       {/* Estação prévia PC MG: aberta ao visitante logo após a agenda;
           base no edital anterior 04/2024 até o novo edital sair. */}
       <div className={isGuest ? 'order-2' : 'order-5'}>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
               <Layers className="w-4 h-4 text-indigo-500" />
@@ -573,7 +573,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       {/* Minhas Estações */}
       <section className="order-3">
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
@@ -623,7 +623,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             return (
               <div
                 key={course.id}
-                className="group relative bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500/50 rounded-3xl p-6 transition-all duration-300 hover:shadow-xl hover:shadow-indigo-500/10 flex flex-col justify-between"
+                className="group relative flex min-w-0 max-w-full flex-col justify-between overflow-hidden rounded-3xl border border-slate-200 bg-slate-100 p-4 transition-all duration-300 hover:border-indigo-500/50 hover:shadow-xl hover:shadow-indigo-500/10 dark:border-slate-800 dark:bg-slate-900/90 sm:p-6"
               >
                 <div>
                   {/* Top Badges: selo da banca horizontal em largura total */}
@@ -665,13 +665,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     {course.vagas && (
                       <div className="flex items-center gap-2">
                         <Briefcase className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                        <span className="truncate">Vagas: {course.vagas}</span>
+                        <span className="min-w-0 break-words">Vagas: {course.vagas}</span>
                       </div>
                     )}
                     {course.remuneracao && (
                       <div className="flex items-center gap-2">
                         <Award className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span className="truncate">{course.remuneracao}</span>
+                        <span className="min-w-0 break-words">{course.remuneracao}</span>
                       </div>
                     )}
                     <div className="flex items-center gap-2">
@@ -701,7 +701,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   {/* Action Button */}
                   <button
                     onClick={() => onOpenCourse(course.id)}
-                    className={`${btnSecondary} w-full`}
+                    className={`${btnSecondary} w-full min-w-0 max-w-full whitespace-normal text-center`}
                   >
                     <span>Entrar na Estação</span>
                     <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />

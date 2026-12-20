@@ -119,7 +119,7 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
         : course.status;
 
   return (
-    <section id="station-catalog" className="scroll-mt-24 rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-5 md:p-6">
+    <section id="station-catalog" className="scroll-mt-24 min-w-0 max-w-full overflow-hidden rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-4 sm:p-5 md:p-6">
       <div className="flex items-center gap-2 mb-1">
         <LibraryBig className="w-5 h-5 text-indigo-500" />
         <h2 className="text-lg font-bold text-slate-800 dark:text-white">
@@ -132,9 +132,9 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
       </p>
 
       {isGuest && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-indigo-500/40 bg-indigo-500/10 p-4">
+        <div className="mb-4 flex min-w-0 max-w-full flex-wrap items-center gap-3 overflow-hidden rounded-2xl border border-indigo-500/40 bg-indigo-500/10 p-4">
           <Lock className="w-4 h-4 text-indigo-500 shrink-0" />
-          <p className="text-xs text-slate-700 dark:text-slate-200 flex-1 min-w-[200px]">
+          <p className="min-w-0 flex-1 basis-48 break-words text-xs text-slate-700 dark:text-slate-200">
             Você está como visitante: pode ver o catálogo e conhecer a estação de
             estação prévia PC MG, mas estudar numa estação real do catálogo exige cadastro, para o seu
             progresso ficar salvo e privado.
@@ -152,7 +152,7 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
                 );
               }
             }}
-            className={btnPrimary}
+            className={`${btnPrimary} max-w-full whitespace-normal text-center`}
           >
             Conectar Google
           </button>
@@ -172,17 +172,17 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
           todos os cadastrados estudarem.
         </p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {published.map((station) => (
             <article
               key={station.id}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 flex flex-col gap-2"
+              className="flex min-w-0 max-w-full flex-col gap-2 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950"
             >
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-start justify-between gap-2">
                 <StationTitle title={station.title} size="sm" />
                 {/pr[ée]via/i.test(station.title) && <StationBadge>Prévia</StationBadge>}
               </div>
-              <p className="truncate text-xs text-slate-500" title={station.banca || undefined}>
+              <p className="min-w-0 max-w-full break-words text-xs leading-relaxed text-slate-500" title={station.banca || undefined}>
                 {[shortBancaLabel(station.banca), station.vagas ? `${station.vagas} vagas` : '']
                   .filter(Boolean)
                   .join(' · ') || 'Edital publicado'}
@@ -193,7 +193,7 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
               />
               <button
                 onClick={() => onOpenStation(station)}
-                className={`${btnPrimary} mt-auto w-full`}
+                className={`${btnPrimary} mt-auto w-full min-w-0 max-w-full whitespace-normal text-center leading-snug`}
               >
                 {isGuest ? <Lock className="w-3.5 h-3.5" /> : <BookOpen className="w-3.5 h-3.5" />}
                 {isGuest ? 'Cadastrar para estudar' : 'Estudar nesta estação'}
@@ -212,9 +212,9 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
             {myLocalStations.map((course) => (
               <li
                 key={course.id}
-                className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 p-3"
+                className="flex min-w-0 max-w-full flex-wrap items-center gap-3 overflow-hidden rounded-2xl border border-slate-200 p-3 dark:border-slate-800"
               >
-                <span className="flex-1 min-w-[160px]">
+                <span className="min-w-0 flex-1 basis-40">
                   <StationTitle title={course.title} size="sm" />
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
@@ -271,9 +271,9 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
             {pending.map((station) => (
               <li
                 key={station.id}
-                className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/40 p-3"
+                className="flex min-w-0 max-w-full flex-wrap items-center gap-3 overflow-hidden rounded-2xl border border-amber-500/40 p-3"
               >
-                <span className="flex-1 min-w-[160px]">
+                <span className="min-w-0 flex-1 basis-40">
                   <StationTitle title={station.title} size="sm" />
                   <span className="block font-normal text-slate-500">
                     por {station.authorEmail} · {station.materials?.length || 0} materiais
@@ -282,14 +282,14 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
                 <button
                   disabled={busyId === station.id}
                   onClick={() => handleApprove(station)}
-                  className={btnPrimary}
+                  className={`${btnPrimary} max-w-full whitespace-normal text-center`}
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" /> Aprovar e publicar
                 </button>
                 <button
                   disabled={busyId === station.id}
                   onClick={() => handleReturn(station)}
-                  className={btnSecondary}
+                  className={`${btnSecondary} max-w-full whitespace-normal text-center`}
                 >
                   <Undo2 className="w-3.5 h-3.5" /> Devolver
                 </button>
