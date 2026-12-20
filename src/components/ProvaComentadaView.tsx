@@ -24,7 +24,19 @@ import { CourseData, MaterialItem } from '../types';
  * original continua disponível como saída (abrir/baixar).
  */
 
-const PILOTO_TITULO = 'Prova Comentada · FGV 2024 · Q1–Q10';
+type LoteId = 'q1-q10' | 'q11-q20';
+const LOTES: Record<LoteId, { titulo: string; rotulo: string; download: string }> = {
+  'q1-q10': {
+    titulo: 'Prova Comentada · FGV 2024 · Q1–Q10',
+    rotulo: 'Piloto Q1–Q10',
+    download: 'prova-comentada-fgv-2024-q1-q10.pdf',
+  },
+  'q11-q20': {
+    titulo: 'Prova Comentada · FGV 2024 · Q11–Q20',
+    rotulo: 'Lote Q11–Q20',
+    download: 'prova-comentada-fgv-2024-q11-q20.pdf',
+  },
+};
 
 interface ProvaComentadaViewProps {
   course: CourseData;
@@ -36,7 +48,8 @@ const PdfPage: React.FC<{
   pdf: any;
   pageNumber: number;
   zoom: number;
-}> = ({ pdf, pageNumber, zoom }) => {
+  titulo: string;
+}> = ({ pdf, pageNumber, zoom, titulo }) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [rendered, setRendered] = useState(false);
@@ -85,7 +98,7 @@ const PdfPage: React.FC<{
       <div className="flex justify-center overflow-x-auto rounded-xl bg-white p-1 shadow">
         <canvas
           ref={canvasRef}
-          aria-label={`${PILOTO_TITULO}, página ${pageNumber}`}
+          aria-label={`${titulo}, página ${pageNumber}`}
           className={rendered ? 'block max-w-none' : 'block min-h-[420px] w-full max-w-none bg-white'}
         />
       </div>
@@ -94,7 +107,8 @@ const PdfPage: React.FC<{
 };
 
 /** Leitor do piloto dentro do SYNAPSE: páginas em canvas, zoom e saída. */
-const PilotoReader: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+const LoteReader: React.FC<{ lote: LoteId; onClose: () => void }> = ({ lote, onClose }) => {
+  const { titulo, download } = LOTES[lote];
   const [pdf, setPdf] = useState<any>(null);
   const [numPages, setNumPages] = useState(0);
   const [zoom, setZoom] = useState(1);
@@ -110,9 +124,14 @@ const PilotoReader: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
         // Bytes do próprio app (chunk base64 já existente): não depende
         // de rota pública nem de plugin do aparelho.
-        const mod = await import(
-          '../assets/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q1-q10.pdf.b64.txt?raw'
-        );
+        const mod =
+          lote === 'q1-q10'
+            ? await import(
+                '../assets/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q1-q10.pdf.b64.txt?raw'
+              )
+            : await import(
+                '../assets/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q11-q20.pdf.b64.txt?raw'
+              );
         const b64 = (mod.default as string).replace(/\s/g, '');
         const bin = atob(b64);
         const bytes = new Uint8Array(bin.length);
@@ -139,12 +158,12 @@ const PilotoReader: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   return (
     <section
-      aria-label={PILOTO_TITULO}
+      aria-label={titulo}
       className="min-w-0 rounded-3xl border border-slate-200 bg-slate-100 p-3 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-4"
     >
       <div className="mb-3 flex min-w-0 flex-wrap items-center gap-2">
         <h4 className="min-w-0 flex-1 break-words text-sm font-bold text-slate-800 dark:text-white">
-          {PILOTO_TITULO}
+          {titulo}
         </h4>
         <div className="flex shrink-0 items-center gap-1">
           <button
@@ -189,7 +208,7 @@ const PilotoReader: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       ) : (
         <div className="space-y-4">
           {Array.from({ length: numPages }, (_, i) => (
-            <PdfPage key={i + 1} pdf={pdf} pageNumber={i + 1} zoom={zoom} />
+            <PdfPage key={i + 1} pdf={pdf} pageNumber={i + 1} zoom={zoom} titulo={titulo} />
           ))}
         </div>
       )}
@@ -206,7 +225,7 @@ const PilotoReader: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </a>
         <a
           href={pdfUrl ?? undefined}
-          download="prova-comentada-fgv-2024-q1-q10.pdf"
+          download={download}
           className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:flex-none"
         >
           <Download className="h-4 w-4 shrink-0" />
@@ -218,7 +237,7 @@ const PilotoReader: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 };
 
 export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({ course }) => {
-  const [reading, setReading] = useState(false);
+  const [reading, setReading] = useState<LoteId | null>(null);
   const isPcMgPreview =
     course.demoType === 'pcmg-teste' ||
     course.id.startsWith('estacao-pcmg-teste-');
@@ -248,7 +267,7 @@ export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({ course }
                 </span>
               </span>
               <span className="inline-flex max-w-full items-center rounded-md border border-amber-300 bg-amber-100 px-2 py-1 text-[10px] font-bold uppercase leading-tight text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                Piloto Q1–Q10
+                Q1–Q20 comentadas
               </span>
             </div>
 
@@ -256,7 +275,7 @@ export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({ course }
               FGV 2024 · Investigador PC MG · Tipo 1
             </h4>
             <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              70 questões · 10 comentadas (Q1–Q10) · 60 em produção
+              70 questões · 20 comentadas (Q1–Q20) · 50 em produção
             </p>
             <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
               Cada questão comentada traz como chegar à resposta, por que a
@@ -265,20 +284,27 @@ export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({ course }
               completa antes de estar.
             </p>
 
-            <button
-              type="button"
-              onClick={() => setReading((v) => !v)}
-              aria-expanded={reading}
-              className="mt-4 flex min-h-[44px] w-full min-w-0 items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-500/20 transition-all hover:bg-indigo-500 sm:w-auto"
-            >
-              <FileText className="h-4 w-4 shrink-0" />
-              <span className="min-w-0 break-words">
-                {reading ? 'Fechar piloto comentado' : 'Ler piloto comentado Q1–Q10 aqui'}
-              </span>
-            </button>
+            <div className="mt-4 flex min-w-0 flex-wrap gap-2">
+              {(Object.keys(LOTES) as LoteId[]).map((lote) => (
+                <button
+                  key={lote}
+                  type="button"
+                  onClick={() => setReading((v) => (v === lote ? null : lote))}
+                  aria-expanded={reading === lote}
+                  className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-500/20 transition-all hover:bg-indigo-500 sm:flex-none"
+                >
+                  <FileText className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 break-words">
+                    {reading === lote
+                      ? `Fechar ${LOTES[lote].rotulo.toLowerCase()}`
+                      : `Ler ${LOTES[lote].rotulo.toLowerCase()} aqui`}
+                  </span>
+                </button>
+              ))}
+            </div>
           </article>
 
-          {reading && <PilotoReader onClose={() => setReading(false)} />}
+          {reading && <LoteReader lote={reading} onClose={() => setReading(null)} />}
         </>
       ) : (
         <div className="min-w-0 rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-700 dark:bg-slate-950 sm:p-8">
