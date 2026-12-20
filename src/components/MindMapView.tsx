@@ -146,7 +146,7 @@ export const MindMapView: React.FC<{
   const [importError, setImportError] = useState<string | null>(null);
   const [showTools, setShowTools] = useState(false);
   const [nbDiscipline, setNbDiscipline] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'command' | 'sources' | null>(null);
 
   useEffect(() => {
     setCustom(loadCustom(course.id));
@@ -229,34 +229,85 @@ export const MindMapView: React.FC<{
     }
   };
 
+  const notebookMaterials = useMemo(
+    () =>
+      (course.materials || [])
+        .filter(
+          (m) =>
+            !nbDiscipline ||
+            (m.category?.trim() || 'Sem disciplina') === nbDiscipline
+        )
+        .slice(0, 40),
+    [course.materials, nbDiscipline]
+  );
+
+  const notebookSourceLines = () =>
+    notebookMaterials.map((m) => {
+      const url = m.url?.trim();
+      return url
+        ? `- ${m.title}\n  ${url}`
+        : `- ${m.title} (sem link direto cadastrado: adicione o arquivo/fonte que você tem)`;
+    });
+
+  const notebookSourcesText = () =>
+    [
+      `Fontes para adicionar ao caderno do NotebookLM — ${course.title}${
+        nbDiscipline ? ` · ${nbDiscipline}` : ''
+      }`,
+      '',
+      ...(notebookMaterials.length
+        ? notebookSourceLines()
+        : ['- Nenhum material cadastrado nesta seleção.']),
+      '',
+      'Adicione cada fonte no NotebookLM pelo link, Drive ou arquivo. Se for Drive/Focus com seu login, use o arquivo/link que você já tem acesso e nunca compartilhe sua senha.',
+    ].join('\n');
+
   const notebookPrompt = () => {
     const disc = nbDiscipline || 'todas as disciplinas da estação';
-    const mats = (course.materials || [])
-      .filter((m) => !nbDiscipline || (m.category?.trim() || 'Sem disciplina') === nbDiscipline)
-      .slice(0, 40)
-      .map((m) => `- ${m.title}`)
-      .join('\n');
+    const sourceLines = notebookSourceLines();
     return [
       `Crie um mapa mental de estudos para o concurso/estação "${course.title}", focado em: ${disc}.`,
-      'Use somente as fontes que eu adicionar neste caderno e os materiais listados abaixo. Não invente tópico, artigo de lei ou número que não esteja nas fontes; se algo não estiver nas fontes, deixe fora.',
-      'Estruture em nós ligados: disciplina > temas > subtemas > pontos que a banca cobra, com no máximo 4 níveis e frases curtas em cada nó.',
-      'Ao final, entregue também o mesmo mapa em texto estruturado indentado (uma linha por nó, dois espaços por nível), pronto para eu importar em outra plataforma. Exemplo:',
-      'Direito Constitucional',
-      '  Direitos fundamentais',
-      '    Artigo 5º',
-      mats ? `Materiais da estação para orientar os nós:\n${mats}` : '',
-    ].filter(Boolean).join('\n\n');
+      [
+        'PASSO 1 — FONTES ANTES DE EXECUTAR:',
+        'Antes de gerar o mapa, use as fontes que eu adicionar a este caderno. As fontes previstas são os materiais reais abaixo; se alguma ainda não estiver no caderno, não finja que leu o conteúdo dela.',
+        ...(sourceLines.length
+          ? sourceLines
+          : ['- Nenhum material cadastrado nesta seleção.']),
+        'Se um link for de Drive/Focus com meu login, considere somente o arquivo/fonte que eu efetivamente adicionar ao caderno. Nunca peça nem use minha senha.',
+      ].join('\n'),
+      [
+        'PASSO 2 — SE NÃO HOUVER FONTES NO CADERNO:',
+        'Se eu não adicionar fontes, pesquise somente fontes oficiais sobre os tópicos do edital desta disciplina/estação: edital e página oficial da banca/órgão (por exemplo FGV/ACADEPOL quando for PC MG) e lei seca em fonte oficial (Planalto ou órgão responsável). Não use blog, cursinho, resumo de terceiro ou memória sem fonte.',
+        'Cite a fonte oficial de cada ramo principal no próprio nó, no formato [fonte: nome oficial ou URL]. Não invente tópico, artigo, inciso, número ou pegadinha. Se não confirmar um ramo em fonte oficial, deixe esse ramo fora do mapa e inclua ao final o nó "Faltou confirmar" com os itens não confirmados.',
+      ].join('\n'),
+      [
+        'PASSO 3 — SAÍDA IMPORTÁVEL:',
+        'Entregue somente o mapa em texto estruturado indentado, uma linha por nó e dois espaços por nível, pronto para importar em outra plataforma. Nós curtos, no máximo 4 níveis: disciplina > temas > subtemas > pontos de prova. Sem introdução, sem explicação longa e sem texto fora da estrutura.',
+        'Exemplo:',
+        `${nbDiscipline || 'Disciplina'} [fonte: fonte oficial ou material do caderno]`,
+        '  Tema principal',
+        '    Subtema',
+        '      Ponto de prova',
+      ].join('\n'),
+    ].join('\n\n');
   };
 
-  const copyNotebookPrompt = async () => {
+  const copyText = async (text: string, kind: 'command' | 'sources') => {
     try {
-      await navigator.clipboard.writeText(notebookPrompt());
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      await navigator.clipboard.writeText(text);
+      setCopied(kind);
+      setTimeout(() => setCopied(null), 2500);
     } catch {
-      alert('Não foi possível copiar automaticamente. Selecione o comando na caixa abaixo e copie manualmente.');
+      alert(
+        kind === 'command'
+          ? 'Não foi possível copiar automaticamente. Selecione o comando na caixa abaixo e copie manualmente.'
+          : 'Não foi possível copiar automaticamente. Selecione os links das fontes abaixo e copie manualmente.'
+      );
     }
   };
+
+  const copyNotebookPrompt = () => copyText(notebookPrompt(), 'command');
+  const copyNotebookSources = () => copyText(notebookSourcesText(), 'sources');
 
   const renderCustomTree = (list: CustomNode[], parentId: string | null, depth: number, deletable = true): React.ReactNode => {
     const kids = list.filter((n) => n.parentId === parentId);
@@ -421,11 +472,10 @@ export const MindMapView: React.FC<{
           </p>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
             O NotebookLM não tem integração oficial para executar sozinho a
-            partir do SYNAPSE. O caminho honesto é este: o SY monta o comando
-            correto da estação/disciplina, você copia, cola no NotebookLM e
-            ele cria lá. Depois, importe o resultado aqui em
-            “Criar / importar” como texto estruturado. Criar e importar
-            dentro do SY continua sendo o caminho principal.
+            partir do SYNAPSE. Sem fontes no caderno ele não consegue ler os
+            materiais, então siga nesta ordem: primeiro adicione as fontes,
+            depois cole o comando. Criar e importar dentro do SY continua
+            sendo o caminho principal.
           </p>
           <div className="mt-2 flex min-w-0 flex-wrap gap-2">
             <select
@@ -441,14 +491,6 @@ export const MindMapView: React.FC<{
             </select>
             <button
               type="button"
-              onClick={copyNotebookPrompt}
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white"
-            >
-              <Copy className="h-4 w-4" />
-              {copied ? 'Comando copiado!' : 'Copiar comando'}
-            </button>
-            <button
-              type="button"
               onClick={() => {
                 if (!openCoupledWindow('https://notebooklm.google.com')) {
                   alert('Não foi possível abrir o NotebookLM: pop-ups bloqueados. Permita pop-ups e tente de novo.');
@@ -460,18 +502,85 @@ export const MindMapView: React.FC<{
               Abrir NotebookLM
             </button>
           </div>
-          <textarea
-            readOnly
-            value={notebookPrompt()}
-            rows={5}
-            aria-label="Comando para o NotebookLM"
-            className="mt-2 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
-          />
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            No NotebookLM: crie/abra o caderno, adicione suas fontes, cole o
-            comando e execute. Copie o texto estruturado da resposta e cole
-            em “Criar / importar” aqui para o mapa entrar no SY.
-          </p>
+
+          <div className="mt-3 min-w-0 rounded-xl bg-white/70 p-3 dark:bg-slate-950/60">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-bold text-slate-800 dark:text-white">
+                1) Adicione as fontes ao caderno
+              </p>
+              <button
+                type="button"
+                onClick={copyNotebookSources}
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {copied === 'sources' ? 'Links copiados!' : 'Copiar links das fontes'}
+              </button>
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+              No NotebookLM, use “Adicionar fonte” com os links/arquivos
+              abaixo. Se for Drive/Focus com seu login, adicione pelo
+              arquivo/link que você tem acesso e nunca compartilhe sua senha.
+              Sem fonte adicionada, o comando manda pesquisar só fontes
+              oficiais e citar cada ramo.
+            </p>
+            {notebookMaterials.length > 0 ? (
+              <ul className="mt-2 max-h-44 space-y-2 overflow-y-auto pr-1">
+                {notebookMaterials.map((m) => (
+                  <li key={m.id} className="min-w-0 text-[11px] leading-relaxed">
+                    <span className="block break-words font-bold text-slate-700 dark:text-slate-200">
+                      {m.title}
+                    </span>
+                    {m.url?.trim() ? (
+                      <a
+                        href={m.url.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block break-all text-indigo-600 underline dark:text-indigo-300"
+                      >
+                        {m.url.trim()}
+                      </a>
+                    ) : (
+                      <span className="block text-slate-500 dark:text-slate-400">
+                        Sem link direto cadastrado: adicione o arquivo/fonte que você tem.
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                Nenhum material cadastrado nesta seleção.
+              </p>
+            )}
+          </div>
+
+          <div className="mt-3 min-w-0">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-bold text-slate-800 dark:text-white">
+                2) Cole o comando no NotebookLM
+              </p>
+              <button
+                type="button"
+                onClick={copyNotebookPrompt}
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-[11px] font-bold text-white"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {copied === 'command' ? 'Comando copiado!' : 'Copiar comando'}
+              </button>
+            </div>
+            <textarea
+              readOnly
+              value={notebookPrompt()}
+              rows={7}
+              aria-label="Comando para o NotebookLM"
+              className="mt-2 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+            />
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              Depois que ele responder, copie o texto estruturado e cole em
+              “Criar / importar” aqui para o mapa entrar no SY.
+            </p>
+          </div>
         </div>
 
         {custom.length > 0 ? (
