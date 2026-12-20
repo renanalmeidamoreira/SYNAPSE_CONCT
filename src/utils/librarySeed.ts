@@ -1,0 +1,56 @@
+import { buildTestStationPcMg } from './testStationPcMg';
+import type { LibraryEntry } from './commerceSupport';
+
+/**
+ * Biblioteca-base semeada (20/12/2026): catálogo de metadados derivado
+ * dos materiais REAIS já cadastrados na prévia PC MG (142 materiais),
+ * referenciando os links já existentes — nada é movido, apagado ou
+ * teve permissão alterada no Drive. Materiais sem link direto
+ * verificado (6 títulos de lei seca pendentes) NÃO entram: sem link,
+ * sem inventar. Os 6 PDFs originais de lacunas já estão entre os 142
+ * (ids pcmg-pdf-*) e entram marcados como material original.
+ * O piloto Prova Comentada Q1–Q10 entra como asset do próprio app.
+ *
+ * Limite honesto: este catálogo vive no código/aparelho. A estrutura
+ * (LibraryEntry) já é a do documento `library/{id}` proposto para o
+ * servidor; publicar a coleção exige regra nova aprovada por Renan.
+ */
+export function buildLibrarySeed(): LibraryEntry[] {
+  const station = buildTestStationPcMg();
+  const entries: LibraryEntry[] = [];
+  for (const m of station.materials || []) {
+    if (!m.url) continue; // sem link direto verificado: não cataloga
+    const isOriginalPdf = m.id.startsWith('pcmg-pdf-');
+    const origemLicenca = isOriginalPdf
+      ? 'Material original SYNAPSE (PDF de lacuna hospedado no Drive do Renan)'
+      : m.provider === 'youtube'
+        ? 'Aula pública do YouTube, canal original'
+        : m.provider === 'drive'
+          ? 'Drive do Renan, já cadastrado na prévia PC MG — conferir licença antes de reuso comercial'
+          : 'Fonte oficial pública';
+    entries.push({
+      id: `biblioteca-seed-${m.id}`,
+      titulo: m.title.replace(/^Drive: /, '').replace(/^YouTube: /, ''),
+      disciplina: m.category || 'Sem disciplina',
+      nivel: isOriginalPdf ? 'completo' : undefined,
+      urlExterna: m.url,
+      origemLicenca,
+      fonte: isOriginalPdf ? 'original' : m.provider === 'youtube' ? 'youtube' : 'drive',
+      stationId: station.id,
+      materialId: m.id,
+      createdAt: 0,
+    });
+  }
+  entries.push({
+    id: 'biblioteca-seed-prova-comentada-piloto-q1-q10',
+    titulo: 'Prova Comentada FGV 2024 Investigador PC MG — piloto Q1–Q10',
+    disciplina: 'Prova Comentada',
+    nivel: 'piloto',
+    urlExterna: '/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q1-q10.pdf',
+    origemLicenca: 'Comentário original SYNAPSE, gabarito oficial definitivo conferido',
+    fonte: 'original',
+    stationId: station.id,
+    createdAt: 0,
+  });
+  return entries;
+}

@@ -42,6 +42,14 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
   const [mensagem, setMensagem] = useState('');
   const [supMsg, setSupMsg] = useState('');
   const [library, setLibrary] = useState<LibraryEntry[]>(() => loadLibraryCatalog());
+  const [libSearch, setLibSearch] = useState('');
+  const [libDiscipline, setLibDiscipline] = useState('Todas');
+  const libDisciplines = ['Todas', ...Array.from(new Set(library.map((e) => e.disciplina))).sort()];
+  const libFiltered = library.filter(
+    (e) =>
+      (libDiscipline === 'Todas' || e.disciplina === libDiscipline) &&
+      (e.titulo + ' ' + e.disciplina).toLowerCase().includes(libSearch.trim().toLowerCase())
+  );
   const [lib, setLib] = useState({ titulo: '', disciplina: '', nivel: '', urlExterna: '', origemLicenca: '' });
 
   const plan = SYNAPSE_PLANS.find((p) => p.id === planId) || SYNAPSE_PLANS[0];
@@ -124,6 +132,15 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
           </div>
         )}
         {payMsg && <p className="text-xs text-emerald-700 dark:text-emerald-300">{payMsg}</p>}
+        <details className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+          <summary className="cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200">Termos e reembolso (rascunho para aprovação)</summary>
+          <div className="mt-2 space-y-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+            <p>Planos: Fundador R$ 19,90 (limite de 5 pessoas, preço travado na renovação contínua) e ciclos de 3, 6 e 12 meses a R$ 49,90 no total do ciclo. Pagamento somente via Pix, com conferência manual do comprovante antes da liberação do acesso.</p>
+            <p>Reembolso: até 7 dias da compra, conforme o Código de Defesa do Consumidor para compra online. Depois desse prazo, a regra proposta é análise caso a caso quando o serviço não tiver sido prestado — texto final aguardando aprovação.</p>
+            <p>Privacidade: progresso de estudo é privado do aluno; dados de cadastro e pagamento são usados só para operar a conta e o suporte, conforme a LGPD.</p>
+            <p>Suporte: resposta em até 1 dia útil, fora do horário de serviço. Este texto é rascunho e só vale depois de aprovado e publicado com a abertura da venda.</p>
+          </div>
+        </details>
 
         {isSuperAdmin && (
           <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
@@ -174,8 +191,9 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
             const req = saveSupportRequest({ categoria, contexto: contexto.trim() || undefined, mensagem: mensagem.trim() });
             const summary = `SYNAPSE suporte (${req.id})\nCategoria: ${categoria}\nContexto: ${contexto || '-'}\n${mensagem.trim()}`;
             if (cfg.supportEmail) {
+              void copy(summary, () => undefined);
               window.location.href = `mailto:${cfg.supportEmail}?subject=${encodeURIComponent('SYNAPSE — suporte')}&body=${encodeURIComponent(summary)}`;
-              setSupMsg('Mensagem preparada e rascunho de e-mail aberto para você enviar.');
+              setSupMsg('Mensagem registrada, copiada e rascunho de e-mail aberto para você enviar. Resposta em até 1 dia útil.');
             } else {
               void copy(summary, setSupMsg);
               setSupMsg('Mensagem registrada neste aparelho e copiada para você enviar ao suporte. Envio automático ainda não está ligado.');
@@ -193,14 +211,21 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
           <Library className="w-5 h-5 text-indigo-500" /> Biblioteca-base
         </h3>
         <p className="text-xs text-slate-600 dark:text-slate-400">
-          Catálogo de materiais reaproveitáveis por disciplina. O arquivo fica no armazenamento externo;
-          aqui fica o registro com origem e licença.
+          Catálogo de materiais reaproveitáveis por disciplina, semeado dos materiais reais
+          já cadastrados na prévia PC MG. O arquivo fica no armazenamento externo; aqui fica
+          o registro com origem e licença. {library.length} registros catalogados.
         </p>
-        {library.length === 0 ? (
-          <p className="text-xs text-slate-500">Nenhum material catalogado ainda neste aparelho.</p>
+        <input className={inputCls} placeholder="Buscar na biblioteca" value={libSearch} onChange={(e) => setLibSearch(e.target.value)} />
+        <select className={inputCls} value={libDiscipline} onChange={(e) => setLibDiscipline(e.target.value)}>
+          {libDisciplines.map((d) => (
+            <option key={d} value={d}>{d}</option>
+          ))}
+        </select>
+        {libFiltered.length === 0 ? (
+          <p className="text-xs text-slate-500">Nenhum material encontrado com esse filtro.</p>
         ) : (
           <ul className="space-y-2">
-            {library.map((e) => (
+            {libFiltered.slice(0, 30).map((e) => (
               <li key={e.id} className="min-w-0 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
                 <p className="text-sm font-bold text-slate-800 dark:text-white break-words">{e.titulo}</p>
                 <p className="text-[11px] text-slate-500">{e.disciplina}{e.nivel ? ` · ${e.nivel}` : ''} · {e.origemLicenca}</p>
@@ -215,6 +240,9 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
               </li>
             ))}
           </ul>
+        )}
+        {libFiltered.length > 30 && (
+          <p className="text-[11px] text-slate-500">Mostrando 30 de {libFiltered.length}. Refine a busca ou a disciplina.</p>
         )}
         {isSuperAdmin && (
           <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">

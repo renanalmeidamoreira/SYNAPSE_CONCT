@@ -757,6 +757,7 @@ export default function App() {
                     }
                     courses={courses}
                     currentUserId={user?.uid}
+                    currentUserEmail={user?.email || undefined}
                     isSuperAdmin={isSuperAdmin}
                     onOpenCourse={handleSelectCourse}
                     onDeleteCourse={(id) => handleDeleteCourse(id, undefined, true)}

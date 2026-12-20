@@ -17,6 +17,8 @@
  * arquivo externo (Drive do Renan). Arquivo não é movido nem copiado
  * para o Firestore; permissão de pasta não é alterada aqui.
  */
+import { buildLibrarySeed } from './librarySeed';
+
 export interface SynapsePlan {
   id: 'fundador' | 'ciclo-3' | 'ciclo-6' | 'ciclo-12';
   nome: string;
@@ -85,6 +87,11 @@ export interface LibraryEntry {
   /** Link externo do arquivo (Drive do Renan ou fonte oficial). */
   urlExterna: string;
   origemLicenca: string;
+  /** Procedência do registro no catálogo (semeado x catalogado à mão). */
+  fonte?: 'drive' | 'youtube' | 'original' | 'manual';
+  /** Estação/material de onde o registro foi derivado, quando houver. */
+  stationId?: string;
+  materialId?: string;
   createdAt: number;
 }
 
@@ -92,6 +99,7 @@ const PIX_KEY = 'synapse_pix_config';
 const PAY_KEY = 'synapse_payment_intents';
 const SUP_KEY = 'synapse_support_requests';
 const LIB_KEY = 'synapse_library_catalog';
+const LIB_HIDDEN_KEY = 'synapse_library_hidden_seed_ids';
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -177,21 +185,40 @@ export function saveSupportRequest(
   return req;
 }
 
-export const loadLibraryCatalog = (): LibraryEntry[] => load<LibraryEntry[]>(LIB_KEY, []);
+/**
+ * Catálogo exibido = biblioteca-base semeada dos materiais reais já
+ * cadastrados (librarySeed.ts) + registros catalogados à mão pelo
+ * super admin neste aparelho, menos os semeados que ele ocultou.
+ * Limite: ainda não é coleção no servidor — `library/{id}` + regra
+ * aguardam aprovação de Renan para publicar.
+ */
+export function loadLibraryCatalog(): LibraryEntry[] {
+  const hidden = new Set(load<string[]>(LIB_HIDDEN_KEY, []));
+  const manual = load<LibraryEntry[]>(LIB_KEY, []);
+  const seed = buildLibrarySeed().filter((e) => !hidden.has(e.id));
+  const manualIds = new Set(manual.map((e) => e.id));
+  return [...manual, ...seed.filter((e) => !manualIds.has(e.id))];
+}
 export function saveLibraryEntry(
   input: Omit<LibraryEntry, 'id' | 'createdAt'>
 ): LibraryEntry[] {
   const entry: LibraryEntry = {
     ...input,
+    fonte: input.fonte || 'manual',
     id: `biblioteca-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     createdAt: Date.now(),
   };
-  const list = [entry, ...loadLibraryCatalog()];
-  localStorage.setItem(LIB_KEY, JSON.stringify(list));
-  return list;
+  const manual = [entry, ...load<LibraryEntry[]>(LIB_KEY, [])];
+  localStorage.setItem(LIB_KEY, JSON.stringify(manual));
+  return loadLibraryCatalog();
 }
 export function deleteLibraryEntry(id: string): LibraryEntry[] {
-  const list = loadLibraryCatalog().filter((e) => e.id !== id);
-  localStorage.setItem(LIB_KEY, JSON.stringify(list));
-  return list;
+  if (id.startsWith('biblioteca-seed-')) {
+    const hidden = load<string[]>(LIB_HIDDEN_KEY, []);
+    localStorage.setItem(LIB_HIDDEN_KEY, JSON.stringify([...new Set([...hidden, id])]));
+  } else {
+    const manual = load<LibraryEntry[]>(LIB_KEY, []).filter((e) => e.id !== id);
+    localStorage.setItem(LIB_KEY, JSON.stringify(manual));
+  }
+  return loadLibraryCatalog();
 }

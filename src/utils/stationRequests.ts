@@ -1,17 +1,34 @@
+import {
+  collection,
+  doc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { db } from '../lib/firebase';
+
 /**
- * Solicitação de criação de estação/material (19/12/2026).
+ * Solicitação de criação de estação (19–20/12/2026).
  *
- * Estado honesto de hoje: ainda NÃO existe coleção nem regra publicada
- * para a fila de solicitações, e a capacidade/prazo da fila dependem de
- * decisão do Renan. Por isso a solicitação é guardada como RASCUNHO
- * neste aparelho (status 'preparada'), com resumo copiável para o aluno
- * enviar ao Renan — nada aqui finge que já entrou numa fila no servidor.
+ * Caminho completo no código: aluno solicita → grava em
+ * `stationRequests/{id}` com status visível → super admin aprova
+ * (nasce estação rascunho do aluno) ou recusa no painel.
  *
- * Quando o Renan decidir (capacidade, prazo, preço), o caminho é:
- * coleção `stationRequests/{id}` + regra proposta no documento
- * organizacao-aluno-mapa-progresso-estacao.md, e esta função passa a
- * gravar no Firestore mantendo o mesmo formato.
+ * Estado honesto: a regra Firestore de `stationRequests` está pronta
+ * em firestore.rules, mas AINDA NÃO foi publicada — publicar regra é
+ * decisão de Renan. Enquanto não publicar, a gravação no servidor é
+ * recusada e a solicitação cai para rascunho neste aparelho, com a
+ * tela dizendo isso. Nada finge que entrou na fila.
  */
+export type StationRequestStatus =
+  | 'preparada'
+  | 'recebida'
+  | 'em-producao'
+  | 'entregue'
+  | 'recusada';
+
 export interface StationRequestDraft {
   id: string;
   concurso: string;
@@ -20,10 +37,24 @@ export interface StationRequestDraft {
   editalUrl?: string;
   disciplinas?: string;
   observacoes?: string;
-  /** 'preparada' = rascunho local, ainda não enviada a nenhuma fila. */
-  status: 'preparada';
+  /** 'preparada' = rascunho local; demais = fila no servidor. */
+  status: StationRequestStatus;
+  authorId?: string;
+  authorEmail?: string;
+  /** Estação rascunho criada na aprovação. */
+  stationId?: string;
+  adminNote?: string;
   createdAt: number;
+  updatedAt?: number;
 }
+
+export const STATION_REQUEST_STATUS_LABEL: Record<StationRequestStatus, string> = {
+  preparada: 'Preparada neste aparelho · fila ainda não abriu no servidor',
+  recebida: 'Recebida · aguardando análise',
+  'em-producao': 'Em produção',
+  entregue: 'Entregue · estação criada em rascunho',
+  recusada: 'Recusada',
+};
 
 const KEY = 'synapse_station_requests';
 
@@ -37,6 +68,11 @@ export function loadStationRequests(): StationRequestDraft[] {
   }
 }
 
+function persistLocal(list: StationRequestDraft[]): StationRequestDraft[] {
+  localStorage.setItem(KEY, JSON.stringify(list));
+  return list;
+}
+
 export function saveStationRequest(
   input: Omit<StationRequestDraft, 'id' | 'status' | 'createdAt'>
 ): StationRequestDraft {
@@ -46,15 +82,12 @@ export function saveStationRequest(
     status: 'preparada',
     createdAt: Date.now(),
   };
-  const list = [draft, ...loadStationRequests()];
-  localStorage.setItem(KEY, JSON.stringify(list));
+  persistLocal([draft, ...loadStationRequests()]);
   return draft;
 }
 
 export function deleteStationRequest(id: string): StationRequestDraft[] {
-  const list = loadStationRequests().filter((r) => r.id !== id);
-  localStorage.setItem(KEY, JSON.stringify(list));
-  return list;
+  return persistLocal(loadStationRequests().filter((r) => r.id !== id));
 }
 
 /** Resumo em texto para o aluno copiar e enviar ao Renan. */
@@ -69,4 +102,106 @@ export function stationRequestSummary(r: StationRequestDraft): string {
   if (r.disciplinas) lines.push(`Disciplinas que mais preciso: ${r.disciplinas}`);
   if (r.observacoes) lines.push(`Observações: ${r.observacoes}`);
   return lines.join('\n');
+}
+
+/**
+ * Envia para a fila no servidor. Se a regra ainda não estiver
+ * publicada (permissão negada) ou o aluno não estiver conectado,
+ * guarda rascunho local e avisa o modo — nunca finge envio.
+ */
+export async function submitStationRequest(
+  input: Omit<StationRequestDraft, 'id' | 'status' | 'createdAt' | 'authorId' | 'authorEmail'>,
+  author?: { uid: string; email: string }
+): Promise<{ request: StationRequestDraft; mode: 'servidor' | 'local' }> {
+  if (!author?.uid) {
+    return { request: saveStationRequest(input), mode: 'local' };
+  }
+  const now = Date.now();
+  const record: StationRequestDraft = {
+    ...input,
+    id: `solicitacao-${now}-${Math.random().toString(36).slice(2, 8)}`,
+    status: 'recebida',
+    authorId: author.uid,
+    authorEmail: author.email,
+    createdAt: now,
+    updatedAt: now,
+  };
+  try {
+    const { status: _s, ...rest } = record;
+    await setDoc(doc(db, 'stationRequests', record.id), { ...rest, status: 'recebida' });
+    return { request: record, mode: 'servidor' };
+  } catch {
+    return { request: saveStationRequest(input), mode: 'local' };
+  }
+}
+
+/** Solicitações do próprio aluno no servidor (vazio se regra fechada). */
+export async function fetchMyStationRequests(uid: string): Promise<StationRequestDraft[]> {
+  const snap = await getDocs(
+    query(collection(db, 'stationRequests'), where('authorId', '==', uid))
+  );
+  return snap.docs
+    .map((d) => ({ ...(d.data() as StationRequestDraft), id: d.id }))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+
+/** Fila completa para o super admin (só lê com a regra publicada). */
+export async function fetchAllStationRequests(): Promise<StationRequestDraft[]> {
+  const snap = await getDocs(collection(db, 'stationRequests'));
+  return snap.docs
+    .map((d) => ({ ...(d.data() as StationRequestDraft), id: d.id }))
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+
+/** Super admin muda o status (em produção / recusada / entregue). */
+export async function updateStationRequestStatus(
+  id: string,
+  status: Exclude<StationRequestStatus, 'preparada'>,
+  extra?: { stationId?: string; adminNote?: string }
+): Promise<void> {
+  await updateDoc(doc(db, 'stationRequests', id), {
+    status,
+    updatedAt: Date.now(),
+    ...(extra?.stationId ? { stationId: extra.stationId } : {}),
+    ...(extra?.adminNote ? { adminNote: extra.adminNote } : {}),
+  });
+}
+
+/**
+ * Aprovação: cria a estação como RASCUNHO do aluno solicitante
+ * (status draft, sem materiais inventados — disciplinas só as que ele
+ * informou) e marca a solicitação como entregue. Exige a regra nova
+ * publicada (super admin criando rascunho em nome do autor); sem ela,
+ * o Firestore recusa e o erro sobe honesto para a tela.
+ */
+export async function approveStationRequest(
+  request: StationRequestDraft
+): Promise<string> {
+  if (!request.authorId || !request.authorEmail) {
+    throw new Error('Solicitação sem autor identificado; não dá para criar a estação.');
+  }
+  const stationId = `estacao-solicitada-${Date.now()}`;
+  const now = Date.now();
+  const disciplines = (request.disciplinas || '')
+    .split(/[,;]/)
+    .map((d) => d.trim())
+    .filter(Boolean)
+    .slice(0, 100)
+    .map((name, i) => ({ id: `${stationId}-disc-${i + 1}`, name }));
+  await setDoc(doc(db, 'stations', stationId), {
+    id: stationId,
+    title: `${request.concurso} — ${request.cargo}`.slice(0, 200),
+    ...(request.banca ? { banca: request.banca.slice(0, 120) } : {}),
+    requisitos:
+      'Estação criada a partir de solicitação do aluno. Materiais entram conforme a biblioteca-base e a conferência do edital oficial.',
+    ...(disciplines.length ? { disciplines } : {}),
+    materials: [],
+    status: 'draft',
+    authorId: request.authorId,
+    authorEmail: request.authorEmail,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await updateStationRequestStatus(request.id, 'entregue', { stationId });
+  return stationId;
 }

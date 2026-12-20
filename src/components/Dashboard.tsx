@@ -32,9 +32,14 @@ import {
 } from 'lucide-react';
 import {
   loadStationRequests,
-  saveStationRequest,
   deleteStationRequest,
   stationRequestSummary,
+  submitStationRequest,
+  fetchMyStationRequests,
+  fetchAllStationRequests,
+  updateStationRequestStatus,
+  approveStationRequest,
+  STATION_REQUEST_STATUS_LABEL,
   type StationRequestDraft,
 } from '../utils/stationRequests';
 import { ConcursosSearch, ConcursoResult } from './ConcursosSearch';
@@ -62,6 +67,7 @@ interface DashboardProps {
   onUpdateCourse?: (updated: CourseData) => void;
   onLoadUnifiedModel?: (type: 'pcmg-teste') => void;
   currentUserId?: string;
+  currentUserEmail?: string;
   isSuperAdmin?: boolean;
 }
 
@@ -75,6 +81,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onLoadUnifiedModel,
   onUpdateCourse,
   currentUserId,
+  currentUserEmail,
   isSuperAdmin = false,
 }) => {
 
@@ -110,6 +117,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
     loadStationRequests()
   );
   const [requestFeedback, setRequestFeedback] = useState('');
+  const [serverRequests, setServerRequests] = useState<StationRequestDraft[]>([]);
+  const [adminQueue, setAdminQueue] = useState<StationRequestDraft[]>([]);
+  const [queueFeedback, setQueueFeedback] = useState('');
+  React.useEffect(() => {
+    if (currentUserId) {
+      fetchMyStationRequests(currentUserId).then(setServerRequests).catch(() => setServerRequests([]));
+    }
+    if (isSuperAdmin) {
+      fetchAllStationRequests()
+        .then(setAdminQueue)
+        .catch(() => setQueueFeedback('Fila no servidor ainda não abriu: a regra de solicitações aguarda publicação.'));
+    }
+  }, [currentUserId, isSuperAdmin]);
   
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   // Fechamento Fase 1 (13/12/2026): demonstrações genéricas fora do
@@ -181,24 +201,50 @@ export const Dashboard: React.FC<DashboardProps> = ({
     setCreationPath('self');
   };
 
-  const handleSaveStationRequest = () => {
+  const handleSaveStationRequest = async () => {
     if (!requestForm.concurso.trim() || !requestForm.cargo.trim()) {
       setRequestFeedback('Informe pelo menos o concurso/órgão e o cargo.');
       return;
     }
-    const draft = saveStationRequest({
-      concurso: requestForm.concurso.trim(),
-      cargo: requestForm.cargo.trim(),
-      banca: requestForm.banca.trim() || undefined,
-      editalUrl: requestForm.editalUrl.trim() || undefined,
-      disciplinas: requestForm.disciplinas.trim() || undefined,
-      observacoes: requestForm.observacoes.trim() || undefined,
-    });
+    const { request, mode } = await submitStationRequest(
+      {
+        concurso: requestForm.concurso.trim(),
+        cargo: requestForm.cargo.trim(),
+        banca: requestForm.banca.trim() || undefined,
+        editalUrl: requestForm.editalUrl.trim() || undefined,
+        disciplinas: requestForm.disciplinas.trim() || undefined,
+        observacoes: requestForm.observacoes.trim() || undefined,
+      },
+      currentUserId && currentUserEmail ? { uid: currentUserId, email: currentUserEmail } : undefined
+    );
     setStationRequests(loadStationRequests());
+    if (mode === 'servidor') setServerRequests((list) => [request, ...list]);
     setRequestForm({ concurso: '', cargo: '', banca: '', editalUrl: '', disciplinas: '', observacoes: '' });
     setRequestFeedback(
-      `Solicitação preparada neste aparelho (${draft.concurso} · ${draft.cargo}). A fila de criação ainda não abriu no servidor: copie o resumo abaixo e envie ao Renan.`
+      mode === 'servidor'
+        ? `Solicitação recebida na fila (${request.concurso} · ${request.cargo}). Acompanhe o status aqui.`
+        : `Solicitação preparada neste aparelho (${request.concurso} · ${request.cargo}). A fila no servidor ainda não abriu: copie o resumo abaixo e envie ao Renan.`
     );
+  };
+
+  const handleQueueAction = async (
+    req: StationRequestDraft,
+    action: 'aprovar' | 'producao' | 'recusar'
+  ) => {
+    try {
+      if (action === 'aprovar') {
+        const stationId = await approveStationRequest(req);
+        setQueueFeedback(`Aprovada: estação rascunho criada (${stationId}) para ${req.authorEmail || 'o aluno'}.`);
+      } else {
+        await updateStationRequestStatus(req.id, action === 'producao' ? 'em-producao' : 'recusada');
+        setQueueFeedback(action === 'producao' ? 'Marcada em produção.' : 'Solicitação recusada.');
+      }
+      setAdminQueue(await fetchAllStationRequests());
+    } catch (err: any) {
+      setQueueFeedback(
+        err?.message || 'Não foi possível atualizar a fila. Se a regra ainda não foi publicada, o servidor recusa — nada foi alterado.'
+      );
+    }
   };
 
   const handleCopyStationRequest = async (draft: StationRequestDraft) => {
@@ -669,6 +715,36 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       </section>
 
+      {isSuperAdmin && (
+        <section className="order-7 rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/60 p-4 md:p-5 space-y-3 min-w-0">
+          <h3 className="font-bold text-slate-800 dark:text-white">Fila de solicitações de estação (super admin)</h3>
+          {queueFeedback && <p className="text-xs text-slate-600 dark:text-slate-400">{queueFeedback}</p>}
+          {adminQueue.length === 0 ? (
+            <p className="text-xs text-slate-500">Nenhuma solicitação na fila do servidor.</p>
+          ) : (
+            <ul className="space-y-2">
+              {adminQueue.map((req) => (
+                <li key={req.id} className="min-w-0 rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+                  <p className="text-sm font-bold text-slate-800 dark:text-white break-words">{req.concurso} · {req.cargo}</p>
+                  <p className="text-[11px] text-slate-500 break-words">
+                    {STATION_REQUEST_STATUS_LABEL[req.status]} · {req.authorEmail || 'sem e-mail'}
+                    {req.banca ? ` · Banca: ${req.banca}` : ''}
+                    {req.disciplinas ? ` · Disciplinas: ${req.disciplinas}` : ''}
+                  </p>
+                  {req.status !== 'entregue' && req.status !== 'recusada' && (
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className={`${btnPrimary} flex-1`} onClick={() => handleQueueAction(req, 'aprovar')}>Aprovar e criar rascunho</button>
+                      <button type="button" className={`${btnSecondary} flex-1`} onClick={() => handleQueueAction(req, 'producao')}>Em produção</button>
+                      <button type="button" className="flex-1 rounded-xl border border-rose-300 dark:border-rose-800 px-3 py-2 text-xs font-bold text-rose-600 dark:text-rose-400" onClick={() => handleQueueAction(req, 'recusar')}>Recusar</button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       <PlansPixSupport isSuperAdmin={isSuperAdmin} isGuest={isGuest} />
 
       {/* New Course Modal */}
@@ -747,17 +823,28 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </label>
                 ))}
                 <button type="button" onClick={handleSaveStationRequest} className={`${btnPrimary} w-full`}>
-                  <Send className="w-4 h-4" /> Preparar solicitação
+                  <Send className="w-4 h-4" /> Enviar solicitação
                 </button>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Sendo direto: a fila de criação ainda não abriu no servidor. Sua
-                  solicitação fica preparada neste aparelho, com resumo pronto para
-                  copiar e enviar ao Renan — nada fica fingindo que já entrou numa fila.
+                  Com conta conectada e a fila aberta, a solicitação entra no servidor
+                  e você acompanha o status aqui. Se a fila ainda não tiver aberto,
+                  ela fica preparada neste aparelho, com resumo para copiar — a tela
+                  diz qual dos dois aconteceu, sem fingir envio.
                 </p>
                 {requestFeedback && (
                   <p className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 p-3 text-xs text-emerald-800 dark:text-emerald-300">
                     {requestFeedback}
                   </p>
+                )}
+                {serverRequests.length > 0 && (
+                  <ul className="space-y-2">
+                    {serverRequests.map((req) => (
+                      <li key={req.id} className="min-w-0 rounded-xl border border-indigo-200 dark:border-indigo-900/50 p-3">
+                        <span className="block truncate text-xs font-bold text-slate-800 dark:text-white">{req.concurso} · {req.cargo}</span>
+                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">{STATION_REQUEST_STATUS_LABEL[req.status]}</span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
                 {stationRequests.length > 0 && (
                   <ul className="space-y-2">
@@ -771,7 +858,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             {draft.concurso} · {draft.cargo}
                           </span>
                           <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                            Preparada neste aparelho · aguardando abertura da fila
+                            {STATION_REQUEST_STATUS_LABEL[draft.status]}
                           </span>
                         </span>
                         <button
