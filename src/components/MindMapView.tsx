@@ -122,6 +122,118 @@ function parseImport(text: string): CustomNode[] {
   return out;
 }
 
+/**
+ * Mapa de TÓPICOS por disciplina (20/12/2026, pedido de Renan: "podemos
+ * criar os mapas com base nas informações que já existem sobre a matéria").
+ * Regra transparente, sem IA inventando conteúdo: o ramo de tema nasce
+ * só de palavra-chave/base do título de material já cadastrado. Título
+ * sem tema identificável cai em "Outros materiais da disciplina".
+ * Disciplina com pouco material mostra a lacuna, sem tópico chutado.
+ */
+const normalizeTitle = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '');
+
+/** Palavra-chave presente no título → nome do ramo (o tema já está no título). */
+const TOPIC_KEYWORDS: [string, string][] = [
+  ['ortografia', 'Ortografia'],
+  ['semantica', 'Semântica e Parônimos'],
+  ['interpretacao', 'Interpretação de Textos'],
+  ['coesao', 'Coesão Textual'],
+  ['tipologia', 'Tipologia Textual'],
+  ['classes gramaticais', 'Classes Gramaticais'],
+  ['tabela verdade', 'Tabela-Verdade'],
+  ['tabela-verdade', 'Tabela-Verdade'],
+  ['conectivos', 'Conectivos Lógicos'],
+  ['contagem', 'Problemas de Contagem'],
+  ['correio eletronico', 'Correio Eletrônico'],
+  ['internet e intranet', 'Internet, Intranet e Busca na Web'],
+  ['direitos e garantias fundamentais', 'Direitos e Garantias Fundamentais'],
+  ['direitos politicos', 'Direitos Políticos'],
+  ['direitos sociais', 'Direitos Sociais'],
+  ['nacionalidade', 'Nacionalidade'],
+  ['partidos politicos', 'Partidos Políticos'],
+  ['poder executivo', 'Poder Executivo'],
+  ['seguranca publica', 'Segurança Pública'],
+  ['desarmamento', 'Estatuto do Desarmamento'],
+  ['tortura', 'Crime de Tortura'],
+  ['abuso de autoridade', 'Abuso de Autoridade'],
+  ['drogas', 'Lei de Drogas'],
+  ['execucao penal', 'Lei de Execução Penal'],
+  ['anticorrupcao', 'Lei Anticorrupção'],
+  ['improbidade', 'Improbidade Administrativa'],
+  ['declaracao universal', 'Declaração Universal dos Direitos Humanos'],
+  ['programa nacional de direitos humanos', 'Programa Nacional de Direitos Humanos'],
+  ['regras de mandela', 'Regras de Mandela'],
+  ['tratamento dos presos', 'Regras de Mandela'],
+  ['inquerito policial', 'Inquérito Policial'],
+  ['acao penal', 'Ação Penal'],
+  ['prisoes', 'Prisões e Medidas Cautelares'],
+  ['poderes administrativos', 'Poderes Administrativos'],
+  ['atos administrativos', 'Atos Administrativos'],
+  ['responsabilidade civil do estado', 'Responsabilidade Civil do Estado'],
+  ['lei organica', 'Lei Orgânica da PCMG'],
+  ['psiquiatria forense', 'Psiquiatria Forense'],
+  ['cifras criminais', 'Cifras Criminais'],
+  ['sociologia criminal', 'Sociologia Criminal'],
+  ['crimes contra a administracao', 'Crimes contra a Administração Pública'],
+  ['crimes contra a fe publica', 'Crimes contra a Fé Pública'],
+  ['crimes contra a pessoa', 'Crimes contra a Pessoa'],
+  ['crimes contra o patrimonio', 'Crimes contra o Patrimônio'],
+  ['aplicacao da lei penal', 'Aplicação da Lei Penal'],
+  ['conceito de direito penal', 'Conceito e Infração Penal'],
+];
+
+function topicOf(item: MaterialItem): string {
+  const raw = item.title || '';
+  const norm = normalizeTitle(raw);
+  for (const [keyword, topic] of TOPIC_KEYWORDS) {
+    if (norm.includes(keyword)) return topic;
+  }
+  // Base do título: sem prefixo de fonte, extensão, canal e número da parte.
+  let base = raw
+    .replace(/^(Drive|YouTube|Focus|PDF):\s*/i, '')
+    .replace(/\.(mp4|pdf|mp3|docx?|pptx?)\s*$/i, '')
+    .split(/\s+—\s+/)[0]
+    .replace(/^[IVX]+\s*[-–]\s*/, '')
+    .replace(/^(quest[õo]es|aul[ãa]o|curso completo|gabaritando)\s+(de\s+|aocp\s+de\s+)?/i, '')
+    .replace(/\s*[-–]\s*\d+\s*$/, '')
+    .split(/\s+[-–]\s+/)[0]
+    .trim();
+  if (base.length > 64) base = base.split(',')[0].trim();
+  if (!base || /^aviso!?$/i.test(base) || /^lei seca/i.test(base)) {
+    return 'Outros materiais da disciplina';
+  }
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+
+interface TopicBranch {
+  topic: string;
+  items: MaterialItem[];
+  done: number;
+}
+
+function topicBranches(items: MaterialItem[]): TopicBranch[] {
+  const byTopic = new Map<string, MaterialItem[]>();
+  for (const item of items) {
+    const topic = topicOf(item);
+    byTopic.set(topic, [...(byTopic.get(topic) || []), item]);
+  }
+  return [...byTopic.entries()]
+    .map(([topic, list]) => ({
+      topic,
+      items: list,
+      done: list.filter((m) => m.completed).length,
+    }))
+    .sort((a, b) => {
+      if (a.topic === 'Outros materiais da disciplina') return 1;
+      if (b.topic === 'Outros materiais da disciplina') return -1;
+      return b.items.length - a.items.length || a.topic.localeCompare(b.topic, 'pt-BR');
+    });
+}
+
 const BRANCH_COLORS = [
   'bg-indigo-600',
   'bg-emerald-600',
@@ -138,6 +250,7 @@ export const MindMapView: React.FC<{
   onOpenMedia: (item: MaterialItem) => void;
 }> = ({ course, onOpenMedia }) => {
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [openTopics, setOpenTopics] = useState<Set<string>>(new Set());
   const [custom, setCustom] = useState<CustomNode[]>(() => loadCustom(course.id));
   const [newLabel, setNewLabel] = useState('');
   const [newParent, setNewParent] = useState<string>('');
@@ -349,9 +462,10 @@ export const MindMapView: React.FC<{
               Mapa da estação
             </h3>
             <p className="mt-1 max-w-xl text-xs text-slate-600 dark:text-slate-400">
-              Nós ligados da grade real: toque numa disciplina para abrir os
-              materiais dela, toque no material para estudar. O check é o
-              seu progresso privado.
+              Mapa de tópicos de cada disciplina, criado dos materiais que
+              já existem: toque na disciplina para abrir os temas dela,
+              toque no tema para ver os materiais ligados e no material
+              para estudar. O check é o seu progresso privado.
             </p>
           </div>
           <button
@@ -414,30 +528,88 @@ export const MindMapView: React.FC<{
                       </span>
                     </button>
                     {isOpen && (
-                      <ul className="ml-3 mt-2 space-y-1.5 border-l border-slate-300 pl-3 dark:border-slate-700 sm:ml-5 sm:pl-4">
-                        {node.items.length === 0 && (
-                          <li className="py-1 text-[11px] text-slate-500 dark:text-slate-400">
-                            Nenhum material cadastrado nesta disciplina ainda.
-                          </li>
+                      <div className="ml-3 mt-2 min-w-0 sm:ml-5">
+                        {node.items.length > 0 && node.items.length <= 4 && (
+                          <p className="mb-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-[11px] leading-relaxed text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                            Lacuna honesta: só {node.items.length}{' '}
+                            {node.items.length === 1 ? 'material' : 'materiais'} nesta
+                            disciplina por enquanto. O mapa mostra só o que já
+                            existe, sem tópico inventado.
+                          </p>
                         )}
-                        {node.items.map((item) => (
-                          <li key={item.id} className="relative min-w-0">
-                            <span className="absolute -left-3 top-4 h-px w-3 bg-slate-300 dark:bg-slate-700 sm:-left-4 sm:w-4" aria-hidden />
-                            <button
-                              type="button"
-                              onClick={() => onOpenMedia(item)}
-                              className="flex w-full min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-left text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
-                            >
-                              {item.completed ? (
-                                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                              ) : (
-                                <Circle className="h-4 w-4 shrink-0 text-slate-400" />
-                              )}
-                              <span className="min-w-0 flex-1 break-words">{item.title}</span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
+                        {node.items.length === 0 ? (
+                          <p className="py-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            Nenhum material cadastrado nesta disciplina ainda,
+                            então ainda não há mapa de tópicos dela.
+                          </p>
+                        ) : (
+                          <ul className="space-y-1.5 border-l border-slate-300 pl-3 dark:border-slate-700 sm:pl-4">
+                            {topicBranches(node.items).map((branch) => {
+                              const key = `${node.name}::${branch.topic}`;
+                              const branchOpen = openTopics.has(key);
+                              const branchPercent = branch.items.length
+                                ? Math.round((branch.done / branch.items.length) * 100)
+                                : 0;
+                              return (
+                                <li key={key} className="relative min-w-0">
+                                  <span className="absolute -left-3 top-4 h-px w-3 bg-slate-300 dark:bg-slate-700 sm:-left-4 sm:w-4" aria-hidden />
+                                  <button
+                                    type="button"
+                                    aria-expanded={branchOpen}
+                                    onClick={() =>
+                                      setOpenTopics((prev) => {
+                                        const next = new Set(prev);
+                                        if (next.has(key)) next.delete(key);
+                                        else next.add(key);
+                                        return next;
+                                      })
+                                    }
+                                    className="flex w-full min-w-0 items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-left text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                  >
+                                    {branchOpen ? (
+                                      <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                                    ) : (
+                                      <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                                    )}
+                                    <span className="min-w-0 flex-1 break-words">
+                                      {branch.topic}
+                                      <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                                        {branch.items.length}{' '}
+                                        {branch.items.length === 1 ? 'material' : 'materiais'} ·{' '}
+                                        {branch.done} concluídos
+                                      </span>
+                                    </span>
+                                    <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                      {branchPercent}%
+                                    </span>
+                                  </button>
+                                  {branchOpen && (
+                                    <ul className="ml-3 mt-1.5 space-y-1.5 border-l border-slate-300 pl-3 dark:border-slate-700 sm:ml-5 sm:pl-4">
+                                      {branch.items.map((item) => (
+                                        <li key={item.id} className="relative min-w-0">
+                                          <span className="absolute -left-3 top-4 h-px w-3 bg-slate-300 dark:bg-slate-700 sm:-left-4 sm:w-4" aria-hidden />
+                                          <button
+                                            type="button"
+                                            onClick={() => onOpenMedia(item)}
+                                            className="flex w-full min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-left text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
+                                          >
+                                            {item.completed ? (
+                                              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                                            ) : (
+                                              <Circle className="h-4 w-4 shrink-0 text-slate-400" />
+                                            )}
+                                            <span className="min-w-0 flex-1 break-words">{item.title}</span>
+                                          </button>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
                     )}
                   </li>
                 );
