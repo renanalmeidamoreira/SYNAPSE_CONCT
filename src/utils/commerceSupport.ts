@@ -31,7 +31,7 @@ export interface SynapsePlan {
   cobre: string;
   /** Quando escolher este plano em vez dos outros. */
   quandoEscolher: string;
-  /** Meses do ciclo, quando definidos; Fundador ainda sem período fechado. */
+  /** Meses do ciclo; Fundador é ilimitado (decisão 20/12/2026), sem meses. */
   meses?: number;
   /** Link de cobrança Pix gerado no banco do Renan (valor fixo do plano). */
   /** Ausente enquanto Renan não gerar o link daquele valor no banco dele. */
@@ -50,10 +50,10 @@ export const SYNAPSE_SALES_OPEN = false;
 export const SYNAPSE_PLANS: SynapsePlan[] = [
   {
     id: 'fundador', nome: 'Fundador', valor: 'R$ 19,90', valorNumerico: 19.9,
-    detalhe: 'Turma de validação, limite de 5 pessoas. Preço travado na renovação contínua.',
-    paraQuem: 'Para quem entra agora, na turma inicial de 5 pessoas, e ajuda a validar a plataforma estudando de verdade.',
-    cobre: 'Acesso completo enquanto o plano estiver ativo, com o preço de R$ 19,90 travado a cada renovação feita sem cancelar. Se cancelar e voltar depois, vale o preço vigente na época.',
-    quandoEscolher: 'Escolha se quer garantir o menor preço de entrada e não se importa de ser um dos primeiros, com a plataforma ainda ganhando os próximos conteúdos.',
+    detalhe: 'Pagamento único, limite de 5 pessoas. Acesso ilimitado enquanto a plataforma existir.',
+    paraQuem: 'Para os primeiros a acessar: turma inicial de 5 pessoas que testa, estuda de verdade e ajuda a divulgar o SYNAPSE — divulgação como convite, não obrigação.',
+    cobre: 'Pagamento único de R$ 19,90 e acesso completo ilimitado enquanto a plataforma existir, sem renovação. Acesso pessoal e intransferível, nas regras do Fundador abaixo.',
+    quandoEscolher: 'Escolha se quer ser um dos 5 fundadores, com o privilégio do acesso ilimitado, sabendo que a plataforma ainda ganha os próximos conteúdos.',
     pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270c1c-b292-4f52-8eba-f642ebb77e56',
   },
   {
@@ -80,6 +80,14 @@ export const SYNAPSE_PLANS: SynapsePlan[] = [
     quandoEscolher: 'Escolha se sua preparação é de longo prazo e você não quer se preocupar com renovação no meio do caminho.',
     pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270ccf-7891-4afb-9ad0-cd19124b514e',
   },
+];
+
+/** Regras do Fundador (decisão de Renan em 20/12/2026), lidas antes de pagar. */
+export const FOUNDER_RULES = [
+  'Acesso pessoal e intransferível, só para a conta do fundador.',
+  'Proibido compartilhar conta/login e compartilhar ou revender material ou acesso.',
+  'Respeito nas interações com outros alunos e com o suporte.',
+  'Quebra de regra gera aviso primeiro; se repetir ou for grave (ex.: compartilhar login), o acesso pode ser desconectado.',
 ];
 
 /** O que NÃO muda entre os planos — só o que já existe de verdade hoje. */

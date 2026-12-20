@@ -7,6 +7,7 @@ import {
   SYNAPSE_PLANS,
   SYNAPSE_SALES_OPEN,
   PLAN_INCLUDED,
+  FOUNDER_RULES,
   planMonthlyEquivalent,
   loadPixConfig,
   savePixConfig,
@@ -164,6 +165,14 @@ export const PlansPixSupport: React.FC<{
           <p><strong className="text-slate-800 dark:text-slate-100">Para quem é:</strong> {plan.paraQuem}</p>
           <p><strong className="text-slate-800 dark:text-slate-100">O que cobre:</strong> {plan.cobre}</p>
           <p><strong className="text-slate-800 dark:text-slate-100">Quando escolher:</strong> {plan.quandoEscolher}</p>
+          {plan.id === 'fundador' && (
+            <div className="rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-950/30 p-3">
+              <p className="font-bold text-slate-800 dark:text-slate-100">Regras do Fundador — leia antes de pagar</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {FOUNDER_RULES.map((rule) => <li key={rule}>{rule}</li>)}
+              </ul>
+            </div>
+          )}
           <details className="min-w-0">
             <summary className="cursor-pointer font-bold text-indigo-600 dark:text-indigo-400">O que está incluído em todos os planos</summary>
             <ul className="mt-1 list-disc space-y-0.5 pl-4">
@@ -262,7 +271,8 @@ export const PlansPixSupport: React.FC<{
         <details className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
           <summary className="cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200">Termos e reembolso</summary>
           <div className="mt-2 space-y-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-            <p>Planos: Fundador R$ 19,90 (limite de 5 pessoas, preço travado na renovação contínua) e ciclo de 3 meses R$ 29,90, 6 meses R$ 39,90 e anual R$ 49,90, sempre no total do ciclo. Pagamento somente via Pix, com conferência manual do comprovante antes da liberação do acesso.</p>
+            <p>Planos: Fundador R$ 19,90 em pagamento único (limite de 5 pessoas, acesso ilimitado enquanto a plataforma existir, pessoal e intransferível) e ciclo de 3 meses R$ 29,90, 6 meses R$ 39,90 e anual R$ 49,90, sempre no total do ciclo. Pagamento somente via Pix, com conferência manual do comprovante antes da liberação do acesso.</p>
+            <p>Regras do Fundador: proibido compartilhar conta/login e compartilhar ou revender material ou acesso; respeito nas interações. Quebra de regra gera aviso primeiro e desconexão se repetir ou for grave, como compartilhar login.</p>
             <p>Reembolso: até 7 dias da compra, conforme o Código de Defesa do Consumidor para compra online. Depois desse prazo, a regra proposta é análise caso a caso quando o serviço não tiver sido prestado — texto final aguardando aprovação.</p>
             <p>Privacidade: progresso de estudo é privado do aluno; dados de cadastro e pagamento são usados só para operar a conta e o suporte, conforme a LGPD.</p>
             <p>Suporte: resposta em até 1 dia útil, fora do horário de serviço. Este texto é rascunho e só vale depois de aprovado e publicado com a abertura da venda.</p>

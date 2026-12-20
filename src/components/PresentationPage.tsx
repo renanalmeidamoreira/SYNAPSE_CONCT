@@ -9,7 +9,7 @@ import {
   Map as MapIcon,
   NotebookPen,
 } from 'lucide-react';
-import { SYNAPSE_PLANS, SYNAPSE_SALES_OPEN, PLAN_INCLUDED, planMonthlyEquivalent } from '../utils/commerceSupport';
+import { SYNAPSE_PLANS, SYNAPSE_SALES_OPEN, PLAN_INCLUDED, FOUNDER_RULES, planMonthlyEquivalent } from '../utils/commerceSupport';
 import { btnPrimary, btnSecondary } from './ui';
 
 interface Props {
@@ -152,6 +152,11 @@ export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview
                 <p className="mt-1.5 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                   <strong className="text-slate-800 dark:text-slate-100">Quando escolher:</strong> {plan.quandoEscolher}
                 </p>
+                {plan.id === 'fundador' && (
+                  <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    {FOUNDER_RULES.map((rule) => <li key={rule} className="break-words">{rule}</li>)}
+                  </ul>
+                )}
               </article>
             ))}
           </div>
