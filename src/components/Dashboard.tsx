@@ -639,7 +639,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       )}
 
                       {/* Trash Button */}
-                      {!isGuest && (isSuperAdmin || !course.authorId || course.authorId === currentUserId) && (
+                      {!isGuest && (isSuperAdmin || (Boolean(course.authorId) && course.authorId === currentUserId)) && (
                       <div className="flex shrink-0 gap-1">
                         <button onClick={(e) => handleEditClick(e, course)} className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-indigo-100 hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-indigo-500/10" title="Editar estação"><Edit3 className="w-3.5 h-3.5" /> Editar</button>
                         {!isProtectedPreview(course) && <button onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(course.id); }} className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-rose-100 hover:text-rose-700 dark:text-slate-300 dark:hover:bg-rose-500/10" title="Excluir estação duplicada ou com erro"><Trash2 className="w-3.5 h-3.5" /> Excluir</button>}

@@ -90,7 +90,15 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 // Sem testConnection: visitante nao consulta Firestore so para entrar,
 // e nao existe mais documento publico test/connection (Fase 0).
 
-export const SUPER_ADMIN_EMAIL = 'r.fabulous.30@gmail.com';
+// ÚNICO lugar para designar super admins no visual/código.
+// Para designar outro e-mail: adicione-o a esta lista E à função
+// isSuperAdmin() em firestore.rules, depois publique a regra com
+// aprovação do Renan — sem os dois lados, o designado vê a tela mas
+// o banco nega, ou o banco libera sem a tela mostrar.
+export const SUPER_ADMIN_EMAILS: readonly string[] = [
+  'r.fabulous.30@gmail.com',
+];
+export const SUPER_ADMIN_EMAIL = SUPER_ADMIN_EMAILS[0];
 
 export interface AuthorizedUserRecord {
   email: string;
@@ -123,7 +131,7 @@ export function normalizeEmail(email?: string | null): string {
  * Verifica se um e-mail é o Super Administrador
  */
 export function isSuperAdminEmail(email?: string | null): boolean {
-  return normalizeEmail(email) === normalizeEmail(SUPER_ADMIN_EMAIL);
+  return SUPER_ADMIN_EMAILS.some((e) => normalizeEmail(e) === normalizeEmail(email));
 }
 
 /**

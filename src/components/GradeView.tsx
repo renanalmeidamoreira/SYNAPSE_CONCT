@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 
 interface GradeViewProps {
+  canEditContent?: boolean;
   course: CourseData;
   onUpdateCourse: (updated: CourseData) => void;
   onOpenMedia: (item: MaterialItem) => void;
@@ -55,6 +56,7 @@ export function getDisciplineBadgeClass(color?: string) {
 }
 
 export const GradeView: React.FC<GradeViewProps> = ({
+  canEditContent = false,
   course,
   onUpdateCourse,
   onOpenMedia,
@@ -535,6 +537,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
           </div>
         </div>
 
+        {canEditContent && (
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setShowManageDisciplinesModal(true)}
@@ -552,6 +555,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
             <span>Cadastrar Material</span>
           </button>
         </div>
+        )}
       </div>
 
       {/* Filtro por disciplina: chips com contagem; tocar de novo no ativo limpa */}
@@ -623,14 +627,14 @@ export const GradeView: React.FC<GradeViewProps> = ({
             >
               Limpar filtros
             </button>
-          ) : (
+          ) : canEditContent ? (
             <button
               onClick={openAddModalWithDefaults}
               className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-4 py-2 rounded-xl cursor-pointer"
             >
               Cadastrar Material Agora
             </button>
-          )}
+          ) : null}
         </div>
       ) : viewMode === 'blocks' ? (
         /* Block-based View (Grouped by Disciplina) */
@@ -696,7 +700,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
                           </span>
 
                           <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                            {/* Change Category Select */}
+                            {canEditContent && (
                             <select
                               value={item.category || 'Sem disciplina'}
                               onChange={(e) => handleMoveCategory(item.id, e.target.value)}
@@ -710,6 +714,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
                               ))}
                               <option value="__NEW__">+ Gerenciar Disciplinas...</option>
                             </select>
+                            )}
 
                             <button
                               type="button"
@@ -724,6 +729,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
                               )}
                             </button>
 
+                            {canEditContent && (<>
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); openEditModal(item); }}
@@ -740,6 +746,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
+                            </>)}
                           </div>
                         </div>
 
@@ -851,7 +858,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
       )}
 
       {/* MANAGE DISCIPLINES MODAL */}
-      {showManageDisciplinesModal && (
+      {canEditContent && showManageDisciplinesModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-xl w-full shadow-2xl space-y-6 max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
@@ -1096,7 +1103,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
       )}
 
       {/* ADD MATERIAL MODAL */}
-      {showAddModal && (
+      {canEditContent && showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-lg w-full shadow-2xl animate-in zoom-in-95 duration-200 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">

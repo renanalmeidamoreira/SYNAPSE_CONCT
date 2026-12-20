@@ -70,7 +70,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { user, isSuperAdmin, role } = useAuth();
   const isSuperUser = isSuperAdmin && isSuperAdminEmail(user?.email);
-  const isAdmin = isSuperUser || role === 'admin' || isSuperAdminEmail(user?.email);
+  // Visual completo/gestão: só super admin designado. Papel 'admin'
+  // da whitelist não abre tela de administrador.
+  const isAdmin = isSuperUser;
   const { theme } = useTheme();
   const visibleCourses = dedupeStations(courses.filter((c) => !c.isDemo || c.demoType === 'pcmg-teste'));
   const [coursesExpanded, setCoursesExpanded] = useState(true);

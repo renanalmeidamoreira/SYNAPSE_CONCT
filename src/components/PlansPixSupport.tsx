@@ -133,7 +133,7 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
         )}
         {payMsg && <p className="text-xs text-emerald-700 dark:text-emerald-300">{payMsg}</p>}
         <details className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-          <summary className="cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200">Termos e reembolso (rascunho para aprovação)</summary>
+          <summary className="cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200">Termos e reembolso</summary>
           <div className="mt-2 space-y-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
             <p>Planos: Fundador R$ 19,90 (limite de 5 pessoas, preço travado na renovação contínua) e ciclo de 3 meses R$ 29,90, 6 meses R$ 39,90 e anual R$ 49,90, sempre no total do ciclo. Pagamento somente via Pix, com conferência manual do comprovante antes da liberação do acesso.</p>
             <p>Reembolso: até 7 dias da compra, conforme o Código de Defesa do Consumidor para compra online. Depois desse prazo, a regra proposta é análise caso a caso quando o serviço não tiver sido prestado — texto final aguardando aprovação.</p>
@@ -172,7 +172,8 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
         )}
       </div>
 
-      {/* Suporte / comentário do aluno */}
+      {/* Suporte / comentário do aluno: só cadastrado envia */}
+      {!isGuest && (
       <div className={cardCls}>
         <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2">
           <LifeBuoy className="w-5 h-5 text-indigo-500" /> Suporte e comentários
@@ -210,8 +211,10 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
         </button>
         {supMsg && <p className="text-xs text-emerald-700 dark:text-emerald-300">{supMsg}</p>}
       </div>
+      )}
 
-      {/* Biblioteca-base */}
+      {/* Biblioteca-base: catálogo só para cadastrado; edição só super admin */}
+      {!isGuest && (
       <div className={cardCls}>
         <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2">
           <Library className="w-5 h-5 text-indigo-500" /> Biblioteca-base
@@ -267,6 +270,7 @@ export const PlansPixSupport: React.FC<{ isSuperAdmin?: boolean; isGuest?: boole
           </div>
         )}
       </div>
+      )}
     </section>
   );
 };

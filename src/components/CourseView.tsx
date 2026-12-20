@@ -39,6 +39,8 @@ interface CourseViewProps {
   onOpenMedia: (item: MaterialItem) => void;
   onDailyTimeUpdated: () => void;
   isGuest?: boolean;
+  isSuperAdmin?: boolean;
+  currentUserId?: string;
 }
 
 export const CourseView: React.FC<CourseViewProps> = ({
@@ -53,7 +55,12 @@ export const CourseView: React.FC<CourseViewProps> = ({
   onOpenMedia,
   onDailyTimeUpdated,
   isGuest = false,
+  isSuperAdmin = false,
+  currentUserId,
 }) => {
+  // Editar conteúdo: só autor da estação ou super admin designado.
+  // Aluno em estação publicada e visitante na prévia só estudam.
+  const canEditContent = !isGuest && (isSuperAdmin || (Boolean(course.authorId) && course.authorId === currentUserId));
   const [globalSearch, setGlobalSearch] = useState('');
   const [activeTab, setActiveTab] = useState<
     'edital' | 'grade' | 'provas' | 'prova-comentada' | 'mapa' | 'flashcards' | 'caderno' | 'taf' | 'pomodoro'
@@ -247,6 +254,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
       {/* Tab Content Display */}
       {activeTab === 'grade' && (
         <GradeView
+          canEditContent={canEditContent}
           course={course}
           onUpdateCourse={onUpdateCourse}
           onOpenMedia={onOpenMedia}

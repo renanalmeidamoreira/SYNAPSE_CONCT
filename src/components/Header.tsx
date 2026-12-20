@@ -66,7 +66,9 @@ export const Header: React.FC<HeaderProps> = ({
   const isSwat = theme === 'swat';
   const isPink = theme === 'pink';
   const isSuperUser = isSuperAdmin && isSuperAdminEmail(user?.email);
-  const isAdmin = isSuperUser || role === 'admin' || isSuperAdminEmail(user?.email);
+  // Visual completo/gestão: só super admin designado. Papel 'admin'
+  // da whitelist não abre tela de administrador.
+  const isAdmin = isSuperUser;
   const isGuestUser =
     !user || user.uid === 'guest_synapse_user' || Boolean((user as any).isGuest);
   const [showToolsMenu, setShowToolsMenu] = useState(false);

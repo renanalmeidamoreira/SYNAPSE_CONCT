@@ -33,7 +33,7 @@ interface UserManagementModalProps {
 export const UserManagementModal: React.FC<UserManagementModalProps> = ({ onClose }) => {
   const modalDismiss = useModalDismiss(onClose);
   const { userEmail, isSuperAdmin, role } = useAuth();
-  const isAdmin = isSuperAdmin || role === 'admin' || isSuperAdminEmail(userEmail);
+  const isAdmin = isSuperAdmin && isSuperAdminEmail(userEmail);
   // Regras do Firestore (Fase 0): admin comum lê a lista para gestão,
   // mas só o super admin escreve/apaga na whitelist.
   const canWriteWhitelist = isSuperAdminEmail(userEmail);

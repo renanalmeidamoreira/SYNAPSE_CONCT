@@ -63,7 +63,8 @@ interface ToastMessage {
 
 export default function App() {
   const { user, isSuperAdmin, role } = useAuth();
-  const isAdmin = (isSuperAdmin && isSuperAdminEmail(user?.email)) || role === 'admin' || isSuperAdminEmail(user?.email);
+  // Gestão/visual completo: só super admin designado (lista em lib/firebase).
+  const isAdmin = isSuperAdmin && isSuperAdminEmail(user?.email);
   // Fase 1 (decisão do Renan): visitante vê o catálogo, só estuda cadastrado.
   // Exceção (07/12/2026, reafirmada 13/12): estação prévia PC MG aberta ao visitante.
   const isGuest = !user || user.uid === 'guest_synapse_user' || Boolean((user as any).isGuest);
@@ -735,6 +736,8 @@ export default function App() {
                     }}
                     onDailyTimeUpdated={handleDailyTimeUpdated}
                     isGuest={isGuest}
+                    isSuperAdmin={isSuperAdmin}
+                    currentUserId={user?.uid}
                   />
                 </motion.div>
               ) : (
