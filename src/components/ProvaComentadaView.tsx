@@ -1,53 +1,224 @@
-import React from 'react';
-import { BookOpenCheck, FileText, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  BookOpenCheck,
+  Download,
+  ExternalLink,
+  FileText,
+  Loader2,
+  Minus,
+  Plus,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { CourseData, MaterialItem } from '../types';
 
 /**
  * Prova Comentada (decisão de Renan, 13/12/2026): campo próprio dentro
- * da estação, ao lado de Provas & Simulados, nunca misturado ao
- * material de estudos.
+ * da estação, ao lado de Provas & Simulados.
  *
- * Hoje só existe conteúdo real para a prévia PC MG: o piloto Q1–Q10 da
- * FGV 2024 (10 de 70 comentadas, 60 em produção — número real, sem
- * fingir completo). O PDF vai em base64 como chunk separado do
- * próprio app (carregado só ao abrir), aberto na janela interna pelo mesmo
- * caminho dos materiais (onOpenMedia), então Voltar restaura aba e
- * rolagem. Nas demais estações: estado vazio honesto.
+ * Correção 20/12/2026 (print do celular do Renan): o PDF NÃO abre mais
+ * na janela interna via iframe/plugin nativo do Android — lá só aparecia
+ * um hash e o botão "Abrir" do visualizador do sistema. Agora as páginas
+ * são renderizadas em canvas dentro do próprio SYNAPSE com pdf.js
+ * (carregado sob demanda, só ao abrir), rolagem vertical e zoom. O PDF
+ * original continua disponível como saída (abrir/baixar).
  */
+
+const PILOTO_PDF_URL = '/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q1-q10.pdf';
+const PILOTO_TITULO = 'Prova Comentada · FGV 2024 · Q1–Q10';
 
 interface ProvaComentadaViewProps {
   course: CourseData;
   onOpenMedia: (item: MaterialItem) => void;
 }
 
-export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({
-  course,
-  onOpenMedia,
-}) => {
+/** Uma página do PDF desenhada em canvas, na largura do aparelho. */
+const PdfPage: React.FC<{
+  pdf: any;
+  pageNumber: number;
+  zoom: number;
+}> = ({ pdf, pageNumber, zoom }) => {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [rendered, setRendered] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let renderTask: any = null;
+    (async () => {
+      try {
+        const page = await pdf.getPage(pageNumber);
+        if (cancelled || !canvasRef.current || !wrapRef.current) return;
+        const base = page.getViewport({ scale: 1 });
+        const available = wrapRef.current.clientWidth || 360;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const scale = (available / base.width) * zoom * dpr;
+        const viewport = page.getViewport({ scale });
+        const canvas = canvasRef.current;
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        canvas.style.width = `${Math.floor(viewport.width / dpr)}px`;
+        canvas.style.height = `${Math.floor(viewport.height / dpr)}px`;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        renderTask = page.render({ canvasContext: ctx, viewport });
+        await renderTask.promise;
+        if (!cancelled) setRendered(true);
+      } catch {
+        /* página isolada falhou: as outras continuam */
+      }
+    })();
+    return () => {
+      cancelled = true;
+      try {
+        renderTask?.cancel?.();
+      } catch {
+        /* noop */
+      }
+    };
+  }, [pdf, pageNumber, zoom]);
+
+  return (
+    <div ref={wrapRef} className="min-w-0">
+      <div className="mb-1 text-center text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        Página {pageNumber}
+      </div>
+      <div className="flex justify-center overflow-x-auto rounded-xl bg-white p-1 shadow">
+        <canvas
+          ref={canvasRef}
+          aria-label={`${PILOTO_TITULO}, página ${pageNumber}`}
+          className={rendered ? 'block max-w-none' : 'block min-h-[420px] w-full max-w-none bg-white'}
+        />
+      </div>
+    </div>
+  );
+};
+
+/** Leitor do piloto dentro do SYNAPSE: páginas em canvas, zoom e saída. */
+const PilotoReader: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const [pdf, setPdf] = useState<any>(null);
+  const [numPages, setNumPages] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const pdfjs: any = await import('pdfjs-dist');
+        const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+        pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+        // Bytes do próprio app (chunk base64 já existente): não depende
+        // de rota pública nem de plugin do aparelho.
+        const mod = await import(
+          '../assets/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q1-q10.pdf.b64.txt?raw'
+        );
+        const b64 = (mod.default as string).replace(/\s/g, '');
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const doc = await pdfjs.getDocument({ data: bytes }).promise;
+        if (cancelled) return;
+        setPdf(doc);
+        setNumPages(doc.numPages);
+      } catch {
+        if (!cancelled) {
+          setError(
+            'Não foi possível carregar as páginas aqui dentro. Use o botão do PDF original abaixo — ele abre o arquivo completo.'
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <section
+      aria-label={PILOTO_TITULO}
+      className="min-w-0 rounded-3xl border border-slate-200 bg-slate-100 p-3 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-4"
+    >
+      <div className="mb-3 flex min-w-0 flex-wrap items-center gap-2">
+        <h4 className="min-w-0 flex-1 break-words text-sm font-bold text-slate-800 dark:text-white">
+          {PILOTO_TITULO}
+        </h4>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label="Diminuir zoom"
+            onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.2).toFixed(2)))}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-200"
+          >
+            <Minus className="h-4 w-4" />
+          </button>
+          <span className="min-w-[44px] text-center font-mono text-[11px] text-slate-600 dark:text-slate-300">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            aria-label="Aumentar zoom"
+            onClick={() => setZoom((z) => Math.min(2.4, +(z + 0.2).toFixed(2)))}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-200"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Fechar leitura"
+            onClick={onClose}
+            className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-800 text-white dark:bg-slate-700"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {error ? (
+        <p className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+          {error}
+        </p>
+      ) : !pdf ? (
+        <p className="flex items-center justify-center gap-2 py-10 text-xs font-bold text-slate-600 dark:text-slate-300">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Carregando as páginas da prova comentada…
+        </p>
+      ) : (
+        <div className="space-y-4">
+          {Array.from({ length: numPages }, (_, i) => (
+            <PdfPage key={i + 1} pdf={pdf} pageNumber={i + 1} zoom={zoom} />
+          ))}
+        </div>
+      )}
+
+      <div className="mt-4 flex min-w-0 flex-wrap gap-2">
+        <a
+          href={PILOTO_PDF_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:flex-none"
+        >
+          <ExternalLink className="h-4 w-4 shrink-0" />
+          Abrir PDF original
+        </a>
+        <a
+          href={PILOTO_PDF_URL}
+          download="prova-comentada-fgv-2024-q1-q10.pdf"
+          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:flex-none"
+        >
+          <Download className="h-4 w-4 shrink-0" />
+          Baixar PDF
+        </a>
+      </div>
+    </section>
+  );
+};
+
+export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({ course }) => {
+  const [reading, setReading] = useState(false);
   const isPcMgPreview =
     course.demoType === 'pcmg-teste' ||
     course.id.startsWith('estacao-pcmg-teste-');
-
-  const openPiloto = async () => {
-    // Chunk separado: o piloto só baixa quando o aluno abre.
-    const mod = await import(
-      '../assets/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q1-q10.pdf.b64.txt?raw'
-    );
-    const b64 = (mod.default as string).replace(/\s/g, '');
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(
-      new Blob([bytes], { type: 'application/pdf' })
-    );
-    onOpenMedia({
-      id: 'prova-comentada-fgv2024-q1-q10',
-      title: 'Prova Comentada · FGV 2024 · Q1–Q10',
-      type: 'pdf',
-      url,
-      category: 'Prova Comentada',
-    });
-  };
 
   return (
     <div className="min-w-0 space-y-4 animate-in fade-in duration-300">
@@ -64,43 +235,48 @@ export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({
       </div>
 
       {isPcMgPreview ? (
-        <article className="min-w-0 rounded-3xl border border-slate-200 bg-slate-100 p-4 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-emerald-300 bg-emerald-100 px-2 py-1 text-[10px] font-bold uppercase leading-tight text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              <span className="min-w-0 break-words">
-                Gabarito oficial definitivo conferido
+        <>
+          <article className="min-w-0 rounded-3xl border border-slate-200 bg-slate-100 p-4 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-emerald-300 bg-emerald-100 px-2 py-1 text-[10px] font-bold uppercase leading-tight text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                <span className="min-w-0 break-words">
+                  Gabarito oficial definitivo conferido
+                </span>
               </span>
-            </span>
-            <span className="inline-flex max-w-full items-center rounded-md border border-amber-300 bg-amber-100 px-2 py-1 text-[10px] font-bold uppercase leading-tight text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-              Piloto Q1–Q10
-            </span>
-          </div>
+              <span className="inline-flex max-w-full items-center rounded-md border border-amber-300 bg-amber-100 px-2 py-1 text-[10px] font-bold uppercase leading-tight text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                Piloto Q1–Q10
+              </span>
+            </div>
 
-          <h4 className="mt-3 min-w-0 break-words text-base font-bold leading-snug text-slate-800 dark:text-white">
-            FGV 2024 · Investigador PC MG · Tipo 1
-          </h4>
-          <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-            70 questões · 10 comentadas (Q1–Q10) · 60 em produção
-          </p>
-          <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-            Cada questão comentada traz como chegar à resposta, por que a
-            certa é certa, por que as outras caem e a pegadinha da banca.
-            As demais questões entram em lotes, sem fingir a prova
-            completa antes de estar.
-          </p>
+            <h4 className="mt-3 min-w-0 break-words text-base font-bold leading-snug text-slate-800 dark:text-white">
+              FGV 2024 · Investigador PC MG · Tipo 1
+            </h4>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              70 questões · 10 comentadas (Q1–Q10) · 60 em produção
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Cada questão comentada traz como chegar à resposta, por que a
+              certa é certa, por que as outras caem e a pegadinha da banca.
+              As demais questões entram em lotes, sem fingir a prova
+              completa antes de estar.
+            </p>
 
-          <button
-            type="button"
-            onClick={openPiloto}
-            className="mt-4 flex min-h-[44px] w-full min-w-0 items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-500/20 transition-all hover:bg-indigo-500 sm:w-auto"
-          >
-            <FileText className="h-4 w-4 shrink-0" />
-            <span className="min-w-0 break-words">
-              Abrir piloto comentado Q1–Q10
-            </span>
-          </button>
-        </article>
+            <button
+              type="button"
+              onClick={() => setReading((v) => !v)}
+              aria-expanded={reading}
+              className="mt-4 flex min-h-[44px] w-full min-w-0 items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-500/20 transition-all hover:bg-indigo-500 sm:w-auto"
+            >
+              <FileText className="h-4 w-4 shrink-0" />
+              <span className="min-w-0 break-words">
+                {reading ? 'Fechar piloto comentado' : 'Ler piloto comentado Q1–Q10 aqui'}
+              </span>
+            </button>
+          </article>
+
+          {reading && <PilotoReader onClose={() => setReading(false)} />}
+        </>
       ) : (
         <div className="min-w-0 rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-700 dark:bg-slate-950 sm:p-8">
           <BookOpenCheck className="mx-auto mb-3 h-10 w-10 text-slate-400 dark:text-slate-600" />

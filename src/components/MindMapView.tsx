@@ -1,27 +1,167 @@
-import React, { useMemo, useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronRight, Circle, ExternalLink, Network } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  ExternalLink,
+  Network,
+  Copy,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type { CourseData, MaterialItem } from '../types';
 import { openCoupledWindow } from '../utils/media';
 
 /**
- * Mapa mental nativo da estação (v1, 19/12/2026).
+ * Mapa mental da estação (visual, 20/12/2026 — pedido de Renan no teste
+ * do celular: ver o mapa ao clicar, criar dentro do SY e importar direto).
  *
- * Montado SOMENTE da grade real já cadastrada: disciplinas da estação
- * (course.disciplines / category dos materiais), questões por disciplina
- * quando o edital declarou (course.questoes) e os materiais de cada
- * disciplina, com o concluído privado do aluno. Nenhum tópico é
- * inventado: mapa de tópicos gerado por IA/NotebookLM exigiria campo
- * novo na base + conferência antes de publicar (ver documento de
- * organização de 19/12) — por isso o NotebookLM entra aqui só como
- * apoio externo opcional, sem integração fingida.
- *
- * Leve no celular: árvore expansível em HTML, sem canvas nem biblioteca.
+ * 1) Mapa da estação: nós ligados disciplina → materiais, montado só da
+ *    grade real cadastrada, com o progresso privado do aluno. Tocar no
+ *    material abre no caminho já validado.
+ * 2) Meu mapa: aluno/super admin cria nós e ligações dentro do SY e
+ *    importa JSON ou texto estruturado (contorno indentado), com prévia
+ *    antes de salvar e erro honesto se o formato não der.
+ *    Salvamento hoje: neste aparelho, por estação (localStorage) — gravar
+ *    no servidor exigiria regra nova no Firestore, que só entra com o sim
+ *    de Renan. A tela diz isso, sem fingir sincronização.
+ * NotebookLM: só apoio externo opcional, sem integração fingida.
  */
+
+interface CustomNode {
+  id: string;
+  label: string;
+  parentId: string | null;
+}
+
+const storageKey = (courseId: string) => `synapse_mindmap_custom_${courseId}`;
+
+function loadCustom(courseId: string): CustomNode[] {
+  try {
+    const raw = localStorage.getItem(storageKey(courseId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (n) => n && typeof n.id === 'string' && typeof n.label === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
+
+let seq = 0;
+const newId = () => `no-${Date.now()}-${seq++}`;
+
+/** Converte JSON (lista, {nodes} ou aninhado) ou contorno indentado em nós. */
+function parseImport(text: string): CustomNode[] {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error('Nada para importar: cole o JSON ou o texto do mapa.');
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    let data: any;
+    try {
+      data = JSON.parse(trimmed);
+    } catch {
+      throw new Error('JSON inválido: confira vírgulas e aspas e tente de novo.');
+    }
+    const out: CustomNode[] = [];
+    const walkNested = (node: any, parentId: string | null) => {
+      const label = String(node?.label ?? node?.title ?? node?.name ?? '').trim();
+      if (!label) return;
+      const id = newId();
+      out.push({ id, label, parentId });
+      const kids = node?.children ?? node?.filhos ?? [];
+      if (Array.isArray(kids)) kids.forEach((k: any) => walkNested(k, id));
+    };
+    if (Array.isArray(data)) {
+      const looksNested = data.some((n: any) => Array.isArray(n?.children));
+      if (looksNested) {
+        data.forEach((n: any) => walkNested(n, null));
+      } else {
+        // Lista plana: {label, parent} — parent pelo nome do nó pai.
+        const byLabel = new Map<string, string>();
+        for (const n of data) {
+          const label = String(n?.label ?? n?.title ?? n?.name ?? '').trim();
+          if (!label) continue;
+          const id = newId();
+          byLabel.set(label, id);
+          const parentLabel = String(n?.parent ?? n?.pai ?? '').trim();
+          out.push({ id, label, parentId: parentLabel ? byLabel.get(parentLabel) ?? null : null });
+        }
+      }
+    } else if (Array.isArray(data.nodes)) {
+      return parseImport(JSON.stringify(data.nodes));
+    } else {
+      walkNested(data, null);
+    }
+    if (out.length === 0) {
+      throw new Error('Não encontrei nós nesse JSON. Use {"label":"...","children":[...]} ou uma lista de {"label":"...","parent":"..."}.');
+    }
+    return out;
+  }
+
+  // Texto estruturado: uma linha por nó, indentação = nível.
+  const out: CustomNode[] = [];
+  const stack: { level: number; id: string }[] = [];
+  for (const rawLine of trimmed.split(/\r?\n/)) {
+    if (!rawLine.trim()) continue;
+    const indent = rawLine.match(/^[\s\t]*/)?.[0].replace(/\t/g, '  ').length ?? 0;
+    const label = rawLine.trim().replace(/^[-*•]\s*/, '').trim();
+    if (!label) continue;
+    const level = Math.floor(indent / 2);
+    while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+    const parentId = stack.length ? stack[stack.length - 1].id : null;
+    const id = newId();
+    out.push({ id, label, parentId });
+    stack.push({ level, id });
+  }
+  if (out.length === 0) throw new Error('Não encontrei nós nesse texto. Uma linha por nó, indentando os filhos.');
+  return out;
+}
+
+const BRANCH_COLORS = [
+  'bg-indigo-600',
+  'bg-emerald-600',
+  'bg-cyan-600',
+  'bg-amber-600',
+  'bg-rose-600',
+  'bg-violet-600',
+  'bg-blue-600',
+  'bg-teal-600',
+];
+
 export const MindMapView: React.FC<{
   course: CourseData;
   onOpenMedia: (item: MaterialItem) => void;
 }> = ({ course, onOpenMedia }) => {
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [custom, setCustom] = useState<CustomNode[]>(() => loadCustom(course.id));
+  const [newLabel, setNewLabel] = useState('');
+  const [newParent, setNewParent] = useState<string>('');
+  const [importText, setImportText] = useState('');
+  const [preview, setPreview] = useState<CustomNode[] | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [showTools, setShowTools] = useState(false);
+  const [nbDiscipline, setNbDiscipline] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setCustom(loadCustom(course.id));
+    setPreview(null);
+    setImportError(null);
+  }, [course.id]);
+
+  const saveCustom = (nodes: CustomNode[]) => {
+    setCustom(nodes);
+    try {
+      localStorage.setItem(storageKey(course.id), JSON.stringify(nodes));
+    } catch {
+      /* aparelho sem espaço: mapa continua na tela nesta sessão */
+    }
+  };
 
   const nodes = useMemo(() => {
     const materials = course.materials || [];
@@ -57,113 +197,411 @@ export const MindMapView: React.FC<{
       return next;
     });
 
-  if (nodes.length === 0) {
+  const addNode = () => {
+    const label = newLabel.trim();
+    if (!label) return;
+    saveCustom([...custom, { id: newId(), label, parentId: newParent || null }]);
+    setNewLabel('');
+  };
+
+  const removeNode = (id: string) => {
+    const drop = new Set<string>([id]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const n of custom) {
+        if (n.parentId && drop.has(n.parentId) && !drop.has(n.id)) {
+          drop.add(n.id);
+          grew = true;
+        }
+      }
+    }
+    saveCustom(custom.filter((n) => !drop.has(n.id)));
+  };
+
+  const runPreview = (text: string) => {
+    try {
+      setPreview(parseImport(text));
+      setImportError(null);
+    } catch (e: any) {
+      setPreview(null);
+      setImportError(e?.message || 'Formato não reconhecido.');
+    }
+  };
+
+  const notebookPrompt = () => {
+    const disc = nbDiscipline || 'todas as disciplinas da estação';
+    const mats = (course.materials || [])
+      .filter((m) => !nbDiscipline || (m.category?.trim() || 'Sem disciplina') === nbDiscipline)
+      .slice(0, 40)
+      .map((m) => `- ${m.title}`)
+      .join('\n');
+    return [
+      `Crie um mapa mental de estudos para o concurso/estação "${course.title}", focado em: ${disc}.`,
+      'Use somente as fontes que eu adicionar neste caderno e os materiais listados abaixo. Não invente tópico, artigo de lei ou número que não esteja nas fontes; se algo não estiver nas fontes, deixe fora.',
+      'Estruture em nós ligados: disciplina > temas > subtemas > pontos que a banca cobra, com no máximo 4 níveis e frases curtas em cada nó.',
+      'Ao final, entregue também o mesmo mapa em texto estruturado indentado (uma linha por nó, dois espaços por nível), pronto para eu importar em outra plataforma. Exemplo:',
+      'Direito Constitucional',
+      '  Direitos fundamentais',
+      '    Artigo 5º',
+      mats ? `Materiais da estação para orientar os nós:\n${mats}` : '',
+    ].filter(Boolean).join('\n\n');
+  };
+
+  const copyNotebookPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(notebookPrompt());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      alert('Não foi possível copiar automaticamente. Selecione o comando na caixa abaixo e copie manualmente.');
+    }
+  };
+
+  const renderCustomTree = (list: CustomNode[], parentId: string | null, depth: number, deletable = true): React.ReactNode => {
+    const kids = list.filter((n) => n.parentId === parentId);
+    if (kids.length === 0) return null;
     return (
-      <div className="rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/50 p-8 text-center">
-        <Network className="mx-auto mb-3 h-10 w-10 text-slate-500" />
-        <p className="text-sm font-bold text-slate-800 dark:text-white">
-          Ainda não há grade para montar o mapa desta estação.
-        </p>
-        <p className="mx-auto mt-1 max-w-md text-xs text-slate-600 dark:text-slate-400">
-          Quando as disciplinas e os materiais forem cadastrados (pelo edital
-          confirmado ou manualmente), o mapa nasce da grade real — sem tópico
-          inventado.
-        </p>
-      </div>
+      <ul className={depth === 0 ? 'space-y-2' : 'ml-3 mt-1.5 space-y-1.5 border-l border-slate-300 pl-3 dark:border-slate-700 sm:ml-5 sm:pl-4'}>
+        {kids.map((n, i) => (
+          <li key={n.id} className="relative min-w-0">
+            {depth > 0 && (
+              <span className="absolute -left-3 top-4 h-px w-3 bg-slate-300 dark:bg-slate-700 sm:-left-4 sm:w-4" aria-hidden />
+            )}
+            <span
+              className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-white ${BRANCH_COLORS[(depth + i) % BRANCH_COLORS.length]}`}
+            >
+              <span className="min-w-0 break-words">{n.label}</span>
+              {deletable && (<button
+                type="button"
+                aria-label={`Excluir nó ${n.label}`}
+                onClick={() => removeNode(n.id)}
+                className="shrink-0 rounded-full bg-black/25 p-0.5"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>)}
+            </span>
+            {renderCustomTree(list, n.id, depth + 1, deletable)}
+          </li>
+        ))}
+      </ul>
     );
-  }
+  };
 
   return (
-    <div className="min-w-0 rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-white">
-            <Network className="h-4 w-4 shrink-0 text-indigo-500" />
-            Mapa da estação
-          </h3>
-          <p className="mt-1 max-w-xl text-xs text-slate-600 dark:text-slate-400">
-            Montado da grade real desta estação: toque numa disciplina para abrir
-            os materiais dela. O check é o seu progresso privado.
+    <div className="min-w-0 space-y-4">
+      <div className="min-w-0 rounded-3xl border border-slate-200 bg-slate-100 p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+        <div className="mb-4 flex min-w-0 flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-white">
+              <Network className="h-4 w-4 shrink-0 text-indigo-500" />
+              Mapa da estação
+            </h3>
+            <p className="mt-1 max-w-xl text-xs text-slate-600 dark:text-slate-400">
+              Nós ligados da grade real: toque numa disciplina para abrir os
+              materiais dela, toque no material para estudar. O check é o
+              seu progresso privado.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (!openCoupledWindow('https://notebooklm.google.com')) {
+                alert('Não foi possível abrir o NotebookLM: pop-ups bloqueados. Permita pop-ups e tente de novo.');
+              }
+            }}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200"
+            title="O NotebookLM abre no Google, em janela externa. Não há integração embutida."
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            NotebookLM (externo)
+          </button>
+        </div>
+
+        {nodes.length === 0 ? (
+          <p className="py-6 text-center text-xs text-slate-600 dark:text-slate-400">
+            Ainda não há grade para montar o mapa desta estação. Quando as
+            disciplinas e os materiais forem cadastrados, o mapa nasce da
+            grade real — sem tópico inventado.
+          </p>
+        ) : (
+          <>
+            <div className="flex justify-center">
+              <span className="inline-flex max-w-full items-center rounded-full bg-slate-900 px-4 py-2 text-center text-xs font-bold text-white ring-2 ring-indigo-500 dark:bg-white dark:text-slate-900">
+                <span className="min-w-0 break-words">{course.title}</span>
+              </span>
+            </div>
+            <div className="mx-auto h-4 w-px bg-slate-300 dark:bg-slate-700" aria-hidden />
+            <ul className="ml-2 space-y-2.5 border-l-2 border-slate-300 pl-3 dark:border-slate-700 sm:ml-4 sm:pl-5">
+              {nodes.map((node, idx) => {
+                const isOpen = open.has(node.name);
+                const percent =
+                  node.items.length > 0 ? Math.round((node.done / node.items.length) * 100) : 0;
+                return (
+                  <li key={node.name} className="relative min-w-0">
+                    <span className="absolute -left-3 top-5 h-0.5 w-3 bg-slate-300 dark:bg-slate-700 sm:-left-5 sm:w-5" aria-hidden />
+                    <button
+                      type="button"
+                      onClick={() => toggle(node.name)}
+                      aria-expanded={isOpen}
+                      className={`flex w-full min-w-0 items-center gap-2 rounded-full px-3 py-2 text-left text-white shadow ${BRANCH_COLORS[idx % BRANCH_COLORS.length]}`}
+                    >
+                      {isOpen ? (
+                        <ChevronDown className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 shrink-0" />
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words text-xs font-bold">{node.name}</span>
+                        <span className="block text-[11px] opacity-90">
+                          {node.items.length} materiais · {node.done} concluídos
+                          {node.questoes ? ` · ${node.questoes} questões na prova` : ''}
+                        </span>
+                      </span>
+                      <span className="shrink-0 rounded-full bg-black/25 px-2 py-0.5 font-mono text-[11px] font-bold">
+                        {percent}%
+                      </span>
+                    </button>
+                    {isOpen && (
+                      <ul className="ml-3 mt-2 space-y-1.5 border-l border-slate-300 pl-3 dark:border-slate-700 sm:ml-5 sm:pl-4">
+                        {node.items.length === 0 && (
+                          <li className="py-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            Nenhum material cadastrado nesta disciplina ainda.
+                          </li>
+                        )}
+                        {node.items.map((item) => (
+                          <li key={item.id} className="relative min-w-0">
+                            <span className="absolute -left-3 top-4 h-px w-3 bg-slate-300 dark:bg-slate-700 sm:-left-4 sm:w-4" aria-hidden />
+                            <button
+                              type="button"
+                              onClick={() => onOpenMedia(item)}
+                              className="flex w-full min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-left text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
+                            >
+                              {item.completed ? (
+                                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                              ) : (
+                                <Circle className="h-4 w-4 shrink-0 text-slate-400" />
+                              )}
+                              <span className="min-w-0 flex-1 break-words">{item.title}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </div>
+
+      <div className="min-w-0 rounded-3xl border border-slate-200 bg-slate-100 p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-800 dark:text-white">Meu mapa</h3>
+          <button
+            type="button"
+            onClick={() => setShowTools((v) => !v)}
+            aria-expanded={showTools}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-[11px] font-bold text-white"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Criar / importar
+          </button>
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+          Crie nós e ligações aqui dentro ou importe um mapa pronto. Por
+          enquanto ele fica salvo neste aparelho, nesta estação — salvar na
+          sua conta entra quando a regra do servidor for aprovada.
+        </p>
+
+        <div className="mt-4 min-w-0 rounded-2xl border border-slate-300 p-3 dark:border-slate-700">
+          <p className="text-xs font-bold text-slate-800 dark:text-white">
+            Gerar no NotebookLM com comando pronto
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+            O NotebookLM não tem integração oficial para executar sozinho a
+            partir do SYNAPSE. O caminho honesto é este: o SY monta o comando
+            correto da estação/disciplina, você copia, cola no NotebookLM e
+            ele cria lá. Depois, importe o resultado aqui em
+            “Criar / importar” como texto estruturado. Criar e importar
+            dentro do SY continua sendo o caminho principal.
+          </p>
+          <div className="mt-2 flex min-w-0 flex-wrap gap-2">
+            <select
+              value={nbDiscipline}
+              onChange={(e) => setNbDiscipline(e.target.value)}
+              aria-label="Disciplina para o comando do NotebookLM"
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            >
+              <option value="">Todas as disciplinas</option>
+              {nodes.map((n) => (
+                <option key={n.name} value={n.name}>{n.name}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={copyNotebookPrompt}
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white"
+            >
+              <Copy className="h-4 w-4" />
+              {copied ? 'Comando copiado!' : 'Copiar comando'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!openCoupledWindow('https://notebooklm.google.com')) {
+                  alert('Não foi possível abrir o NotebookLM: pop-ups bloqueados. Permita pop-ups e tente de novo.');
+                }
+              }}
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200"
+            >
+              <ExternalLink className="h-4 w-4" />
+              Abrir NotebookLM
+            </button>
+          </div>
+          <textarea
+            readOnly
+            value={notebookPrompt()}
+            rows={5}
+            aria-label="Comando para o NotebookLM"
+            className="mt-2 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+          />
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            No NotebookLM: crie/abra o caderno, adicione suas fontes, cole o
+            comando e execute. Copie o texto estruturado da resposta e cole
+            em “Criar / importar” aqui para o mapa entrar no SY.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            if (!openCoupledWindow('https://notebooklm.google.com')) {
-              alert('Não foi possível abrir o NotebookLM: pop-ups bloqueados. Permita pop-ups e tente de novo.');
-            }
-          }}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-700 dark:text-slate-200"
-          title="O NotebookLM abre no Google, em janela externa. Não há integração embutida."
-        >
-          <ExternalLink className="h-3.5 w-3.5" />
-          NotebookLM (externo)
-        </button>
-      </div>
 
-      <div className="mb-3 inline-flex max-w-full items-center gap-2 rounded-2xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white">
-        <span className="min-w-0 truncate">{course.title}</span>
-      </div>
+        {custom.length > 0 ? (
+          <div className="mt-4 min-w-0">{renderCustomTree(custom, null, 0)}</div>
+        ) : (
+          <p className="mt-3 rounded-2xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+            Nenhum nó seu ainda. Toque em “Criar / importar” para começar.
+          </p>
+        )}
 
-      <ul className="ml-2 space-y-2 border-l border-slate-300 dark:border-slate-700 pl-3 sm:ml-4 sm:pl-5">
-        {nodes.map((node) => {
-          const isOpen = open.has(node.name);
-          const percent =
-            node.items.length > 0 ? Math.round((node.done / node.items.length) * 100) : 0;
-          return (
-            <li key={node.name} className="relative min-w-0">
-              <span className="absolute -left-3 top-4 h-px w-3 bg-slate-300 dark:bg-slate-700 sm:-left-5 sm:w-5" aria-hidden />
+        {showTools && (
+          <div className="mt-4 min-w-0 space-y-4">
+            <div className="min-w-0 space-y-2">
+              <label className="block text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Novo nó
+              </label>
+              <input
+                value={newLabel}
+                onChange={(e) => setNewLabel(e.target.value)}
+                placeholder="Ex.: Princípios da Administração"
+                className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+              <div className="flex min-w-0 flex-wrap gap-2">
+                <select
+                  value={newParent}
+                  onChange={(e) => setNewParent(e.target.value)}
+                  aria-label="Ligar ao nó"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                >
+                  <option value="">Ligar na raiz do mapa</option>
+                  {custom.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      Ligar em: {n.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={addNode}
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white"
+                >
+                  <Plus className="h-4 w-4" />
+                  Adicionar
+                </button>
+              </div>
+            </div>
+
+            <div className="min-w-0 space-y-2">
+              <label className="block text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Importar mapa (JSON ou texto indentado)
+              </label>
+              <textarea
+                value={importText}
+                onChange={(e) => setImportText(e.target.value)}
+                rows={6}
+                placeholder={'Direito Constitucional\n  Direitos fundamentais\n  Organização do Estado\nDireito Penal\n  Crimes contra a pessoa'}
+                className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+              <div className="flex min-w-0 flex-wrap gap-2">
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">
+                  <Upload className="h-4 w-4" />
+                  Arquivo .json / .txt
+                  <input
+                    type="file"
+                    accept=".json,.txt,application/json,text/plain"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const text = await file.text();
+                      setImportText(text);
+                      runPreview(text);
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => runPreview(importText)}
+                  className="inline-flex min-h-[44px] items-center rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white"
+                >
+                  Ver prévia
+                </button>
+              </div>
+              {importError && (
+                <p className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs leading-relaxed text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
+                  {importError}
+                </p>
+              )}
+              {preview && (
+                <div className="min-w-0 rounded-2xl border border-slate-300 p-3 dark:border-slate-700">
+                  <p className="mb-2 text-xs font-bold text-slate-800 dark:text-white">
+                    Prévia: {preview.length} nós. Salvar substitui o seu mapa atual desta estação.
+                  </p>
+                  <div className="min-w-0">{renderCustomTree(preview, null, 0, false)}</div>
+                  <div className="mt-3 flex min-w-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        saveCustom(preview);
+                        setPreview(null);
+                      }}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white sm:flex-none"
+                    >
+                      Salvar este mapa
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreview(null)}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:flex-none"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {custom.length > 0 && (
               <button
                 type="button"
-                onClick={() => toggle(node.name)}
-                aria-expanded={isOpen}
-                className="flex w-full min-w-0 items-center gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2.5 text-left"
+                onClick={() => saveCustom([])}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-300 px-3 py-2 text-[11px] font-bold text-rose-700 dark:border-rose-800 dark:text-rose-300"
               >
-                {isOpen ? (
-                  <ChevronDown className="h-4 w-4 shrink-0 text-indigo-500" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 shrink-0 text-indigo-500" />
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-bold text-slate-800 dark:text-white">
-                    {node.name}
-                  </span>
-                  <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                    {node.items.length} materiais · {node.done} concluídos
-                    {node.questoes ? ` · ${node.questoes} questões na prova` : ''}
-                  </span>
-                </span>
-                <span className="shrink-0 font-mono text-[11px] text-indigo-300">{percent}%</span>
+                <Trash2 className="h-3.5 w-3.5" />
+                Apagar meu mapa desta estação
               </button>
-              {isOpen && (
-                <ul className="ml-3 mt-2 space-y-1.5 border-l border-slate-300 dark:border-slate-700 pl-3 sm:ml-5 sm:pl-4">
-                  {node.items.length === 0 && (
-                    <li className="py-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      Nenhum material cadastrado nesta disciplina ainda.
-                    </li>
-                  )}
-                  {node.items.map((item) => (
-                    <li key={item.id} className="relative min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => onOpenMedia(item)}
-                        className="flex w-full min-w-0 items-center gap-2 rounded-xl px-2 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800"
-                      >
-                        {item.completed ? (
-                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                        ) : (
-                          <Circle className="h-4 w-4 shrink-0 text-slate-400" />
-                        )}
-                        <span className="min-w-0 flex-1 truncate">{item.title}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };
