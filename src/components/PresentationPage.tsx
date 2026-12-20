@@ -9,7 +9,7 @@ import {
   Map as MapIcon,
   NotebookPen,
 } from 'lucide-react';
-import { SYNAPSE_PLANS, SYNAPSE_SALES_OPEN } from '../utils/commerceSupport';
+import { SYNAPSE_PLANS, SYNAPSE_SALES_OPEN, PLAN_INCLUDED, planMonthlyEquivalent } from '../utils/commerceSupport';
 import { btnPrimary, btnSecondary } from './ui';
 
 interface Props {
@@ -140,11 +140,30 @@ export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview
                 <p className="mt-2 break-words text-2xl font-extrabold text-blue-600 dark:text-sky-400">
                   {plan.valor}
                 </p>
+                {planMonthlyEquivalent(plan) && (
+                  <p className="mt-0.5 break-words text-[11px] text-slate-500 dark:text-slate-400">{planMonthlyEquivalent(plan)}</p>
+                )}
                 <p className="mt-2 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  {plan.detalhe}
+                  <strong className="text-slate-800 dark:text-slate-100">Para quem é:</strong> {plan.paraQuem}
+                </p>
+                <p className="mt-1.5 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  <strong className="text-slate-800 dark:text-slate-100">O que cobre:</strong> {plan.cobre}
+                </p>
+                <p className="mt-1.5 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  <strong className="text-slate-800 dark:text-slate-100">Quando escolher:</strong> {plan.quandoEscolher}
                 </p>
               </article>
             ))}
+          </div>
+          <div className="mt-4 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <h3 className="break-words text-sm font-bold">Incluído em todos os planos</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              {PLAN_INCLUDED.map((item) => <li key={item} className="break-words">{item}</li>)}
+            </ul>
+            <p className="mt-2 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              O que muda entre os planos é o período e o preço, não o acesso. Nenhum plano promete aprovação:
+              quem aprova é o seu estudo, a plataforma organiza o caminho.
+            </p>
           </div>
           <button
             onClick={onEnterGuest}

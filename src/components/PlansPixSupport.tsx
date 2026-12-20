@@ -6,6 +6,8 @@ import { Copy, LifeBuoy, Library, QrCode, Trash2 } from 'lucide-react';
 import {
   SYNAPSE_PLANS,
   SYNAPSE_SALES_OPEN,
+  PLAN_INCLUDED,
+  planMonthlyEquivalent,
   loadPixConfig,
   savePixConfig,
   pixConfigured,
@@ -152,10 +154,24 @@ export const PlansPixSupport: React.FC<{
             >
               <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">{p.nome}</span>
               <span className="block text-lg font-black text-slate-900 dark:text-white">{p.valor}</span>
+              {planMonthlyEquivalent(p) && (
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400">{planMonthlyEquivalent(p)}</span>
+              )}
             </button>
           ))}
         </div>
-        <p className="text-xs text-slate-600 dark:text-slate-400">{plan.detalhe}</p>
+        <div className="min-w-0 space-y-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+          <p><strong className="text-slate-800 dark:text-slate-100">Para quem é:</strong> {plan.paraQuem}</p>
+          <p><strong className="text-slate-800 dark:text-slate-100">O que cobre:</strong> {plan.cobre}</p>
+          <p><strong className="text-slate-800 dark:text-slate-100">Quando escolher:</strong> {plan.quandoEscolher}</p>
+          <details className="min-w-0">
+            <summary className="cursor-pointer font-bold text-indigo-600 dark:text-indigo-400">O que está incluído em todos os planos</summary>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4">
+              {PLAN_INCLUDED.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+            <p className="mt-1">O que muda entre os planos é o período e o preço, não o acesso. Nenhum plano promete aprovação: quem aprova é o seu estudo, a plataforma organiza o caminho.</p>
+          </details>
+        </div>
 
         {plan.pixLink ? (
           <div className="rounded-2xl border-2 border-indigo-500/60 bg-white p-4 text-center space-y-2 min-w-0">

@@ -25,6 +25,14 @@ export interface SynapsePlan {
   valor: string;
   valorNumerico: number;
   detalhe: string;
+  /** Para quem o plano faz sentido, em linguagem do aluno. */
+  paraQuem: string;
+  /** O que o período cobre, sem prometer período não definido. */
+  cobre: string;
+  /** Quando escolher este plano em vez dos outros. */
+  quandoEscolher: string;
+  /** Meses do ciclo, quando definidos; Fundador ainda sem período fechado. */
+  meses?: number;
   /** Link de cobrança Pix gerado no banco do Renan (valor fixo do plano). */
   /** Ausente enquanto Renan não gerar o link daquele valor no banco dele. */
   pixLink?: string;
@@ -40,11 +48,55 @@ export const SYNAPSE_SALES_OPEN = false;
 
 /** Preços ajustados por Renan em 20/12/2026: 3 meses R$ 29,90; 6 meses R$ 39,90; anual R$ 49,90. */
 export const SYNAPSE_PLANS: SynapsePlan[] = [
-  { id: 'fundador', nome: 'Fundador', valor: 'R$ 19,90', valorNumerico: 19.9, detalhe: 'Turma de validação, limite de 5 pessoas. Preço travado na renovação contínua.', pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270c1c-b292-4f52-8eba-f642ebb77e56' },
-  { id: 'ciclo-3', nome: 'Ciclo 3 meses', valor: 'R$ 29,90', valorNumerico: 29.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.', pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b27b3a9-d7f5-4d18-8241-8f942bb0eeeb' },
-  { id: 'ciclo-6', nome: 'Ciclo 6 meses', valor: 'R$ 39,90', valorNumerico: 39.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.', pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b27b3fe-d5c1-4299-ae6f-f1a6574cd138' },
-  { id: 'ciclo-12', nome: 'Ciclo anual', valor: 'R$ 49,90', valorNumerico: 49.9, detalhe: 'Valor total de todo o ciclo, não é mensalidade.', pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270ccf-7891-4afb-9ad0-cd19124b514e' },
+  {
+    id: 'fundador', nome: 'Fundador', valor: 'R$ 19,90', valorNumerico: 19.9,
+    detalhe: 'Turma de validação, limite de 5 pessoas. Preço travado na renovação contínua.',
+    paraQuem: 'Para quem entra agora, na turma inicial de 5 pessoas, e ajuda a validar a plataforma estudando de verdade.',
+    cobre: 'Acesso completo enquanto o plano estiver ativo, com o preço de R$ 19,90 travado a cada renovação feita sem cancelar. Se cancelar e voltar depois, vale o preço vigente na época.',
+    quandoEscolher: 'Escolha se quer garantir o menor preço de entrada e não se importa de ser um dos primeiros, com a plataforma ainda ganhando os próximos conteúdos.',
+    pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270c1c-b292-4f52-8eba-f642ebb77e56',
+  },
+  {
+    id: 'ciclo-3', nome: 'Ciclo 3 meses', valor: 'R$ 29,90', valorNumerico: 29.9, meses: 3,
+    detalhe: 'Valor total de todo o ciclo, não é mensalidade.',
+    paraQuem: 'Para quem está na reta final, com edital próximo ou prova no horizonte, ou quer testar com compromisso curto.',
+    cobre: '3 meses de acesso completo para fechar o conteúdo da estação, fazer simulados e revisar os erros sem pressa de mensalidade.',
+    quandoEscolher: 'Escolha se seu prazo de preparação é curto ou se quer conhecer o SYNAPSE antes de um ciclo maior.',
+    pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b27b3a9-d7f5-4d18-8241-8f942bb0eeeb',
+  },
+  {
+    id: 'ciclo-6', nome: 'Ciclo 6 meses', valor: 'R$ 39,90', valorNumerico: 39.9, meses: 6,
+    detalhe: 'Valor total de todo o ciclo, não é mensalidade.',
+    paraQuem: 'Para quem quer um ciclo completo de preparação, com tempo de aprender, revisar e medir a evolução.',
+    cobre: '6 meses de acesso completo: dá para percorrer as disciplinas, repetir simulados e usar a repetição espaçada dos flashcards até fixar.',
+    quandoEscolher: 'Escolha se o concurso ainda não tem data fechada, mas você já quer estudar com constância por um semestre.',
+    pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b27b3fe-d5c1-4299-ae6f-f1a6574cd138',
+  },
+  {
+    id: 'ciclo-12', nome: 'Ciclo anual', valor: 'R$ 49,90', valorNumerico: 49.9, meses: 12,
+    detalhe: 'Valor total de todo o ciclo, não é mensalidade.',
+    paraQuem: 'Para quem está construindo base para concurso sem data fechada e quer o menor custo por mês.',
+    cobre: '12 meses de acesso completo para estudar no seu ritmo, atravessar mais de um ciclo de revisão e acompanhar editais que forem saindo.',
+    quandoEscolher: 'Escolha se sua preparação é de longo prazo e você não quer se preocupar com renovação no meio do caminho.',
+    pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270ccf-7891-4afb-9ad0-cd19124b514e',
+  },
 ];
+
+/** O que NÃO muda entre os planos — só o que já existe de verdade hoje. */
+export const PLAN_INCLUDED = [
+  'Acesso às estações de estudo do seu plano',
+  'Simulado com resultado comentado depois do envio',
+  'Flashcards com repetição espaçada',
+  'Plano de estudos pela sua rotina',
+  'Mapa Mental da estação',
+  'Suporte com resposta em até 1 dia útil',
+];
+
+/** Custo por mês equivalente, calculado do valor real do ciclo. */
+export function planMonthlyEquivalent(plan: SynapsePlan): string | null {
+  if (!plan.meses) return null;
+  return `equivale a R$ ${(plan.valorNumerico / plan.meses).toFixed(2).replace('.', ',')} por mês`;
+}
 
 export interface PixConfig {
   /** Chave Pix de recebimento, configurada pelo super admin (nunca no código). */
