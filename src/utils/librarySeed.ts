@@ -41,6 +41,26 @@ export function buildLibrarySeed(): LibraryEntry[] {
       createdAt: 0,
     });
   }
+  // Resumo Relâmpago, primeiro lote das lacunas (20/12/2026): resumos
+  // originais nossos, assets do próprio app, reaproveitáveis nas
+  // próximas estações.
+  for (const [slug, disciplina] of [
+    ['direito-penal', 'Direito Penal'],
+    ['lei-organica', 'Lei Orgânica da PCMG'],
+    ['medicina-legal', 'Medicina Legal'],
+  ] as const) {
+    entries.push({
+      id: `biblioteca-seed-resumo-relampago-${slug}`,
+      titulo: `Resumo Relâmpago — ${disciplina} (material original SYNAPSE)`,
+      disciplina: 'Resumo Relâmpago',
+      nivel: 'completo',
+      urlExterna: `/resumo-relampago/${slug}.pdf`,
+      origemLicenca: 'Resumo original SYNAPSE, da lei seca oficial e dos tópicos do Edital 04/2024',
+      fonte: 'original',
+      stationId: station.id,
+      createdAt: 0,
+    });
+  }
   entries.push({
     id: 'biblioteca-seed-prova-comentada-piloto-q1-q10',
     titulo: 'Prova Comentada FGV 2024 Investigador PC MG — Q1–Q30 (30 de 70 comentadas)',

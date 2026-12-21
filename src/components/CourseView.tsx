@@ -4,6 +4,7 @@ import { EditalView } from './EditalView';
 import { GradeView } from './GradeView';
 import { ProvasView } from './ProvasView';
 import { ProvaComentadaView } from './ProvaComentadaView';
+import { ResumoRelampagoView } from './ResumoRelampagoView';
 import { MindMapView } from './MindMapView';
 import { StationProgress } from './StationProgress';
 import { FlashcardsView } from './FlashcardsView';
@@ -17,6 +18,7 @@ import {
   PlaySquare,
   FileCheck2,
   BookOpenCheck,
+  Zap,
   Network,
   Layers,
   BookOpen,
@@ -63,7 +65,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
   const canEditContent = !isGuest && (isSuperAdmin || (Boolean(course.authorId) && course.authorId === currentUserId));
   const [globalSearch, setGlobalSearch] = useState('');
   const [activeTab, setActiveTab] = useState<
-    'edital' | 'grade' | 'provas' | 'prova-comentada' | 'mapa' | 'flashcards' | 'caderno' | 'taf' | 'pomodoro'
+    'edital' | 'grade' | 'provas' | 'prova-comentada' | 'resumo-relampago' | 'mapa' | 'flashcards' | 'caderno' | 'taf' | 'pomodoro'
   >('edital');
 
   const handleBack = () => {
@@ -190,6 +192,18 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </button>
 
           <button
+            onClick={() => setActiveTab('resumo-relampago')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
+              activeTab === 'resumo-relampago'
+                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
+            }`}
+          >
+            <Zap className="w-4 h-4" />
+            <span>Resumo Relâmpago</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('mapa')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'mapa'
@@ -278,6 +292,15 @@ export const CourseView: React.FC<CourseViewProps> = ({
 
       {activeTab === 'prova-comentada' && (
         <ProvaComentadaView course={course} onOpenMedia={onOpenMedia} />
+      )}
+
+      {activeTab === 'resumo-relampago' && (
+        <ResumoRelampagoView
+          course={course}
+          flashcards={flashcards}
+          onUpdateFlashcards={onUpdateFlashcards}
+          isGuest={isGuest}
+        />
       )}
 
       {activeTab === 'mapa' && (
