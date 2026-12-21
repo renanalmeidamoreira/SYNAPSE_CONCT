@@ -13,6 +13,10 @@ import {
   Sparkles,
   Loader2,
   Save,
+  X,
+  ArrowLeft,
+  ArrowRight,
+  PlayCircle,
 } from 'lucide-react';
 import type { CourseData, MaterialItem } from '../types';
 import { openCoupledWindow } from '../utils/media';
@@ -267,6 +271,171 @@ const BRANCH_COLORS = [
   'bg-teal-600',
 ];
 
+/**
+ * Guia animado "Como criar meu mapa" (21/12/2026 — pedido de Renan):
+ * passo a passo leve em CSS/SVG, sem vídeo, mostrando só o fluxo real
+ * que já existe na aba. Fecha e reabre quando o aluno quiser.
+ */
+const GUIDE_STEPS: { title: string; text: string; highlight: number }[] = [
+  {
+    title: 'Abra a estação e toque em Mapa Mental',
+    text: 'Dentro da estação, toque na aba Mapa Mental. É aqui que o mapa nasce, sem sair do SYNAPSE.',
+    highlight: 0,
+  },
+  {
+    title: 'Toque na disciplina',
+    text: 'O mapa de tópicos já vem pronto, criado dos materiais cadastrados. Toque numa disciplina para abrir os temas dela.',
+    highlight: 1,
+  },
+  {
+    title: 'Toque no tema e no material',
+    text: 'Cada tema mostra os materiais ligados a ele. Toque no material para estudar, e o check marca seu progresso.',
+    highlight: 2,
+  },
+  {
+    title: 'Gere com a IA do SYNAPSE',
+    text: 'Aluno cadastrado pode tocar em "Gerar mapa com IA" na disciplina, conferir a prévia e salvar em Meu mapa.',
+    highlight: 3,
+  },
+  {
+    title: 'Crie ou importe o seu',
+    text: 'Em Meu mapa, crie nós manualmente ou importe arquivo/texto estruturado. Sempre confira a prévia antes de salvar.',
+    highlight: 4,
+  },
+  {
+    title: 'NotebookLM é opcional',
+    text: 'Se souber usar, adicione as fontes primeiro, copie o comando, execute lá e importe o resultado de volta para o SYNAPSE.',
+    highlight: 5,
+  },
+];
+
+const GUIDE_NODES = [
+  { label: 'Estação', x: 50, y: 50 },
+  { label: 'Disciplina', x: 50, y: 14 },
+  { label: 'Tema', x: 86, y: 34 },
+  { label: 'IA do SY', x: 82, y: 72 },
+  { label: 'Meu mapa', x: 20, y: 74 },
+  { label: 'NotebookLM', x: 14, y: 30 },
+];
+
+const MindMapGuide: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const [step, setStep] = useState(0);
+  const current = GUIDE_STEPS[step];
+  const last = step === GUIDE_STEPS.length - 1;
+  return (
+    <div className="min-w-0 rounded-2xl border border-indigo-300 bg-white p-4 dark:border-indigo-800 dark:bg-slate-950 sm:p-5">
+      <style>{`
+        @keyframes synapse-guide-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+        @keyframes synapse-guide-ring { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.7); } }
+        @keyframes synapse-guide-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+        .synapse-guide-node { transform-box: fill-box; transform-origin: center; }
+        .synapse-guide-active { animation: synapse-guide-pulse 1.6s ease-in-out infinite; }
+        .synapse-guide-ring { transform-box: fill-box; transform-origin: center; animation: synapse-guide-ring 1.6s ease-out infinite; }
+        .synapse-guide-step { animation: synapse-guide-in .35s ease-out; }
+        @media (prefers-reduced-motion: reduce) {
+          .synapse-guide-active, .synapse-guide-ring, .synapse-guide-step { animation: none; }
+        }
+      `}</style>
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <p className="min-w-0 text-xs font-bold text-slate-800 dark:text-white">
+          Como criar meu mapa
+          <span className="ml-2 font-semibold text-slate-500 dark:text-slate-400">
+            Passo {step + 1} de {GUIDE_STEPS.length}
+          </span>
+        </p>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar guia"
+          className="shrink-0 rounded-full border border-slate-300 p-1 text-slate-600 dark:border-slate-700 dark:text-slate-300"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="mx-auto mt-2 w-full max-w-[320px]" aria-hidden>
+        <svg viewBox="0 0 100 88" className="w-full">
+          {GUIDE_NODES.slice(1).map((n) => (
+            <line
+              key={n.label}
+              x1={GUIDE_NODES[0].x}
+              y1={GUIDE_NODES[0].y}
+              x2={n.x}
+              y2={n.y}
+              stroke="currentColor"
+              strokeWidth={0.7}
+              className="text-slate-300 dark:text-slate-700"
+            />
+          ))}
+          {GUIDE_NODES.map((n, i) => {
+            const active = current.highlight === i;
+            return (
+              <g key={n.label} className="synapse-guide-node">
+                {active && (
+                  <circle cx={n.x} cy={n.y} r={9} fill="none" stroke="#6366f1" strokeWidth={1.4} className="synapse-guide-ring" />
+                )}
+                <circle
+                  cx={n.x}
+                  cy={n.y}
+                  r={i === 0 ? 10 : 8}
+                  fill={active ? '#4f46e5' : i === 0 ? '#0f172a' : '#334155'}
+                  stroke={active ? '#a5b4fc' : 'none'}
+                  strokeWidth={1.2}
+                  className={active ? 'synapse-guide-active' : undefined}
+                />
+                <text
+                  x={n.x}
+                  y={n.y + 1.6}
+                  textAnchor="middle"
+                  fontSize={i === 0 ? 4.4 : 3.6}
+                  fontWeight={700}
+                  fill="#ffffff"
+                >
+                  {n.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      <div key={step} className="synapse-guide-step min-w-0 text-center">
+        <p className="text-sm font-bold text-slate-800 dark:text-white">{current.title}</p>
+        <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+          {current.text}
+        </p>
+      </div>
+
+      <div className="mt-3 flex items-center justify-center gap-1.5" aria-hidden>
+        {GUIDE_STEPS.map((s, i) => (
+          <span
+            key={s.title}
+            className={`h-1.5 rounded-full transition-all ${i === step ? 'w-6 bg-indigo-500' : 'w-1.5 bg-slate-300 dark:bg-slate-700'}`}
+          />
+        ))}
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setStep((s) => Math.max(0, s - 1))}
+          disabled={step === 0}
+          className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-3 py-2 text-[11px] font-bold text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Anterior
+        </button>
+        <button
+          type="button"
+          onClick={() => (last ? onClose() : setStep((s) => s + 1))}
+          className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-[11px] font-bold text-white"
+        >
+          {last ? 'Concluir' : 'Próximo'} {!last && <ArrowRight className="h-3.5 w-3.5" />}
+        </button>
+      </div>
+    </div>
+  );
+};
+
 export const MindMapView: React.FC<{
   course: CourseData;
   onOpenMedia: (item: MaterialItem) => void;
@@ -287,6 +456,7 @@ export const MindMapView: React.FC<{
   const [aiError, setAiError] = useState<Record<string, string>>({});
   const [aiMaps, setAiMaps] = useState<Record<string, AiMapCache>>({});
   const [aiSaved, setAiSaved] = useState<Record<string, boolean>>({});
+  const [showGuide, setShowGuide] = useState(false);
 
   useEffect(() => {
     setCustom(loadCustom(course.id));
@@ -578,6 +748,15 @@ export const MindMapView: React.FC<{
           </div>
           <button
             type="button"
+            onClick={() => setShowGuide((v) => !v)}
+            aria-expanded={showGuide}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-[11px] font-bold text-white"
+          >
+            <PlayCircle className="h-3.5 w-3.5" />
+            Como criar meu mapa
+          </button>
+          <button
+            type="button"
             onClick={() => {
               if (!openCoupledWindow('https://notebooklm.google.com')) {
                 alert('Não foi possível abrir o NotebookLM: pop-ups bloqueados. Permita pop-ups e tente de novo.');
@@ -590,6 +769,12 @@ export const MindMapView: React.FC<{
             NotebookLM (externo)
           </button>
         </div>
+
+        {showGuide && (
+          <div className="mb-4" id="synapse-mindmap-guide">
+            <MindMapGuide onClose={() => setShowGuide(false)} />
+          </div>
+        )}
 
         {nodes.length === 0 ? (
           <p className="py-6 text-center text-xs text-slate-600 dark:text-slate-400">
@@ -798,6 +983,21 @@ export const MindMapView: React.FC<{
       <div className="min-w-0 rounded-3xl border border-slate-200 bg-slate-100 p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-800 dark:text-white">Meu mapa</h3>
+          <button
+            type="button"
+            onClick={() => {
+              setShowGuide(true);
+              requestAnimationFrame(() =>
+                document
+                  .getElementById('synapse-mindmap-guide')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              );
+            }}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-indigo-400 px-3 py-2 text-[11px] font-bold text-indigo-700 dark:border-indigo-700 dark:text-indigo-300"
+          >
+            <PlayCircle className="h-3.5 w-3.5" />
+            Como criar meu mapa
+          </button>
           <button
             type="button"
             onClick={() => setShowTools((v) => !v)}
