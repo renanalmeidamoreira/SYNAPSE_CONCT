@@ -9,7 +9,7 @@ import type { LibraryEntry } from './commerceSupport';
  * verificado (6 títulos de lei seca pendentes) NÃO entram: sem link,
  * sem inventar. Os 6 PDFs originais de lacunas já estão entre os 142
  * (ids pcmg-pdf-*) e entram marcados como material original.
- * Os lotes Prova Comentada Q1–Q10 e Q11–Q20 entram como assets do próprio app.
+ * Os lotes Prova Comentada Q1–Q10, Q11–Q20 e Q21–Q30 entram como assets do próprio app.
  *
  * Limite honesto: este catálogo vive no código/aparelho. A estrutura
  * (LibraryEntry) já é a do documento `library/{id}` proposto para o
@@ -43,7 +43,7 @@ export function buildLibrarySeed(): LibraryEntry[] {
   }
   entries.push({
     id: 'biblioteca-seed-prova-comentada-piloto-q1-q10',
-    titulo: 'Prova Comentada FGV 2024 Investigador PC MG — Q1–Q20 (20 de 70 comentadas)',
+    titulo: 'Prova Comentada FGV 2024 Investigador PC MG — Q1–Q30 (30 de 70 comentadas)',
     disciplina: 'Prova Comentada',
     nivel: 'completo',
     urlExterna: '/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q1-q10.pdf',

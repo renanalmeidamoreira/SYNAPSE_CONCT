@@ -24,7 +24,7 @@ import { CourseData, MaterialItem } from '../types';
  * original continua disponível como saída (abrir/baixar).
  */
 
-type LoteId = 'q1-q10' | 'q11-q20';
+type LoteId = 'q1-q10' | 'q11-q20' | 'q21-q30';
 const LOTES: Record<LoteId, { titulo: string; rotulo: string; download: string }> = {
   'q1-q10': {
     titulo: 'Prova Comentada · FGV 2024 · Q1–Q10',
@@ -35,6 +35,11 @@ const LOTES: Record<LoteId, { titulo: string; rotulo: string; download: string }
     titulo: 'Prova Comentada · FGV 2024 · Q11–Q20',
     rotulo: 'Lote Q11–Q20',
     download: 'prova-comentada-fgv-2024-q11-q20.pdf',
+  },
+  'q21-q30': {
+    titulo: 'Prova Comentada · FGV 2024 · Q21–Q30',
+    rotulo: 'Lote Q21–Q30',
+    download: 'prova-comentada-fgv-2024-q21-q30.pdf',
   },
 };
 
@@ -129,9 +134,13 @@ const LoteReader: React.FC<{ lote: LoteId; onClose: () => void }> = ({ lote, onC
             ? await import(
                 '../assets/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q1-q10.pdf.b64.txt?raw'
               )
-            : await import(
-                '../assets/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q11-q20.pdf.b64.txt?raw'
-              );
+            : lote === 'q11-q20'
+              ? await import(
+                  '../assets/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q11-q20.pdf.b64.txt?raw'
+                )
+              : await import(
+                  '../assets/prova-comentada/fgv-2024-investigador-pc-mg-tipo1-q21-q30.pdf.b64.txt?raw'
+                );
         const b64 = (mod.default as string).replace(/\s/g, '');
         const bin = atob(b64);
         const bytes = new Uint8Array(bin.length);
@@ -267,7 +276,7 @@ export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({ course }
                 </span>
               </span>
               <span className="inline-flex max-w-full items-center rounded-md border border-amber-300 bg-amber-100 px-2 py-1 text-[10px] font-bold uppercase leading-tight text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                Q1–Q20 comentadas
+                Q1–Q30 comentadas
               </span>
             </div>
 
@@ -275,7 +284,7 @@ export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({ course }
               FGV 2024 · Investigador PC MG · Tipo 1
             </h4>
             <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              70 questões · 20 comentadas (Q1–Q20) · 50 em produção
+              70 questões · 30 comentadas (Q1–Q30) · 40 em produção
             </p>
             <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
               Cada questão comentada traz como chegar à resposta, por que a
