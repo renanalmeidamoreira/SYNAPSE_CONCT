@@ -17,6 +17,7 @@ import {
   ArrowLeft,
   ArrowRight,
   PlayCircle,
+  BadgeCheck,
 } from 'lucide-react';
 import type { CourseData, MaterialItem } from '../types';
 import { openCoupledWindow } from '../utils/media';
@@ -318,6 +319,63 @@ const GUIDE_NODES = [
   { label: 'NotebookLM', x: 14, y: 30 },
 ];
 
+/**
+ * Mapa-modelo verificado de Informática Básica (21/12/2026 — pedido de
+ * Renan: uma matéria de base conferida, depois de gerar no NotebookLM
+ * copiando/colando sem verificação e com a banca errada).
+ * Fontes conferidas, nada copiado do NotebookLM: as 10 videoaulas
+ * cadastradas da prévia PC MG (Internet/Intranet e busca na Web,
+ * Correio Eletrônico), as 8 questões de Informática da prova FGV 2024
+ * Tipo 1 (Q17–Q24) com gabarito oficial definitivo, e os comentários
+ * já publicados de Q21–Q24. Banca correta: FGV/ACADEPOL, Edital
+ * 04/2024 (anterior, prévia). O texto abaixo é o mesmo do arquivo
+ * mapa-mental-modelo-informatica-pc-mg.txt e entra direto no importar.
+ */
+const MODEL_MAP_INFORMATICA = `Informática Básica — modelo verificado (PC MG Investigador, prévia Edital 04/2024, FGV/ACADEPOL)
+  Na prova
+    8 questões: Q17 a Q24
+    Q21 a Q24 já comentadas na estação
+  Internet, Intranet e busca na Web (8 videoaulas)
+    Conceitos de tecnologias relacionadas à Internet
+    Conceitos de tecnologias relacionadas à Intranet
+    Busca e pesquisa na Web
+    Mecanismos de busca na Web
+  Correio eletrônico (2 videoaulas)
+    Correio Eletrônico — parte 1
+    Correio Eletrônico — parte 2
+    Pegadinha Q22: e-mail falso pedindo senha é phishing
+  Redes e protocolos (prova FGV 2024)
+    Q17 IPv4 x IPv6
+      IPv4: endereços de 32 bits
+      IPv6: endereços de 128 bits
+      IPv6: segurança e mobilidade nativas (gabarito D)
+    Q18 Ethernet x Wi-Fi
+      Com fio: estabilidade, largura de banda e segurança física
+      Sem fio: mobilidade e flexibilidade de implantação (gabarito B)
+  Editores de texto e planilhas (prova FGV 2024)
+    Q19 Word x Writer
+      Comum aos dois: tabelas, estilos, mala direta e exportar PDF
+      Exceção: colaboração em tempo real nativa (gabarito D)
+    Q20 Excel x Calc
+      Comum aos dois: gráficos, filtros, tabela dinâmica e importar CSV
+      Exceção: macros em Python nativas (gabarito D)
+  Segurança da informação (Q21 a Q23 comentadas)
+    Q21 Worm x cavalo de Troia
+      Worm: replica-se e se espalha pela rede sozinho
+      Cavalo de Troia: entra disfarçado de programa legítimo, instalado pelo usuário
+    Q22 Phishing
+      E-mail fraudulento leva a página falsa e captura credenciais
+    Q23 Criptografia assimétrica
+      Criptografa com a chave pública do destinatário
+      Só a chave privada do destinatário descriptografa
+  Licenças de software (Q24 comentada)
+    BSD: licença permissiva, não obriga redistribuir sob a mesma licença
+    GPLv2 e GPLv3: modificações compartilhadas sob a GPL
+    GPLv3: cláusulas adicionais contra práticas como DRM (gabarito B)
+  Lacuna honesta
+    As 10 videoaulas cobrem Internet/Intranet, busca na Web e correio eletrônico
+    Redes, editores, segurança e licenças entram pelo que a prova FGV cobrou`;
+
 const MindMapGuide: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [step, setStep] = useState(0);
   const current = GUIDE_STEPS[step];
@@ -451,7 +509,8 @@ export const MindMapView: React.FC<{
   const [importError, setImportError] = useState<string | null>(null);
   const [showTools, setShowTools] = useState(false);
   const [nbDiscipline, setNbDiscipline] = useState('');
-  const [copied, setCopied] = useState<'command' | 'sources' | null>(null);
+  const [copied, setCopied] = useState<'command' | 'sources' | 'model' | null>(null);
+  const [modelSaved, setModelSaved] = useState(false);
   const [aiBusy, setAiBusy] = useState<string | null>(null);
   const [aiError, setAiError] = useState<Record<string, string>>({});
   const [aiMaps, setAiMaps] = useState<Record<string, AiMapCache>>({});
@@ -683,7 +742,7 @@ export const MindMapView: React.FC<{
     ].join('\n\n');
   };
 
-  const copyText = async (text: string, kind: 'command' | 'sources') => {
+  const copyText = async (text: string, kind: 'command' | 'sources' | 'model') => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(kind);
@@ -692,9 +751,32 @@ export const MindMapView: React.FC<{
       alert(
         kind === 'command'
           ? 'Não foi possível copiar automaticamente. Selecione o comando na caixa abaixo e copie manualmente.'
-          : 'Não foi possível copiar automaticamente. Selecione os links das fontes abaixo e copie manualmente.'
+          : kind === 'model'
+            ? 'Não foi possível copiar automaticamente. Selecione o texto do mapa-modelo na caixa abaixo e copie manualmente.'
+            : 'Não foi possível copiar automaticamente. Selecione os links das fontes abaixo e copie manualmente.'
       );
     }
+  };
+
+  const modelMapNodes = useMemo(() => {
+    try {
+      return parseImport(MODEL_MAP_INFORMATICA);
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const saveModelToMyMap = () => {
+    const remap = new Map<string, string>();
+    const copiedNodes = modelMapNodes
+      .map((n) => {
+        const id = newId();
+        remap.set(n.id, id);
+        return { id, label: n.label, parentId: n.parentId };
+      })
+      .map((n) => ({ ...n, parentId: n.parentId ? remap.get(n.parentId) ?? null : null }));
+    saveCustom([...custom, ...copiedNodes]);
+    setModelSaved(true);
   };
 
   const copyNotebookPrompt = () => copyText(notebookPrompt(), 'command');
@@ -901,6 +983,61 @@ export const MindMapView: React.FC<{
                               );
                             })}
                           </ul>
+                        )}
+                        {course.demoType === 'pcmg-teste' && node.name === 'Informática Básica' && (
+                          <div className="mt-3 min-w-0 rounded-2xl border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/40">
+                            <p className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-800 dark:text-white">
+                              <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                              Mapa-modelo verificado — Informática Básica
+                              <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                                conferido nas fontes, para adaptar
+                              </span>
+                            </p>
+                            <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+                              Modelo conferido para você ter uma base e
+                              adaptar do seu jeito — diferente de mapa
+                              gerado sem verificação. Fontes: as 10
+                              videoaulas cadastradas desta disciplina, as 8
+                              questões de Informática da prova FGV 2024
+                              (Q17–Q24) com gabarito oficial e os
+                              comentários já publicados de Q21–Q24. Banca
+                              do Edital 04/2024: FGV/ACADEPOL.
+                            </p>
+                            <div className="mt-3 min-w-0">
+                              {renderCustomTree(modelMapNodes, null, 0, false)}
+                            </div>
+                            <div className="mt-3 flex min-w-0 flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={() => copyText(MODEL_MAP_INFORMATICA, 'model')}
+                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white"
+                              >
+                                <Copy className="h-4 w-4" />
+                                {copied === 'model' ? 'Texto copiado!' : 'Copiar texto importável'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={saveModelToMyMap}
+                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-500 px-4 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-200"
+                              >
+                                <Save className="h-4 w-4" />
+                                {modelSaved ? 'Salvo em Meu mapa' : 'Usar em Meu mapa'}
+                              </button>
+                            </div>
+                            <textarea
+                              readOnly
+                              value={MODEL_MAP_INFORMATICA}
+                              rows={6}
+                              aria-label="Texto importável do mapa-modelo de Informática Básica"
+                              className="mt-3 w-full min-w-0 rounded-xl border border-emerald-200 bg-white px-3 py-2.5 font-mono text-[11px] text-slate-700 dark:border-emerald-900 dark:bg-slate-950 dark:text-slate-300"
+                            />
+                            <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                              O texto acima entra direto em “Criar /
+                              importar” de Meu mapa, para colar e editar.
+                              “Usar em Meu mapa” copia o modelo para lá de
+                              uma vez, sem apagar o que você já tiver.
+                            </p>
+                          </div>
                         )}
                         {(() => {
                           const aiCache = cachedAiMap(node.name, node.items);
