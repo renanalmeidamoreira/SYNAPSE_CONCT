@@ -272,6 +272,94 @@ const BRANCH_COLORS = [
   'bg-teal-600',
 ];
 
+const BRANCH_HEX = ['#4f46e5','#059669','#0891b2','#d97706','#e11d48','#7c3aed','#2563eb','#0d9488','#db2777','#65a30d','#9333ea','#ea580c'];
+
+/** Palavra-chave curta do ramo (regra clássica do mapa mental: nó curto,
+ *  detalhe só ao tocar). Só encurta o nome já cadastrado, não inventa. */
+function shortKeyword(name: string): string {
+  const map: Record<string,string> = {
+    'Língua Portuguesa':'Português','Raciocínio Lógico-Matemático':'RLM',
+    'Informática Básica':'Informática','Lei Orgânica da PCMG':'Lei Orgânica',
+    'Direito Administrativo':'Administrativo','Direito Constitucional':'Constitucional',
+    'Direito Penal':'Penal','Direito Processual Penal':'Proc. Penal',
+    'Legislação Penal e Processual Penal Especial':'Leg. Extravagante',
+    'Legislação Extravagante':'Leg. Extravagante','Medicina Legal':'Medicina Legal',
+  };
+  if (map[name]) return map[name];
+  const short = name.replace(/^Direito\s+/,'').replace(/\s+Básica$/,'');
+  return short.length > 24 ? short.slice(0,23).trimEnd() + '…' : short;
+}
+
+interface RadialBranch { id: string; label: string; badge?: string; colorIdx: number; selected?: boolean; }
+
+/**
+ * Mapa em imagem desenhado no aparelho (SVG, 22/12/2026 — pedido de
+ * Renan: em imagem fica melhor, mais de uma matéria, mínimo de
+ * poluição). Referências de modelo clássico (Buzan): centro, ramos
+ * curvos grossos perto do centro afinando para fora, uma cor por ramo
+ * principal, palavra-chave por nó e hierarquia visual. Desenhar em
+ * SVG custa zero token de imagem e nunca para no meio por cota: a
+ * imagem nasce dos dados reais já cadastrados. IA entra só para
+ * organizar texto, com cache e alternativa NotebookLM se falhar.
+ */
+const RadialMap: React.FC<{
+  svgId: string; centerLabel: string; branches: RadialBranch[];
+  onSelect: (id: string) => void;
+}> = ({ svgId, centerLabel, branches, onSelect }) => {
+  const W = 720, H = 700, cx = W/2, cy = H/2, rx = 245, ry = 285;
+  const centerLines = centerLabel.length > 22
+    ? [centerLabel.slice(0, Math.ceil(centerLabel.length/2)).trim(), centerLabel.slice(Math.ceil(centerLabel.length/2)).trim()]
+    : [centerLabel];
+  return (
+    <svg id={svgId} viewBox={`0 0 ${W} ${H}`} className="mx-auto w-full max-w-[560px]" role="img" aria-label={`Mapa mental: ${centerLabel}`}>
+      <rect width={W} height={H} rx={28} fill="#020617" />
+      {branches.map((b, i) => {
+        const angle = (i / Math.max(branches.length,1)) * Math.PI * 2 - Math.PI/2;
+        const x = Math.min(W-92, Math.max(92, cx + Math.cos(angle)*rx));
+        const y = Math.min(H-36, Math.max(36, cy + Math.sin(angle)*ry));
+        const mx = cx + Math.cos(angle)*rx*0.45, my = cy + Math.sin(angle)*ry*0.45;
+        const color = BRANCH_HEX[b.colorIdx % BRANCH_HEX.length];
+        const pillW = Math.min(184, Math.max(104, b.label.length*9 + 28));
+        return (
+          <g key={b.id} onClick={() => onSelect(b.id)} className="cursor-pointer" opacity={b.selected === false && branches.some(x=>x.selected) ? 0.55 : 1}>
+            <title>{b.label}</title>
+            <path d={`M ${cx} ${cy} Q ${mx} ${my} ${x} ${y}`} fill="none" stroke={color} strokeWidth={b.selected ? 11 : 7} strokeLinecap="round" opacity={0.9} />
+            <path d={`M ${cx} ${cy} Q ${mx} ${my} ${x} ${y}`} fill="none" stroke="#020617" strokeWidth={b.selected ? 3 : 2} strokeLinecap="round" opacity={0.35} />
+            <rect x={x-pillW/2} y={y-22} width={pillW} height={44} rx={22} fill={color} stroke={b.selected ? '#ffffff' : 'none'} strokeWidth={3} />
+            <text x={x} y={y+ (b.badge ? -1 : 6)} textAnchor="middle" fontSize={17} fontWeight={800} fill="#ffffff" fontFamily="system-ui, sans-serif">{b.label}</text>
+            {b.badge && <text x={x} y={y+17} textAnchor="middle" fontSize={13} fontWeight={700} fill="#ffffff" opacity={0.92} fontFamily="system-ui, sans-serif">{b.badge}</text>}
+          </g>
+        );
+      })}
+      <circle cx={cx} cy={cy} r={66} fill="#0f172a" stroke="#6366f1" strokeWidth={4} />
+      {centerLines.map((line, i) => (
+        <text key={i} x={cx} y={cy + (centerLines.length===1 ? 7 : i===0 ? -4 : 20)} textAnchor="middle" fontSize={19} fontWeight={900} fill="#ffffff" fontFamily="system-ui, sans-serif">{line}</text>
+      ))}
+    </svg>
+  );
+};
+
+/** Baixa o mapa como imagem PNG desenhada no aparelho, sem IA/token. */
+function downloadMapPng(svgId: string, filename: string) {
+  const svg = document.getElementById(svgId);
+  if (!svg) return;
+  const xml = new XMLSerializer().serializeToString(svg);
+  const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1440; canvas.height = 1400;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) { URL.revokeObjectURL(url); return; }
+    ctx.fillStyle = '#020617'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png'); a.download = filename; a.click();
+  };
+  img.src = url;
+}
+
 /**
  * Guia animado "Como criar meu mapa" (21/12/2026 — pedido de Renan):
  * passo a passo leve em CSS/SVG, sem vídeo, mostrando só o fluxo real
@@ -285,7 +373,7 @@ const GUIDE_STEPS: { title: string; text: string; highlight: number }[] = [
   },
   {
     title: 'Toque na disciplina',
-    text: 'O mapa de tópicos já vem pronto, criado dos materiais cadastrados. Toque numa disciplina para abrir os temas dela.',
+    text: 'A imagem mostra todas as matérias ao redor do centro. Toque num ramo para aprofundar naquela disciplina.',
     highlight: 1,
   },
   {
@@ -516,6 +604,7 @@ export const MindMapView: React.FC<{
   const [aiMaps, setAiMaps] = useState<Record<string, AiMapCache>>({});
   const [aiSaved, setAiSaved] = useState<Record<string, boolean>>({});
   const [showGuide, setShowGuide] = useState(false);
+  const [showNotebook, setShowNotebook] = useState(false);
 
   useEffect(() => {
     setCustom(loadCustom(course.id));
@@ -558,13 +647,10 @@ export const MindMapView: React.FC<{
     });
   }, [course]);
 
-  const toggle = (name: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
-      return next;
-    });
+  const toggle = (name: string) => {
+    setNbDiscipline(name);
+    setOpen((prev) => (prev.has(name) ? new Set<string>() : new Set([name])));
+  };
 
   const fingerprintOf = (items: MaterialItem[]) =>
     items.map((m) => `${m.title}|${m.url || ''}`).join('\n');
@@ -822,10 +908,8 @@ export const MindMapView: React.FC<{
               Mapa da estação
             </h3>
             <p className="mt-1 max-w-xl text-xs text-slate-600 dark:text-slate-400">
-              Mapa de tópicos de cada disciplina, criado dos materiais que
-              já existem: toque na disciplina para abrir os temas dela,
-              toque no tema para ver os materiais ligados e no material
-              para estudar. O check é o seu progresso privado.
+              Todas as matérias numa imagem só. Toque num ramo para
+              aprofundar; o detalhe abre embaixo.
             </p>
           </div>
           <button
@@ -836,19 +920,6 @@ export const MindMapView: React.FC<{
           >
             <PlayCircle className="h-3.5 w-3.5" />
             Como criar meu mapa
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!openCoupledWindow('https://notebooklm.google.com')) {
-                alert('Não foi possível abrir o NotebookLM: pop-ups bloqueados. Permita pop-ups e tente de novo.');
-              }
-            }}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200"
-            title="O NotebookLM abre no Google, em janela externa. Não há integração embutida."
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            NotebookLM (externo)
           </button>
         </div>
 
@@ -866,20 +937,34 @@ export const MindMapView: React.FC<{
           </p>
         ) : (
           <>
-            <div className="flex justify-center">
-              <span className="inline-flex max-w-full items-center rounded-full bg-slate-900 px-4 py-2 text-center text-xs font-bold text-white ring-2 ring-indigo-500 dark:bg-white dark:text-slate-900">
-                <span className="min-w-0 break-words">{course.title}</span>
-              </span>
+            <RadialMap
+              svgId="synapse-radial-station"
+              centerLabel={course.title.replace(/^\[Prévia\]\s*/i,'').split(/\s+—\s+/)[0]}
+              branches={nodes.map((n, i) => ({
+                id: n.name,
+                label: shortKeyword(n.name),
+                badge: n.items.length ? `${Math.round((n.done/n.items.length)*100)}% · ${n.items.length} materiais` : 'sem material ainda',
+                colorIdx: i,
+                selected: open.has(n.name),
+              }))}
+              onSelect={toggle}
+            />
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              <button type="button" onClick={() => downloadMapPng('synapse-radial-station','mapa-mental-estacao.png')} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">
+                Baixar imagem do mapa
+              </button>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">Imagem desenhada no aparelho, sem gastar token.</span>
             </div>
-            <div className="mx-auto h-4 w-px bg-slate-300 dark:bg-slate-700" aria-hidden />
-            <ul className="ml-2 space-y-2.5 border-l-2 border-slate-300 pl-3 dark:border-slate-700 sm:ml-4 sm:pl-5">
-              {nodes.map((node, idx) => {
+            {open.size === 0 && (
+              <p className="mt-3 text-center text-xs text-slate-500 dark:text-slate-400">Toque numa matéria para ver os temas dela.</p>
+            )}
+            <ul className="mt-4 space-y-2.5">
+              {nodes.filter((n) => open.has(n.name)).map((node) => { const idx = nodes.indexOf(node);
                 const isOpen = open.has(node.name);
                 const percent =
                   node.items.length > 0 ? Math.round((node.done / node.items.length) * 100) : 0;
                 return (
                   <li key={node.name} className="relative min-w-0">
-                    <span className="absolute -left-3 top-5 h-0.5 w-3 bg-slate-300 dark:bg-slate-700 sm:-left-5 sm:w-5" aria-hidden />
                     <button
                       type="button"
                       onClick={() => toggle(node.name)}
@@ -918,7 +1003,22 @@ export const MindMapView: React.FC<{
                             então ainda não há mapa de tópicos dela.
                           </p>
                         ) : (
-                          <ul className="space-y-1.5 border-l border-slate-300 pl-3 dark:border-slate-700 sm:pl-4">
+                          <>
+                          <RadialMap
+                            svgId={`synapse-radial-${idx}`}
+                            centerLabel={shortKeyword(node.name)}
+                            branches={topicBranches(node.items).slice(0,8).map((b, bi) => ({
+                              id: `${node.name}::${b.topic}`,
+                              label: shortKeyword(b.topic),
+                              badge: `${b.items.length} ${b.items.length===1?'material':'materiais'}`,
+                              colorIdx: idx + bi,
+                              selected: openTopics.has(`${node.name}::${b.topic}`),
+                            }))}
+                            onSelect={(key) => setOpenTopics((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; })}
+                          />
+                          <details className="mt-3 min-w-0">
+                            <summary className="cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200">Todos os temas e materiais ({topicBranches(node.items).length})</summary>
+                          <ul className="mt-2 space-y-1.5 border-l border-slate-300 pl-3 dark:border-slate-700 sm:pl-4">
                             {topicBranches(node.items).map((branch) => {
                               const key = `${node.name}::${branch.topic}`;
                               const branchOpen = openTopics.has(key);
@@ -983,6 +1083,8 @@ export const MindMapView: React.FC<{
                               );
                             })}
                           </ul>
+                          </details>
+                          </>
                         )}
                         {course.demoType === 'pcmg-teste' && node.name === 'Informática Básica' && (
                           <div className="mt-3 min-w-0 rounded-2xl border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/40">
@@ -1054,10 +1156,11 @@ export const MindMapView: React.FC<{
                                 )}
                               </p>
                               <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-                                A IA organiza os temas a partir dos títulos e
-                                links dos materiais cadastrados e dos tópicos
-                                já registrados da estação. Ela não lê o
-                                conteúdo interno dos vídeos/arquivos.
+                                A imagem do mapa é desenhada no aparelho, sem
+                                token de imagem. A IA só organiza o texto dos
+                                temas a partir dos títulos cadastrados, fica
+                                em cache neste aparelho e não lê o conteúdo
+                                interno dos vídeos.
                               </p>
                               {isGuest ? (
                                 <p className="mt-2 text-[11px] font-bold text-slate-700 dark:text-slate-200">
@@ -1089,9 +1192,16 @@ export const MindMapView: React.FC<{
                                 </div>
                               )}
                               {aiError[node.name] && (
-                                <p className="mt-2 rounded-xl border border-rose-300 bg-rose-50 p-2.5 text-[11px] leading-relaxed text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
-                                  {aiError[node.name]}
-                                </p>
+                                <div className="mt-2 rounded-xl border border-rose-300 bg-rose-50 p-3 text-[11px] leading-relaxed text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
+                                  <p>{aiError[node.name]}</p>
+                                  <p className="mt-1 font-bold">Você não fica no meio do caminho: o mapa de tópicos acima continua valendo. Alternativa agora: gerar no NotebookLM com fontes primeiro e comando pronto.</p>
+                                  <div className="mt-2 flex flex-wrap gap-2">
+                                    <button type="button" onClick={() => { setNbDiscipline(node.name); setShowNotebook(true); requestAnimationFrame(() => document.getElementById('synapse-notebooklm')?.scrollIntoView({ behavior:'smooth', block:'start' })); }} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-[11px] font-bold text-white">
+                                      <ExternalLink className="h-3.5 w-3.5" /> Usar NotebookLM
+                                    </button>
+                                    <button type="button" onClick={() => generateAiMap(node)} className="inline-flex min-h-[40px] items-center rounded-xl border border-rose-400 px-3 py-2 text-[11px] font-bold">Tentar IA de novo</button>
+                                  </div>
+                                </div>
                               )}
                               {aiCache && (
                                 <div className="mt-3 min-w-0">
@@ -1151,10 +1261,12 @@ export const MindMapView: React.FC<{
           sua conta entra quando a regra do servidor for aprovada.
         </p>
 
-        <div className="mt-4 min-w-0 rounded-2xl border border-slate-300 p-3 dark:border-slate-700">
-          <p className="text-xs font-bold text-slate-800 dark:text-white">
-            Gerar no NotebookLM com comando pronto
-          </p>
+        <div id="synapse-notebooklm" className="mt-4 min-w-0 rounded-2xl border border-slate-300 p-3 dark:border-slate-700">
+          <button type="button" onClick={() => setShowNotebook((v)=>!v)} aria-expanded={showNotebook} className="flex w-full min-w-0 items-center justify-between gap-2 text-left">
+            <span className="text-xs font-bold text-slate-800 dark:text-white">NotebookLM (opcional, alternativa se a IA parar)</span>
+            {showNotebook ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+          </button>
+          {showNotebook && (<>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
             O NotebookLM não tem integração oficial para executar sozinho a
             partir do SYNAPSE. Sem fontes no caderno ele não consegue ler os
@@ -1266,6 +1378,7 @@ export const MindMapView: React.FC<{
               “Criar / importar” aqui para o mapa entrar no SY.
             </p>
           </div>
+          </>)}
         </div>
 
         {custom.length > 0 ? (
