@@ -49,6 +49,7 @@ import { ModalShell, btnPrimary, btnSecondary, btnGhost } from './ui';
 import { dedupeStations, isProtectedPreview } from '../utils/stationDedupe';
 import { GuidedTour } from './GuidedTour';
 import { PlansPixSupport } from './PlansPixSupport';
+import { QuestaoDoDia } from './QuestaoDoDia';
 import { StationTitle, StationBadge, BancaBadge, StationCounters, stationQuestionCount } from './StationTitle';
 import {
   buildEditalExtractionPrompt,
@@ -376,6 +377,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
               </p>
             </section>
           )}
+
+          {/* Questão do Dia: treino diário leve logo no Painel Geral (22/12/2026). */}
+          <div className="order-2">
+            <QuestaoDoDia
+              isGuest={isGuest}
+              comentadaLabel="Abrir comentário na estação prévia"
+              onOpenComentada={() => {
+                const preview = visibleCourses.find((c) => c.demoType === 'pcmg-teste');
+                if (preview) onOpenCourse(preview.id);
+                else if (onLoadUnifiedModel) onLoadUnifiedModel('pcmg-teste');
+              }}
+            />
+          </div>
 
           {/* Catálogo depois do Painel Geral, também para o visitante (12/12/2026).
               Visitante: agenda de hoje, estação prévia aberta e Minhas Estações vêm antes. */}

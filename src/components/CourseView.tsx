@@ -7,6 +7,7 @@ import { ProvaComentadaView } from './ProvaComentadaView';
 import { ResumoRelampagoView } from './ResumoRelampagoView';
 import { MindMapView } from './MindMapView';
 import { StationProgress } from './StationProgress';
+import { QuestaoDoDia } from './QuestaoDoDia';
 import { FlashcardsView } from './FlashcardsView';
 import { CadernoView } from './CadernoView';
 import { TafView } from './TafView';
@@ -264,6 +265,16 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Questão do Dia: só na prévia PC MG, de onde saem as questões reais. */}
+      {(course.demoType === 'pcmg-teste' || course.id.startsWith('estacao-pcmg-teste-')) && (
+        <QuestaoDoDia
+          isGuest={isGuest}
+          flashcards={flashcards}
+          onUpdateFlashcards={onUpdateFlashcards}
+          onOpenComentada={() => setActiveTab('prova-comentada')}
+        />
+      )}
 
       {/* Tab Content Display */}
       {activeTab === 'grade' && (
