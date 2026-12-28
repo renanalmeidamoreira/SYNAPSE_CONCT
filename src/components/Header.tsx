@@ -462,7 +462,7 @@ export const Header: React.FC<HeaderProps> = ({
                   window.dispatchEvent(new CustomEvent('open-connections-modal'));
                 }
               }}
-              className={`flex items-center gap-2 px-2.5 py-1 border rounded-xl max-w-[160px] truncate cursor-pointer transition-colors ${
+              className={`flex items-center gap-2 px-2.5 py-1 border rounded-xl max-w-[104px] sm:max-w-[160px] truncate cursor-pointer transition-colors ${
                 isSwat
                   ? 'bg-cyan-950/40 hover:bg-cyan-950/70 border-cyan-500/30 text-cyan-200'
                   : isPink
@@ -475,7 +475,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate leading-tight">
                   {user.displayName?.split(' ')[0] || 'Estudante'}
                 </span>
-                <span className="text-[9px] text-slate-400 dark:text-slate-500 truncate leading-tight">
+                <span className="hidden min-[430px]:block text-[9px] text-slate-400 dark:text-slate-500 truncate leading-tight">
                   {(user as any).isGuest ? 'Modo Local' : 'Google Conectado'}
                 </span>
               </div>

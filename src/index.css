@@ -462,3 +462,13 @@ option{background:#0f172a;color:#f8fafc}
 .fixed.inset-0 form label{color:#e2e8f0!important;font-weight:800}
 .fixed.inset-0 form input,.fixed.inset-0 form select,.fixed.inset-0 form textarea{min-height:2.85rem;border-radius:1rem!important}
 .syn-empty h3,.syn-empty h4{color:#fff!important}
+
+
+/* Questão do Dia recolhida: resultado legível em uma faixa, sem ocupar a página. */
+.syn-daily{position:relative;overflow:hidden}
+.syn-daily::before,.syn-daily-compact::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#6366f1,#22d3ee)}
+.syn-daily-compact{position:relative;overflow:hidden;border-radius:1.35rem}
+.syn-daily-hit{border-color:rgba(52,211,153,.42)!important}
+.syn-daily-hit::before{background:linear-gradient(90deg,#059669,#22d3ee)}
+.syn-daily-miss{border-color:rgba(251,113,133,.42)!important}
+.syn-daily-miss::before{background:linear-gradient(90deg,#e11d48,#6366f1)}

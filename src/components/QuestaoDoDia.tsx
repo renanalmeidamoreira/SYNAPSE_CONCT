@@ -3,6 +3,8 @@ import {
   BookOpenCheck,
   CalendarCheck2,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Flame,
   Layers,
@@ -93,6 +95,8 @@ export const QuestaoDoDia: React.FC<QuestaoDoDiaProps> = ({
   const { iso: hoje, dayIndex } = useMemo(hojeLocal, []);
   const [historico, setHistorico] = useState<Historico>(loadHistorico);
   const [flashcardCriado, setFlashcardCriado] = useState(false);
+  // Respondida recolhe para ocupar pouco espaço; expandir é escolha do aluno.
+  const [expandidoManual, setExpandidoManual] = useState<boolean | null>(null);
 
   const questao = useMemo(() => {
     const pool = buildSimuladoFgv2024().questoes.filter(
@@ -131,6 +135,7 @@ export const QuestaoDoDia: React.FC<QuestaoDoDiaProps> = ({
     if (registroHoje) return;
     const novo = { ...historico, [hoje]: { qid: questao.id, acertou } };
     setHistorico(novo);
+    setExpandidoManual(false);
     try {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(novo));
     } catch {
@@ -164,9 +169,59 @@ export const QuestaoDoDia: React.FC<QuestaoDoDiaProps> = ({
   };
 
   const temComentario = numero >= 1 && numero <= 30;
+  const expandido = expandidoManual ?? !registroHoje;
+
+  if (registroHoje && !expandido) {
+    return (
+      <section
+        className={`syn-card syn-daily-compact min-w-0 p-3 shadow-xl sm:p-4 ${
+          registroHoje.acertou ? 'syn-daily-hit' : 'syn-daily-miss'
+        }`}
+        aria-label="Questão do Dia respondida"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${
+              registroHoje.acertou
+                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+                : 'border-rose-400/40 bg-rose-500/15 text-rose-300'
+            }`}
+          >
+            {registroHoje.acertou ? (
+              <CheckCircle2 className="h-5 w-5" />
+            ) : (
+              <XCircle className="h-5 w-5" />
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-black text-white">
+              <span>Questão do Dia {registroHoje.acertou ? '· acertou' : '· revisar'}</span>
+              <span className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-cyan-200">
+                Gabarito {LETRAS[correta]}
+              </span>
+            </p>
+            <p className="mt-0.5 min-w-0 truncate text-xs text-slate-300">
+              FGV 2024 · Q{numero} · {questao.materia || 'PC MG'}
+              {streak > 0 ? ` · ${streak} ${streak === 1 ? 'dia' : 'dias'} seguidos` : ''}
+              {totalRespondidas > 0 ? ` · ${totalAcertos}/${totalRespondidas} acertos` : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExpandidoManual(true)}
+            aria-expanded={false}
+            className="flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-indigo-400/40 bg-indigo-500/15 px-3 py-2 text-xs font-black text-indigo-100 transition-all hover:border-cyan-300/60 hover:bg-cyan-500/15"
+          >
+            Rever
+            <ChevronDown className="h-4 w-4 shrink-0" />
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   return (
-    <section className="syn-card min-w-0 p-4 shadow-xl sm:p-5">
+    <section className="syn-card syn-daily min-w-0 p-4 shadow-xl sm:p-5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <h3 className="flex min-w-0 items-center gap-2 text-base font-bold text-slate-800 dark:text-white">
           <CalendarCheck2 className="h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
@@ -180,6 +235,17 @@ export const QuestaoDoDia: React.FC<QuestaoDoDiaProps> = ({
             <Flame className="h-3.5 w-3.5 shrink-0" />
             {streak} {streak === 1 ? 'dia' : 'dias'} seguidos
           </span>
+        )}
+        {registroHoje && (
+          <button
+            type="button"
+            onClick={() => setExpandidoManual(false)}
+            aria-expanded={true}
+            className="ml-auto flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-indigo-400/40 bg-indigo-500/15 px-3 py-2 text-xs font-black text-indigo-100 transition-all hover:border-cyan-300/60 hover:bg-cyan-500/15"
+          >
+            Recolher
+            <ChevronUp className="h-4 w-4 shrink-0" />
+          </button>
         )}
       </div>
 
