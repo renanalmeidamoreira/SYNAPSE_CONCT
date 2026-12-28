@@ -106,6 +106,15 @@ export function planMonthlyEquivalent(plan: SynapsePlan): string | null {
   return `equivale a R$ ${(plan.valorNumerico / plan.meses).toFixed(2).replace('.', ',')} por mês`;
 }
 
+export const FOUNDER_QUOTA_LIMIT = 5;
+
+export interface FounderQuotaConfig {
+  /** Vagas fundadoras confirmadas manualmente por Renan (0 a 5). */
+  occupied?: number;
+  /** Encerramento manual da cota, mesmo antes de marcar todas as vagas. */
+  closed?: boolean;
+}
+
 export interface PixConfig {
   /** Chave Pix de recebimento, configurada pelo super admin (nunca no código). */
   chavePix?: string;
@@ -119,6 +128,7 @@ export interface PixConfig {
   recebedor?: string;
   /** E-mail de suporte configurado pelo super admin. */
   supportEmail?: string;
+  founderQuota?: FounderQuotaConfig;
 }
 
 export const PIX_RECEBEDOR = 'Renan de Almeida Moreira';
@@ -215,6 +225,12 @@ export function savePixConfig(cfg: PixConfig): PixConfig {
   localStorage.setItem(PIX_KEY, JSON.stringify(cfg));
   return cfg;
 }
+export function founderQuotaState(cfg: PixConfig) {
+  const occupied = Math.min(FOUNDER_QUOTA_LIMIT, Math.max(0, Math.floor(cfg.founderQuota?.occupied || 0)));
+  const closed = Boolean(cfg.founderQuota?.closed) || occupied >= FOUNDER_QUOTA_LIMIT;
+  return { occupied, remaining: FOUNDER_QUOTA_LIMIT - occupied, closed };
+}
+
 export const pixConfigured = (cfg: PixConfig) =>
   Boolean(cfg.qrImageDataUrl || cfg.copiaECola || (cfg.chavePix && cfg.recebedor && cfg.cidadeRecebedor));
 

@@ -93,6 +93,16 @@ async function startServer() {
   }
 
   // API Health Check
+  // Estado público da cota de fundadores: sem dado pessoal, sem liberar
+  // acesso. Renan controla pelas variáveis do serviço quando confirmar
+  // fundadores; ausência = nenhuma vaga marcada nesta fonte.
+  app.get('/api/founder-quota', (req, res) => {
+    const occupiedRaw = Number(process.env.FOUNDER_SEATS_OCCUPIED || 0);
+    const occupied = Math.min(5, Math.max(0, Number.isFinite(occupiedRaw) ? Math.floor(occupiedRaw) : 0));
+    const closed = process.env.FOUNDER_QUOTA_CLOSED === 'true' || occupied >= 5;
+    res.json({ limit: 5, occupied, remaining: 5 - occupied, closed });
+  });
+
   app.get('/api/health', (req, res) => {
     res.json({
       status: 'ok',
