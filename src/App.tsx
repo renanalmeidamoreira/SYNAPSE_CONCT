@@ -44,7 +44,7 @@ import { FloatingStudyCalendar } from './components/FloatingStudyCalendar';
 import { NotebookLMSynapseBridge } from './components/NotebookLMSynapseBridge';
 import { ConnectionsModal } from './components/ConnectionsModal';
 import { ServiceLoginModal } from './components/ServiceLoginModal';
-import { CheckCircle2, AlertTriangle, Info, X, Home, Layers, NotebookPen, Sparkles, Headphones, CalendarDays, Bot, Timer } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Info, X, Home, Layers, NotebookPen, Sparkles, Wrench, Headphones, CalendarDays, Bot, Timer } from 'lucide-react';
 import { ModalShell, btnPrimary, btnGhost } from './components/ui';
 
 export async function fileToBase64(file: File): Promise<string> {
@@ -62,6 +62,8 @@ interface ToastMessage {
   text: string;
   type: 'success' | 'warning' | 'info';
 }
+
+type MainPage = 'home' | 'stations' | 'preview' | 'tools' | 'plans';
 
 export default function App() {
   const { user, isSuperAdmin, role, loginWithGoogle } = useAuth();
@@ -171,10 +173,12 @@ export default function App() {
   // Valores num lugar só (28/12/2026): tela Planos, aberta por interesse
   // (estação, criar/solicitar estação, plano de estudos) ou botão discreto.
   const [showPlans, setShowPlans] = useState(false);
+  const [mainPage, setMainPage] = useState<MainPage>('home');
   const [plansNotice, setPlansNotice] = useState('');
   const openPlans = useCallback((notice = '') => {
     enterPlatform();
     setPlansNotice(notice);
+    setMainPage('plans');
     setShowPlans(true);
   }, [enterPlatform]);
 
@@ -187,6 +191,15 @@ export default function App() {
   // fica em 0. Guardar só o <main> fazia o Voltar cair no topo.
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const savedScrollRef = useRef<{ main: number; window: number } | null>(null);
+
+  // Cada item da barra abre a própria página no topo (28/12/2026):
+  // trocar de página não mantém a rolagem da anterior.
+  useEffect(() => {
+    requestAnimationFrame(() => {
+      if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    });
+  }, [mainPage, showPlans, activeCourseId]);
 
   const captureMainScroll = useCallback(() => {
     savedScrollRef.current = {
@@ -264,12 +277,15 @@ export default function App() {
     window.addEventListener('open-connections-modal', handleOpenConnections);
     window.addEventListener('open-service-login', handleOpenServiceLogin);
     window.addEventListener('open-inapp-web', handleOpenInAppWeb);
+    const handleOpenToolsCalendar = () => { setShowPlans(false); setMainPage('tools'); setToolPanel('calendar'); };
+    window.addEventListener('open-floating-calendar', handleOpenToolsCalendar);
 
     return () => {
       window.removeEventListener('open-gemini-chat', handleOpenGemini);
       window.removeEventListener('open-connections-modal', handleOpenConnections);
       window.removeEventListener('open-service-login', handleOpenServiceLogin);
       window.removeEventListener('open-inapp-web', handleOpenInAppWeb);
+      window.removeEventListener('open-floating-calendar', handleOpenToolsCalendar);
     };
   }, [captureMainScroll]);
 
@@ -385,12 +401,15 @@ export default function App() {
     setInAppWebItem(null);
     // Trocar de estação pela barra lateral não é "voltar": sem restaurar rolagem.
     savedScrollRef.current = null;
+    setShowPlans(false);
+    setMainPage(isDemoCourse(getCourse(id)) ? 'preview' : 'stations');
     setActiveCourseId(id);
     setActiveCourseIdState(id);
   }, [user]);
 
   // Close Station handler (closeCourse)
   const handleCloseCourse = useCallback(() => {
+    setMainPage((prev) => (prev === 'preview' ? 'stations' : prev));
     setActiveCourseId(null);
     setActiveCourseIdState(null);
     setActiveCourse(null);
@@ -398,6 +417,15 @@ export default function App() {
     setInAppWebItem(null);
     savedScrollRef.current = null;
   }, []);
+
+  const navigateMainPage = useCallback((page: MainPage) => {
+    enterPlatform();
+    if (page === 'plans') { openPlans(); return; }
+    setShowPlans(false);
+    if (page === 'home' || page === 'stations') handleCloseCourse();
+    setMainPage(page);
+    setIsMobileSidebarOpen(false);
+  }, [enterPlatform, openPlans, handleCloseCourse]);
 
   // Delete Station handler (deleteCourse)
   const handleDeleteCourse = useCallback(
@@ -648,6 +676,29 @@ export default function App() {
     setShowNewCourseModal(false);
   };
 
+
+  const mainNavItems = [
+    { page: 'home' as MainPage, label: 'Início', aria: 'Início', icon: Home, action: () => navigateMainPage('home'), active: !showPlans && mainPage === 'home' && !activeCourseId },
+    { page: 'stations' as MainPage, label: 'Estações', aria: 'Estações', icon: Layers, action: () => navigateMainPage('stations'), active: !showPlans && ((mainPage === 'stations' && !activeCourseId) || Boolean(activeCourse && activeCourse.demoType !== 'pcmg-teste')) },
+    { page: 'preview' as MainPage, label: 'Prévia', aria: 'Prévia PC MG', icon: NotebookPen, action: () => { setShowPlans(false); handleLoadUnifiedModel('pcmg-teste'); }, active: !showPlans && mainPage === 'preview' && Boolean(activeCourse?.demoType === 'pcmg-teste') },
+    { page: 'tools' as MainPage, label: 'Ferramentas', aria: 'Ferramentas', icon: Wrench, action: () => navigateMainPage('tools'), active: !showPlans && mainPage === 'tools' },
+    { page: 'plans' as MainPage, label: 'Planos', aria: 'Planos', icon: Sparkles, action: () => openPlans(), active: showPlans || mainPage === 'plans' },
+  ];
+  const renderBottomNav = () => (
+    <nav aria-label="Navegação principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-indigo-500/25 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <div className="mx-auto grid max-w-lg grid-cols-5">
+        {mainNavItems.map(({ page, label, aria, icon: Icon, action, active }) => (
+          <button key={page} type="button" aria-label={aria} aria-current={active ? 'page' : undefined} onClick={action}
+            className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[10px] font-bold ${active ? 'text-cyan-300' : 'text-slate-400'}`}>
+            {active && <span className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-cyan-300" />}
+            <Icon className="h-5 w-5 shrink-0" />
+            <span className="max-w-full truncate">{label}</span>
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+
   const showPresentation =
     isGuest && authWaitDone && !enteredPlatform && !activeCourseId;
   if (showPresentation) {
@@ -669,8 +720,8 @@ export default function App() {
   if (showPlans) {
     return (
       <div className="min-h-dvh w-full min-w-0 max-w-full overflow-x-hidden bg-slate-950 text-slate-100">
-        <main className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-16 pt-8 sm:px-6">
-          <button onClick={() => setShowPlans(false)} className={`${btnGhost} mb-4`}>← Voltar</button>
+        <main className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-28 pt-8 sm:px-6 lg:pb-16">
+          <button onClick={() => navigateMainPage('home')} className={`${btnGhost} mb-4`}>← Voltar ao Início</button>
           <p className="text-xs font-bold uppercase tracking-widest text-cyan-300">SYNAPSE Studeis · Produção inicial</p>
           <h1 className="mt-2 break-words text-3xl font-extrabold leading-tight">Planos</h1>
           <p className="mt-3 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">
@@ -695,6 +746,7 @@ export default function App() {
             <PlansPixSupport mode="plans" isSuperAdmin={isSuperAdmin} isGuest={isGuest} currentUserId={user?.uid} currentUserEmail={user?.email || undefined} />
           </div>
         </main>
+        {renderBottomNav()}
       </div>
     );
   }
@@ -743,6 +795,8 @@ export default function App() {
         isMobileSidebarOpen={isMobileSidebarOpen}
         onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
         onOpenPomodoro={() => {
+          setShowPlans(false);
+          setMainPage('tools');
           setToolPanel('pomodoro');
           setShowPomodoroModal(true);
           setIsPomodoroMinimized(false);
@@ -764,7 +818,7 @@ export default function App() {
           activeCourse={activeCourse}
           onSelectCourse={(id) => {
             if (id === null) {
-              handleCloseCourse();
+              navigateMainPage('home');
             } else {
               handleSelectCourse(id);
             }
@@ -778,10 +832,27 @@ export default function App() {
         />
 
         {/* Main Body */}
-        <main ref={mainScrollRef} className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-24">
+        <main ref={mainScrollRef} className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-28 lg:pb-10">
           <div className="max-w-7xl mx-auto w-full">
-            {/* Ferramentas no fluxo da página: nada flutua sobre o conteúdo. */}
-            <section aria-label="Ferramentas de estudo" className="syn-tool-panel mb-5 min-w-0 overflow-hidden p-3 sm:p-4">
+            {/* Mesmas páginas no desktop, em fluxo; no celular quem manda é a barra inferior. */}
+            <nav aria-label="Páginas principais" className="mb-5 hidden min-w-0 flex-wrap gap-2 lg:flex">
+              {mainNavItems.map(({ page, label, aria, icon: Icon, action, active }) => (
+                <button key={page} type="button" aria-label={aria} aria-current={active ? 'page' : undefined} onClick={action}
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-2xl border px-4 py-2 text-xs font-bold ${active ? 'border-cyan-400/60 bg-indigo-600 text-white' : 'border-indigo-500/30 bg-slate-950/70 text-slate-300 hover:bg-indigo-950'}`}>
+                  <Icon className="h-4 w-4" /> {aria}
+                </button>
+              ))}
+            </nav>
+            {mainPage === 'tools' && !activeMediaItem && !inAppWebItem && (
+              <div className="mb-5 min-w-0">
+                <p className="text-xs font-bold uppercase tracking-widest text-cyan-300">SYNAPSE Studeis</p>
+                <h1 className="mt-1 text-2xl font-extrabold">Ferramentas</h1>
+                <p className="mt-1 text-sm text-slate-400">Música, agenda, assistente e Pomodoro numa página só, sem cobrir o estudo.</p>
+              </div>
+            )}
+            {/* Ferramentas em página própria; componentes seguem montados
+                (ocultos fora dela) para música e timer não pararem. */}
+            <section aria-label="Ferramentas de estudo" className={mainPage === 'tools' ? 'syn-tool-panel mb-5 min-w-0 overflow-hidden p-3 sm:p-4' : 'hidden'}>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="mr-1 text-[11px] font-extrabold uppercase tracking-widest text-cyan-300">Ferramentas</span>
                 {[
@@ -824,7 +895,7 @@ export default function App() {
               aria-hidden={Boolean(activeMediaItem || inAppWebItem)}
             >
             <AnimatePresence mode="wait">
-              {activeCourseId && activeCourse && (!isGuest || isDemoCourse(activeCourse)) ? (
+              {mainPage !== 'tools' && activeCourseId && activeCourse && (!isGuest || isDemoCourse(activeCourse)) ? (
                 <motion.div
                   key={`course-${activeCourseId}`}
                   initial={{ opacity: 0, y: 12, scale: 0.995 }}
@@ -853,13 +924,14 @@ export default function App() {
                 </motion.div>
               ) : (
                 <motion.div
-                  key="dashboard"
+                  key={`dashboard-${mainPage}`}
                   initial={{ opacity: 0, y: 12, scale: 0.995 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -12, scale: 0.995 }}
                   transition={{ duration: 0.22, ease: [0.25, 1, 0.5, 1] }}
                 >
                   <Dashboard
+                    page={mainPage === 'stations' ? 'stations' : mainPage === 'tools' ? 'tools' : 'home'}
                     isGuest={isGuest}
                     catalogSlot={
                       <StationCatalog
@@ -901,23 +973,7 @@ export default function App() {
       </div>
 
 
-      {/* Navegação inferior no celular, cara do cartaz (protótipo visual):
-          só destinos reais — Início, Estações, prévia PC MG e Planos. */}
-      <nav aria-label="Navegação principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-indigo-500/25 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-4">
-          {[
-            { label: 'Início', icon: Home, action: handleCloseCourse, active: !activeCourseId },
-            { label: 'Estações', icon: Layers, action: handleCloseCourse, active: false },
-            { label: 'Prévia PC MG', icon: NotebookPen, action: () => handleLoadUnifiedModel('pcmg-teste'), active: Boolean(activeCourse?.demoType === 'pcmg-teste') },
-            { label: 'Planos', icon: Sparkles, action: () => openPlans(), active: false },
-          ].map(({ label, icon: Icon, action, active }) => (
-            <button key={label} onClick={action} className={`flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[11px] font-bold ${active ? 'text-cyan-300' : 'text-slate-400'}`}>
-              <Icon className="h-5 w-5" />
-              <span className="max-w-full truncate">{label}</span>
-            </button>
-          ))}
-        </div>
-      </nav>
+      {renderBottomNav()}
 
       {/* Modal global de criação de estação — sempre acessível via Header/Sidebar/Dashboard,
           inclusive para a segunda estação em diante. */}
