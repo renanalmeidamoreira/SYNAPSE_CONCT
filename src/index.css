@@ -346,3 +346,12 @@ option{background:#0f172a;color:#f8fafc}
 ::-webkit-scrollbar-thumb{background:rgba(99,102,241,.45);border-radius:999px}
 @media (max-width:640px){body{font-size:15px} .rounded-3xl{border-radius:1.25rem}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Marca viva: nós do escudo acendem em sequência, trilha de estações. */
+@keyframes syn-node-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.syn-node{animation:syn-node-pulse 2.8s ease-in-out infinite}
+@keyframes syn-trail-flow{to{background-position:0 24px}}
+.syn-trail{background-image:linear-gradient(180deg,rgba(34,211,238,.85) 45%,transparent 45%);background-size:2px 12px;background-repeat:repeat-y;animation:syn-trail-flow 1.6s linear infinite}
+.syn-lift{transition:transform .18s,border-color .18s,box-shadow .18s}
+.syn-lift:hover{transform:translateY(-2px);box-shadow:0 16px 36px rgba(2,6,23,.5),0 0 22px rgba(56,189,248,.14)}
+.syn-lift:active{transform:translateY(0) scale(.995)}

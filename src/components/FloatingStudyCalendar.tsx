@@ -134,7 +134,7 @@ export const FloatingStudyCalendar: React.FC<{ embedded?: boolean }> = ({ embedd
   // painel (evento 'open-floating-calendar'). Só a IA flutua.
   if (!isOpen && !embedded) return null;
   return (
-    <div className={embedded ? "relative w-full min-w-0 print:hidden font-sans" : "fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 print:hidden font-sans pointer-events-auto transition-all"}>
+    <div className="relative w-full min-w-0 print:hidden font-sans">
 
       {/* Floating Modal / Panel */}
       {(isOpen || embedded) && (

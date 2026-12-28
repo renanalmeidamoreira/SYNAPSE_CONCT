@@ -82,7 +82,7 @@ export const PosterDashboardHero: React.FC<Props> = ({
             <p className="truncate text-lg font-extrabold tracking-wide">
               SYNAPSE <span className="font-semibold text-cyan-300">Studeis</span>
             </p>
-            <p className="text-xs text-slate-400">Estações organizadas pelo edital</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-cyan-300/90">Centro de comando · estações pelo edital</p>
           </div>
         </div>
 
@@ -144,16 +144,16 @@ export const PosterDashboardHero: React.FC<Props> = ({
         {/* disciplinas da estação, progresso real */}
         {disciplines.length > 0 && (
           <div className="mt-6">
-            <p className="mb-2 text-sm font-bold">Estações do edital</p>
-            <ul className="space-y-2">
+            <p className="mb-2 text-sm font-bold">Trilha das estações do edital</p>
+            <ul className="relative space-y-2 pl-5"><span aria-hidden className="syn-trail absolute bottom-3 left-[7px] top-3 w-0.5 opacity-70" />
               {disciplines.map((d, i) => {
                 const p = d.total > 0 ? Math.round((d.done / d.total) * 100) : 0;
                 const Icon = DISCIPLINE_ICONS[i % DISCIPLINE_ICONS.length];
                 return (
-                  <li key={d.name}>
+                  <li key={d.name} className="relative"><span aria-hidden className={`absolute -left-5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 ${p > 0 ? 'border-cyan-300 bg-cyan-400 shadow-[0_0_12px_rgba(34,211,238,.8)]' : 'border-indigo-500/60 bg-slate-950'}`} />
                     <button
                       onClick={() => continueCourse && onOpenCourse(continueCourse.id)}
-                      className="flex w-full min-w-0 items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 px-3.5 py-3 text-left transition hover:border-indigo-500/50"
+                      className="syn-lift flex w-full min-w-0 items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 px-3.5 py-3 text-left hover:border-indigo-500/50"
                     >
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-cyan-300">
                         <Icon className="h-5 w-5" />
@@ -180,7 +180,7 @@ export const PosterDashboardHero: React.FC<Props> = ({
         <div className="mt-4 grid grid-cols-2 gap-3">
           <button
             onClick={() => (continueCourse ? onOpenCourse(continueCourse.id) : onOpenPreview())}
-            className="min-w-0 rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5 text-left transition hover:border-indigo-500/50"
+            className="syn-lift min-w-0 rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5 text-left hover:border-indigo-500/50"
           >
             <span className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
               <Layers className="h-4 w-4 text-cyan-300" /> Flashcards
@@ -196,7 +196,7 @@ export const PosterDashboardHero: React.FC<Props> = ({
           </button>
           <a
             href="#questao-do-dia"
-            className="min-w-0 rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5 text-left transition hover:border-indigo-500/50"
+            className="syn-lift min-w-0 rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5 text-left hover:border-indigo-500/50"
           >
             <span className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
               <HelpCircle className="h-4 w-4 text-indigo-300" /> Questão do dia

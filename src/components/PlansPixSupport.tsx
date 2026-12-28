@@ -158,6 +158,7 @@ export const PlansPixSupport: React.FC<{
             >
               <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">{p.nome}</span>
               <span className="block text-lg font-black text-slate-900 dark:text-white">{p.valor}</span>
+              <span className="block text-[11px] leading-snug text-slate-500 dark:text-slate-400">{p.detalhe}</span>
               {planMonthlyEquivalent(p) && (
                 <span className="block text-[11px] text-slate-500 dark:text-slate-400">{planMonthlyEquivalent(p)}</span>
               )}

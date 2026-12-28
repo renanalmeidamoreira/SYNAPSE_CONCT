@@ -529,7 +529,7 @@ export const MusicWidget: React.FC<{ planLabel?: string; embedded?: boolean }> =
   };
 
   return (
-    <div className={embedded ? "relative w-full min-w-0 select-none font-sans print:hidden" : "fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-[95] select-none font-sans print:hidden"}>
+    <div className="relative w-full min-w-0 select-none font-sans print:hidden">
       {/* Cápsula fechada: player nunca abre sozinho */}
       {!isOpen && (
         <div

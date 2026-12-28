@@ -277,7 +277,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
   if (!isEnabled) return null;
 
   return (
-    <div className={embedded ? "relative w-full min-w-0 print:hidden font-sans" : "fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end print:hidden font-sans pointer-events-auto"}>
+    <div className="relative w-full min-w-0 print:hidden font-sans">
       {/* Inline Chatbot Widget */}
       {isOpen && (
         <div

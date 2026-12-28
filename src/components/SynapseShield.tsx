@@ -49,7 +49,7 @@ export const SynapseShield: React.FC<{ className?: string }> = ({ className = 'h
       [46, 76, 6], [76, 80, 7], [60, 100, 6],
     ].map(([cx, cy, r], i) => (
       <g key={i}>
-        <circle cx={cx} cy={cy} r={r} fill="url(#sy-node)" opacity="0.9" />
+        <circle cx={cx} cy={cy} r={r} fill="url(#sy-node)" opacity="0.9" className="syn-node" style={{ animationDelay: `${i * 0.35}s` }} />
         <circle cx={cx} cy={cy} r={2.1} fill="#f0f9ff" />
       </g>
     ))}
