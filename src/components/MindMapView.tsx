@@ -24,7 +24,8 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { CreationFallback, CreationOriginNote, StudyContextBanner, hasStudyBase, publicStudySearchUrl, type StudyCreationContext } from './StationCreationSystem';
-import type { CourseData, MaterialItem } from '../types';
+import type { CourseData, Flashcard, MaterialItem } from '../types';
+import { MapaPorTema } from './MapaPorTema';
 import { openCoupledWindow } from '../utils/media';
 import { callGeminiAPI } from '../utils/gemini';
 
@@ -712,7 +713,10 @@ export const MindMapView: React.FC<{
   creationContext?: StudyCreationContext | null;
   creationNonce?: number;
   onClearCreationContext?: () => void;
-}> = ({ course, onOpenMedia, isGuest = false, creationContext = null, creationNonce = 0, onClearCreationContext }) => {
+  flashcards?: Flashcard[];
+  onUpdateFlashcards?: (updated: Flashcard[]) => void;
+  onOpenProvaComentada?: () => void;
+}> = ({ course, onOpenMedia, isGuest = false, creationContext = null, creationNonce = 0, onClearCreationContext, flashcards = [], onUpdateFlashcards, onOpenProvaComentada }) => {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [openTopics, setOpenTopics] = useState<Set<string>>(new Set());
   const [custom, setCustom] = useState<CustomNode[]>(() => loadCustom(course.id));
@@ -1494,6 +1498,16 @@ export const MindMapView: React.FC<{
           </>
         )}
       </div>
+
+      {(course.demoType === 'pcmg-teste' || course.id.startsWith('estacao-pcmg-teste-')) && onUpdateFlashcards && (
+        <MapaPorTema
+          courseId={course.id}
+          flashcards={flashcards}
+          onUpdateFlashcards={onUpdateFlashcards}
+          isGuest={isGuest}
+          onOpenProvaComentada={onOpenProvaComentada}
+        />
+      )}
 
       <div id="synapse-my-map" className="syn-card min-w-0 scroll-mt-24 p-4 sm:p-6">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">

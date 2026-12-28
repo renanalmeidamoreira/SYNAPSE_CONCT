@@ -405,6 +405,9 @@ export const CourseView: React.FC<CourseViewProps> = ({
           creationContext={creationContext}
           creationNonce={creationNonce}
           onClearCreationContext={() => setCreationContext(null)}
+          flashcards={flashcards}
+          onUpdateFlashcards={onUpdateFlashcards}
+          onOpenProvaComentada={() => setActiveTab('prova-comentada')}
         />
       )}
 
