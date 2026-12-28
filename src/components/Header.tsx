@@ -462,7 +462,7 @@ export const Header: React.FC<HeaderProps> = ({
                   window.dispatchEvent(new CustomEvent('open-connections-modal'));
                 }
               }}
-              className={`flex items-center gap-2 pl-1 pr-2.5 py-1 border rounded-xl max-w-[160px] truncate cursor-pointer transition-colors ${
+              className={`flex items-center gap-2 px-2.5 py-1 border rounded-xl max-w-[160px] truncate cursor-pointer transition-colors ${
                 isSwat
                   ? 'bg-cyan-950/40 hover:bg-cyan-950/70 border-cyan-500/30 text-cyan-200'
                   : isPink
@@ -471,18 +471,6 @@ export const Header: React.FC<HeaderProps> = ({
               }`} 
               title="Gerenciar Conexões & Autorizações"
             >
-              {user.photoURL ? (
-                <img 
-                  src={user.photoURL} 
-                  alt={user.displayName || 'Avatar'} 
-                  className="w-6.5 h-6.5 rounded-lg object-cover ring-1 ring-indigo-500/40 shrink-0"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <div className="w-6.5 h-6.5 rounded-lg bg-indigo-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">
-                  {(user.displayName || user.email || 'U').charAt(0).toUpperCase()}
-                </div>
-              )}
               <div className="flex flex-col text-left truncate min-w-0">
                 <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate leading-tight">
                   {user.displayName?.split(' ')[0] || 'Estudante'}
