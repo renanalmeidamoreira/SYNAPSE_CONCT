@@ -63,7 +63,7 @@ interface DashboardProps {
   /** Painel Geral primeiro para visitante e aluno; catálogo depois (decisão de Renan em 12/12/2026). */
   isGuest?: boolean;
   catalogSlot?: React.ReactNode;
-  page?: 'home' | 'stations' | 'tools';
+  page?: 'home' | 'stations' | 'radar' | 'tools';
   onOpenCourse: (id: string) => void;
   onDeleteCourse: (id: string) => void;
   onCreateCourse: (title: string, banca: string, vagas: string, extraData?: Partial<CourseData>) => void;
@@ -73,6 +73,7 @@ interface DashboardProps {
   currentUserEmail?: string;
   isSuperAdmin?: boolean;
   onOpenPlans?: () => void;
+  onCloseRadar?: () => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -89,6 +90,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   currentUserEmail,
   isSuperAdmin = false,
   onOpenPlans,
+  onCloseRadar,
 }) => {
 
   const [showNewModal, setShowNewModal] = useState(false);
@@ -335,7 +337,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   return (
     <div id="dashboard" className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6">
-      {showConcursos && page === 'stations' ? (
+      {page === 'radar' ? (
         <ConcursosSearch
           initialStatusFilter={searchInitialStatus}
           initialBancaFilter={searchInitialBanca}
@@ -345,6 +347,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             setSearchInitialStatus('todos');
             setSearchInitialBanca('Todas');
             setSearchInitialEstado('TODOS');
+            onCloseRadar?.();
           }}
           onImportEdital={(url, concurso?: ConcursoResult) => {
             setShowConcursos(false);
@@ -403,7 +406,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {catalogSlot && <div className={page === 'stations' ? 'order-4' : 'hidden'}>{catalogSlot}</div>}
 
           {/* Welcome & Stats Banner (Radar) */}
-      <div className={`${page === 'stations' ? 'order-6' : 'hidden'} relative overflow-hidden rounded-3xl bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 md:p-6 space-y-4`}>
+      <div className={`${'hidden'} relative overflow-hidden rounded-3xl bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 md:p-6 space-y-4`}>
         <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="max-w-2xl">
             <h1 className="text-xl md:text-2xl font-extrabold text-white tracking-tight font-display mb-1">

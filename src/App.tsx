@@ -44,7 +44,7 @@ import { FloatingStudyCalendar } from './components/FloatingStudyCalendar';
 import { NotebookLMSynapseBridge } from './components/NotebookLMSynapseBridge';
 import { ConnectionsModal } from './components/ConnectionsModal';
 import { ServiceLoginModal } from './components/ServiceLoginModal';
-import { CheckCircle2, AlertTriangle, Info, X, Home, Layers, NotebookPen, Sparkles, Wrench, Headphones, CalendarDays, Bot, Timer } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Info, X, Home, Layers, NotebookPen, Sparkles, Wrench, Headphones, CalendarDays, Bot, Timer, Radar } from 'lucide-react';
 import { ModalShell, btnPrimary, btnGhost } from './components/ui';
 
 export async function fileToBase64(file: File): Promise<string> {
@@ -63,7 +63,7 @@ interface ToastMessage {
   type: 'success' | 'warning' | 'info';
 }
 
-type MainPage = 'home' | 'stations' | 'preview' | 'tools' | 'plans';
+type MainPage = 'home' | 'stations' | 'preview' | 'radar' | 'tools' | 'plans';
 
 export default function App() {
   const { user, isSuperAdmin, role, loginWithGoogle } = useAuth();
@@ -422,7 +422,7 @@ export default function App() {
     enterPlatform();
     if (page === 'plans') { openPlans(); return; }
     setShowPlans(false);
-    if (page === 'home' || page === 'stations') handleCloseCourse();
+    if (page === 'home' || page === 'stations' || page === 'radar') handleCloseCourse();
     setMainPage(page);
     setIsMobileSidebarOpen(false);
   }, [enterPlatform, openPlans, handleCloseCourse]);
@@ -681,12 +681,13 @@ export default function App() {
     { page: 'home' as MainPage, label: 'Início', aria: 'Início', icon: Home, action: () => navigateMainPage('home'), active: !showPlans && mainPage === 'home' && !activeCourseId },
     { page: 'stations' as MainPage, label: 'Estações', aria: 'Estações', icon: Layers, action: () => navigateMainPage('stations'), active: !showPlans && ((mainPage === 'stations' && !activeCourseId) || Boolean(activeCourse && activeCourse.demoType !== 'pcmg-teste')) },
     { page: 'preview' as MainPage, label: 'Prévia', aria: 'Prévia PC MG', icon: NotebookPen, action: () => { setShowPlans(false); handleLoadUnifiedModel('pcmg-teste'); }, active: !showPlans && mainPage === 'preview' && Boolean(activeCourse?.demoType === 'pcmg-teste') },
+    { page: 'radar' as MainPage, label: 'Radar', aria: 'Radar de Concursos', icon: Radar, action: () => navigateMainPage('radar'), active: !showPlans && mainPage === 'radar' },
     { page: 'tools' as MainPage, label: 'Ferramentas', aria: 'Ferramentas', icon: Wrench, action: () => navigateMainPage('tools'), active: !showPlans && mainPage === 'tools' },
     { page: 'plans' as MainPage, label: 'Planos', aria: 'Planos', icon: Sparkles, action: () => openPlans(), active: showPlans || mainPage === 'plans' },
   ];
   const renderBottomNav = () => (
     <nav aria-label="Navegação principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-indigo-500/25 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-      <div className="mx-auto grid max-w-lg grid-cols-5">
+      <div className="mx-auto grid max-w-xl grid-cols-6">
         {mainNavItems.map(({ page, label, aria, icon: Icon, action, active }) => (
           <button key={page} type="button" aria-label={aria} aria-current={active ? 'page' : undefined} onClick={action}
             className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[10px] font-bold ${active ? 'text-cyan-300' : 'text-slate-400'}`}>
@@ -931,7 +932,7 @@ export default function App() {
                   transition={{ duration: 0.22, ease: [0.25, 1, 0.5, 1] }}
                 >
                   <Dashboard
-                    page={mainPage === 'stations' ? 'stations' : mainPage === 'tools' ? 'tools' : 'home'}
+                    page={mainPage === 'stations' ? 'stations' : mainPage === 'radar' ? 'radar' : mainPage === 'tools' ? 'tools' : 'home'}
                     isGuest={isGuest}
                     catalogSlot={
                       <StationCatalog
@@ -963,6 +964,7 @@ export default function App() {
                     }}
                     onLoadUnifiedModel={handleLoadUnifiedModel}
                     onOpenPlans={() => openPlans()}
+                    onCloseRadar={() => navigateMainPage('stations')}
                   />
                 </motion.div>
               )}
