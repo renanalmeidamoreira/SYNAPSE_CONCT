@@ -51,7 +51,7 @@ export const SYNAPSE_PLANS: SynapsePlan[] = [
   {
     id: 'fundador', nome: 'Fundador', valor: 'R$ 19,90', valorNumerico: 19.9,
     detalhe: 'Pagamento único, limite de 5 pessoas. Acesso ilimitado enquanto a plataforma existir.',
-    paraQuem: 'Para os primeiros a acessar: turma inicial de 5 pessoas que testa, estuda de verdade e ajuda a divulgar o SYNAPSE — divulgação como convite, não obrigação.',
+    paraQuem: 'Turma inicial limitada a 5 pessoas, que testa, estuda de verdade e ajuda a divulgar o SYNAPSE — divulgação como convite, não obrigação. Acesso pessoal e intransferível enquanto a plataforma existir.',
     cobre: 'Pagamento único de R$ 19,90 e acesso completo ilimitado enquanto a plataforma existir, sem renovação. Acesso pessoal e intransferível, nas regras do Fundador abaixo.',
     quandoEscolher: 'Escolha se quer ser um dos 5 fundadores, com o privilégio do acesso ilimitado, sabendo que a plataforma ainda ganha os próximos conteúdos.',
     pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270c1c-b292-4f52-8eba-f642ebb77e56',

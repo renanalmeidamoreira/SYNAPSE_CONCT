@@ -157,6 +157,11 @@ export const PlansPixSupport: React.FC<{
               className={`min-w-0 rounded-2xl border p-3 text-left ${p.id === planId ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40' : 'border-slate-300 dark:border-slate-700'}`}
             >
               <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">{p.nome}</span>
+              {p.id === 'fundador' && (
+                <span className="mt-1 inline-block rounded-full border border-cyan-400/50 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-black tracking-wide text-cyan-300">
+                  LIMITE DE 5 PESSOAS
+                </span>
+              )}
               <span className="block text-lg font-black text-slate-900 dark:text-white">{p.valor}</span>
               <span className="block text-[11px] leading-snug text-slate-500 dark:text-slate-400">{p.detalhe}</span>
               {planMonthlyEquivalent(p) && (
