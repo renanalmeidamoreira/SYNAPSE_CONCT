@@ -58,10 +58,7 @@ export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview
           <p className="text-xl font-semibold text-cyan-300">Studeis</p>
           <p className="mt-2 text-sm text-slate-400">Estude para concursos de polícia em estações organizadas pelo edital</p>
         </div>
-        <p className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
-          SYNAPSE · Estudos para concursos
-        </p>
-        <h1 className="mt-3 max-w-full break-words text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
+        <h1 className="mt-10 max-w-full break-words text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
           Estude pela estação do seu edital, sem se perder no material.
         </h1>
         <p className="mt-4 max-w-2xl break-words text-sm leading-relaxed text-slate-300 sm:text-base">

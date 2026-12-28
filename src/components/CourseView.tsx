@@ -82,7 +82,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
   return (
     <div id="course-view" className="w-full min-w-0 max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6">
       {/* Top Navigation & Station Header */}
-      <div className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl min-w-0">
+      <div className="syn-card p-4 sm:p-6 shadow-xl min-w-0">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 border-b border-slate-200 dark:border-slate-800 pb-4">
           <div className="flex w-full min-w-0 items-start gap-3">
             <button

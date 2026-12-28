@@ -44,7 +44,7 @@ import { FloatingStudyCalendar } from './components/FloatingStudyCalendar';
 import { NotebookLMSynapseBridge } from './components/NotebookLMSynapseBridge';
 import { ConnectionsModal } from './components/ConnectionsModal';
 import { ServiceLoginModal } from './components/ServiceLoginModal';
-import { CheckCircle2, AlertTriangle, Info, X, Home, Layers, NotebookPen, Sparkles } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Info, X, Home, Layers, NotebookPen, Sparkles, Headphones, CalendarDays, Bot, Timer } from 'lucide-react';
 import { ModalShell, btnPrimary, btnGhost } from './components/ui';
 
 export async function fileToBase64(file: File): Promise<string> {
@@ -105,6 +105,7 @@ export default function App() {
   const [showServiceLoginModal, setShowServiceLoginModal] = useState(false);
   const [serviceLoginInitialTab, setServiceLoginInitialTab] = useState<'music' | 'gemini' | 'llamafile'>('music');
   const [geminiInitialMessage, setGeminiInitialMessage] = useState('');
+  const [toolPanel, setToolPanel] = useState<'music' | 'calendar' | 'ai' | 'pomodoro' | null>(null);
   const [showPomodoroModal, setShowPomodoroModal] = useState(false);
   const [isPomodoroMinimized, setIsPomodoroMinimized] = useState(false);
   const [pomodoroState, setPomodoroState] = useState<{
@@ -667,10 +668,10 @@ export default function App() {
 
   if (showPlans) {
     return (
-      <div className="min-h-dvh w-full min-w-0 max-w-full overflow-x-hidden bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+      <div className="min-h-dvh w-full min-w-0 max-w-full overflow-x-hidden bg-slate-950 text-slate-100">
         <main className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-16 pt-8 sm:px-6">
           <button onClick={() => setShowPlans(false)} className={`${btnGhost} mb-4`}>← Voltar</button>
-          <p className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">SYNAPSE · Produção inicial</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-cyan-300">SYNAPSE Studeis · Produção inicial</p>
           <h1 className="mt-2 break-words text-3xl font-extrabold leading-tight">Planos</h1>
           <p className="mt-3 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             Acesso autorizado para apresentação e uso dos fundadores. A prévia PC MG continua
@@ -699,13 +700,13 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans flex flex-col antialiased selection:bg-indigo-500 selection:text-slate-800 dark:text-white">
+    <div className="min-h-dvh bg-slate-950 text-slate-100 font-sans flex flex-col antialiased">
       {/* Toast Notification Container */}
-      <div className="fixed top-4 right-4 z-50 space-y-2 pointer-events-none max-w-sm w-full">
+      <div className="mx-auto w-full max-w-7xl space-y-2 px-4 pt-3 sm:px-6 lg:px-8" aria-live="polite">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto p-4 rounded-2xl border shadow-xl flex items-center justify-between gap-3 text-xs font-bold animate-in slide-in-from-top-2 duration-200 ${
+            className={`p-4 rounded-2xl border shadow-xl flex items-center justify-between gap-3 text-xs font-bold animate-in slide-in-from-top-2 duration-200 ${
               t.type === 'success'
                 ? 'bg-slate-100 dark:bg-slate-900 border-emerald-500/60 text-emerald-200'
                 : t.type === 'warning'
@@ -729,9 +730,6 @@ export default function App() {
         ))}
       </div>
 
-      {/* Floating Music Widget (Top Left) */}
-      <MusicWidget planLabel={activeCourse ? `Foco do plano: ${activeCourse.title}` : undefined} />
-
       {/* Main Header Bar */}
       <Header
         courses={courses}
@@ -745,6 +743,7 @@ export default function App() {
         isMobileSidebarOpen={isMobileSidebarOpen}
         onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
         onOpenPomodoro={() => {
+          setToolPanel('pomodoro');
           setShowPomodoroModal(true);
           setIsPomodoroMinimized(false);
         }}
@@ -781,6 +780,31 @@ export default function App() {
         {/* Main Body */}
         <main ref={mainScrollRef} className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-24">
           <div className="max-w-7xl mx-auto w-full">
+            {/* Ferramentas no fluxo da página: nada flutua sobre o conteúdo. */}
+            <section aria-label="Ferramentas de estudo" className="syn-tool-panel mb-5 min-w-0 overflow-hidden p-3 sm:p-4">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="mr-1 text-[11px] font-extrabold uppercase tracking-widest text-cyan-300">Ferramentas</span>
+                {[
+                  { id: 'music' as const, label: 'Música & Foco', icon: Headphones },
+                  { id: 'calendar' as const, label: 'Agenda', icon: CalendarDays },
+                  { id: 'ai' as const, label: 'Assistente IA', icon: Bot },
+                  { id: 'pomodoro' as const, label: 'Pomodoro', icon: Timer },
+                ].map(({ id, label, icon: Icon }) => (
+                  <button key={id} type="button" aria-expanded={toolPanel === id}
+                    onClick={() => { setToolPanel(toolPanel === id ? null : id); if (id === 'pomodoro') { setShowPomodoroModal(toolPanel !== id); setIsPomodoroMinimized(false); } }}
+                    className={`inline-flex min-h-11 min-w-0 items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-bold ${toolPanel === id ? 'border-cyan-400/60 bg-indigo-600 text-white' : 'border-indigo-500/30 bg-slate-950/70 text-slate-200 hover:bg-indigo-950'}`}>
+                    <Icon className="h-4 w-4 shrink-0" /><span className="truncate">{label}</span>
+                  </button>
+                ))}
+                {toolPanel && <button type="button" onClick={() => { setToolPanel(null); setShowPomodoroModal(false); }} className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-xs font-bold text-slate-300 hover:bg-indigo-950"><X className="h-4 w-4" /> Fechar</button>}
+              </div>
+              <div className={toolPanel === 'music' ? 'mt-4 min-w-0' : 'hidden'}><MusicWidget embedded planLabel={activeCourse ? `Foco do plano: ${activeCourse.title}` : undefined} /></div>
+              <div className={toolPanel === 'calendar' ? 'mt-4 min-w-0' : 'hidden'}><FloatingStudyCalendar embedded /></div>
+              <div className={toolPanel === 'ai' ? 'mt-4 min-w-0' : 'hidden'}><FloatingAIAssistant embedded courses={courses} flashcards={flashcards} simulados={simulados} isGuest={isGuest} /></div>
+              <div className={toolPanel === 'pomodoro' && showPomodoroModal ? 'mt-4 min-w-0' : 'hidden'}>
+                <PomodoroTimer isMinimized={isPomodoroMinimized} onDailyTimeUpdated={handleDailyTimeUpdated} onClose={() => { setShowPomodoroModal(false); setToolPanel(null); }} onToggleMinimize={() => setIsPomodoroMinimized(!isPomodoroMinimized)} onTimerStateChange={handleTimerStateChange} />
+              </div>
+            </section>
             {(activeMediaItem || inAppWebItem) && (
               <ExternalSourceWindow
                 key={activeMediaItem ? `media-${activeMediaItem.id}` : `web-${inAppWebItem!.url}`}
@@ -993,28 +1017,6 @@ export default function App() {
         />
       )}
 
-      {/* Pomodoro Floating / Modal Timer (Persistent) */}
-      <div className={
-        !showPomodoroModal 
-          ? "hidden"
-          : isPomodoroMinimized 
-            ? "fixed bottom-6 left-6 z-[100] animate-in slide-in-from-bottom-4"
-            : "fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-50 dark:bg-slate-950/80 backdrop-blur-sm animate-in fade-in"
-      }>
-        <PomodoroTimer
-          isMinimized={isPomodoroMinimized}
-          onDailyTimeUpdated={handleDailyTimeUpdated}
-          onClose={() => setShowPomodoroModal(false)}
-          onToggleMinimize={() => setIsPomodoroMinimized(!isPomodoroMinimized)}
-          onTimerStateChange={handleTimerStateChange}
-        />
-      </div>
-
-      {/* floating-layer - Dedicated overlay for floating widgets with pointer-events-none to prevent overlapping layout conflicts */}
-      <div id="floating-layer" className="floating-layer fixed inset-0 z-40 pointer-events-none overflow-hidden print:hidden">
-        <FloatingStudyCalendar />
-        <FloatingAIAssistant courses={courses} flashcards={flashcards} simulados={simulados} isGuest={isGuest} />
-      </div>
 
       {/* SYNAPSE-Branded NotebookLM Ecosystem Bridge */}
       <NotebookLMSynapseBridge />

@@ -26,6 +26,7 @@ interface FloatingAIAssistantProps {
   /** IA leve para visitante, completa só cadastrado (Fase 2). O limite
    *  real é aplicado no servidor; aqui é só o aviso honesto. */
   isGuest?: boolean;
+  embedded?: boolean;
 }
 
 const STORAGE_KEY = 'synapse_chat_history';
@@ -49,13 +50,14 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
   flashcards = [],
   simulados = [],
   isGuest = false,
+  embedded = false,
 }) => {
   const { theme } = useTheme();
   const isSwat = theme === 'swat';
   const isPink = theme === 'pink';
 
   const [isEnabled, setIsEnabled] = useState(true);
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(embedded);
   const [inputPrompt, setInputPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -275,12 +277,12 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
   if (!isEnabled) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end print:hidden font-sans pointer-events-auto">
+    <div className={embedded ? "relative w-full min-w-0 print:hidden font-sans" : "fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end print:hidden font-sans pointer-events-auto"}>
       {/* Inline Chatbot Widget */}
       {isOpen && (
         <div
           id="synapse-chatbot-widget"
-          className={`mb-3 w-[min(400px,calc(100vw-2rem))] h-[520px] max-h-[calc(100dvh-7rem)] flex flex-col rounded-3xl border shadow-2xl backdrop-blur-xl animate-in zoom-in-95 origin-bottom-right overflow-hidden transition-all duration-300 ${
+          className={`${embedded ? "w-full max-w-full" : "mb-3 w-[min(400px,calc(100vw-2rem))]"} h-[520px] max-h-[calc(100dvh-7rem)] flex flex-col rounded-3xl border shadow-2xl backdrop-blur-xl animate-in zoom-in-95 origin-bottom-right overflow-hidden transition-all duration-300 ${
             isSwat
               ? 'bg-[#060b13]/95 border-cyan-500/30 text-slate-100 shadow-cyan-500/15'
               : isPink
@@ -491,7 +493,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
       )}
 
       {/* Floating Toggle Button */}
-      <button
+      {!embedded && (<button
         onClick={() => {
           setIsOpen(!isOpen);
           setIsPulsing(false);
@@ -527,7 +529,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
             }`}
           />
         )}
-      </button>
+      </button>)}
     </div>
   );
 };

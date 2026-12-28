@@ -128,13 +128,13 @@ declare global {
   }
 }
 
-export const MusicWidget: React.FC<{ planLabel?: string }> = ({ planLabel }) => {
+export const MusicWidget: React.FC<{ planLabel?: string; embedded?: boolean }> = ({ planLabel, embedded = false }) => {
   const { theme } = useTheme();
   const { user, role, youtubeAccessToken, authorizeYouTube, disconnectYouTube } = useAuth();
   const isSwat = theme === 'swat';
   const isPink = theme === 'pink';
 
-  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const [isOpen, setIsOpen] = useState<boolean>(embedded);
   const [isMinimized, setIsMinimized] = useState<boolean>(false);
   const [linkInput, setLinkInput] = useState<string>(() => {
     try { return localStorage.getItem('synapse_player_last_link') || ''; } catch { return ''; }
@@ -529,7 +529,7 @@ export const MusicWidget: React.FC<{ planLabel?: string }> = ({ planLabel }) => 
   };
 
   return (
-    <div className="fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-[95] select-none font-sans print:hidden">
+    <div className={embedded ? "relative w-full min-w-0 select-none font-sans print:hidden" : "fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-[95] select-none font-sans print:hidden"}>
       {/* Cápsula fechada: player nunca abre sozinho */}
       {!isOpen && (
         <div
@@ -567,7 +567,7 @@ export const MusicWidget: React.FC<{ planLabel?: string }> = ({ planLabel }) => 
 
       {/* Janela do player */}
       <div
-        className={`w-[min(400px,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-3xl shadow-2xl backdrop-blur-2xl transition-all animate-in fade-in border ${
+        className={`${embedded ? "w-full max-w-full" : "w-[min(400px,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)]"} overflow-y-auto rounded-3xl shadow-2xl backdrop-blur-2xl transition-all animate-in fade-in border ${
           isOpen ? 'block' : 'hidden'
         } ${
           isSwat

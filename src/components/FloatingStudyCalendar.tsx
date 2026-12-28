@@ -23,12 +23,12 @@ import { useTheme } from './ThemeProvider';
 
 const STORAGE_KEY = 'synapse_study_agenda_events';
 
-export const FloatingStudyCalendar: React.FC = () => {
+export const FloatingStudyCalendar: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { theme } = useTheme();
   const isSwat = theme === 'swat';
   const isPink = theme === 'pink';
 
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(embedded);
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [events, setEvents] = useState<StudyEvent[]>(() => loadStudyEvents());
 
@@ -132,13 +132,13 @@ export const FloatingStudyCalendar: React.FC = () => {
 
   // Sem botão flutuante permanente: o calendário abre pela agenda do
   // painel (evento 'open-floating-calendar'). Só a IA flutua.
-  if (!isOpen) return null;
+  if (!isOpen && !embedded) return null;
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 print:hidden font-sans pointer-events-auto transition-all">
+    <div className={embedded ? "relative w-full min-w-0 print:hidden font-sans" : "fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 print:hidden font-sans pointer-events-auto transition-all"}>
 
       {/* Floating Modal / Panel */}
-      {isOpen && (
-        <div className={`w-[min(420px,calc(100vw-2rem))] max-h-[calc(100dvh-7rem)] rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200 border ${
+      {(isOpen || embedded) && (
+        <div className={`${embedded ? 'w-full max-w-full' : 'w-[min(420px,calc(100vw-2rem))] max-h-[calc(100dvh-7rem)]'} rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200 border ${
           isSwat
             ? 'bg-[#070b12] text-slate-100 border-cyan-500/30'
             : isPink

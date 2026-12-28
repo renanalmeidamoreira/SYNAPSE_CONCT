@@ -190,9 +190,9 @@ export const PlansPixSupport: React.FC<{
         )}
 
         {selectedPlan && plan.pixLink ? (
-          <div className="rounded-2xl border-2 border-indigo-500/60 bg-white p-4 text-center space-y-2 min-w-0">
+          <div className="rounded-2xl border-2 border-indigo-500/60 syn-qr p-4 text-center space-y-2 min-w-0">
             <p className="text-xs font-black tracking-wide text-indigo-700">SYNAPSE · {plan.nome} · {plan.valor}</p>
-            <div className="mx-auto w-[200px] max-w-full bg-white p-2">
+            <div className="mx-auto w-[200px] max-w-full syn-qr p-2">
               <QRCode value={plan.pixLink} size={184} style={{ width: '100%', height: 'auto' }} />
             </div>
             <p className="text-xs text-slate-700">Recebedor: <strong>{PIX_RECEBEDOR}</strong> · {plan.valor}</p>

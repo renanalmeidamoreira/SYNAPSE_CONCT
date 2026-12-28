@@ -184,45 +184,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ? 'bg-[#070b12] border-cyan-500/25 text-slate-200'
           : isPink
           ? 'bg-[#120718] border-rose-500/25 text-rose-100'
-          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+          : 'bg-slate-950 border-indigo-500/25 text-slate-200'
       } ${effectiveCollapsed ? 'lg:w-18' : 'lg:w-72'}`}
     >
       {/* Sidebar Header & Collapse Toggle */}
       <div className="flex items-center justify-between p-3 border-b border-inherit">
-        {!effectiveCollapsed && (
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              onClick={() => {
-                onSelectCourse(null);
-                if (isNarrow) onCloseMobile?.();
-              }}
-              className="flex items-center gap-2 cursor-pointer group"
-              title="Ir para o Painel Geral"
-            >
-              <div
-                className={`w-8 h-8 rounded-xl flex items-center justify-center p-0.5 shadow-sm transition-transform group-hover:scale-105 ${
-                  isSwat
-                    ? 'bg-cyan-500 text-black shadow-cyan-500/30'
-                    : isPink
-                    ? 'bg-rose-500 text-white shadow-rose-500/30'
-                    : 'bg-indigo-600 text-white shadow-indigo-500/30'
-                }`}
-              >
-                <Brain className="w-4 h-4" />
-              </div>
-              <div className="truncate">
-                <div className="flex items-center gap-1">
-                  <span className="font-extrabold text-sm tracking-tight text-slate-900 dark:text-white">
-                    SYNAPSE
-                  </span>
-                </div>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                  Estação de Estudos
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
+        {!effectiveCollapsed && <span className="truncate text-[11px] font-extrabold uppercase tracking-widest text-cyan-300">Menu de estudo</span>}
 
         <button
           onClick={() => (isNarrow ? onCloseMobile?.() : onToggleCollapse())}
