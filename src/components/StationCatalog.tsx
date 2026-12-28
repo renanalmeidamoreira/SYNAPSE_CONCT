@@ -21,6 +21,7 @@ interface Props {
   /** Envia estação local para aprovação (ou publica, se super admin). */
   onSubmitStation: (course: CourseData) => Promise<void>;
   onToast: (text: string, type?: 'success' | 'warning' | 'info') => void;
+  onOpenPlans?: () => void;
 }
 
 /**
@@ -28,8 +29,8 @@ interface Props {
  * Visitante vê o catálogo; estudar exige cadastro (Google dentro do app).
  * Aluno envia a própria estação para aprovação; super admin aprova aqui.
  */
-export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToast }: Props) {
-  const { user, isSuperAdmin, loginWithGoogle } = useAuth();
+export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToast, onOpenPlans }: Props) {
+  const { user, isSuperAdmin } = useAuth();
   const isGuest = !user || user.uid === 'guest_synapse_user' || Boolean((user as any).isGuest);
 
   const [published, setPublished] = useState<StationDoc[] | null>(null);
@@ -136,25 +137,14 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
           <Lock className="w-4 h-4 text-indigo-500 shrink-0" />
           <p className="min-w-0 flex-1 basis-48 break-words text-xs text-slate-700 dark:text-slate-200">
             Você está como visitante: pode ver o catálogo e conhecer a estação de
-            estação prévia PC MG, mas estudar numa estação real do catálogo exige cadastro, para o seu
-            progresso ficar salvo e privado.
+            estação prévia PC MG, mas estudar numa estação real do catálogo exige cadastro e liberação ao
+            escolher um plano ou uma estação, para o seu progresso ficar salvo e privado.
           </p>
           <button
-            onClick={async () => {
-              try {
-                await loginWithGoogle();
-              } catch (e: any) {
-                onToast(
-                  e?.code === 'synapse/google-connect-embedded'
-                    ? e.message
-                    : 'Não foi possível conectar o Google agora. Você continua em Modo Local.',
-                  'warning'
-                );
-              }
-            }}
+            onClick={onOpenPlans}
             className={`${btnPrimary} max-w-full whitespace-normal text-center`}
           >
-            Conectar Google
+            Ver planos
           </button>
         </div>
       )}

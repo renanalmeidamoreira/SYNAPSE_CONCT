@@ -15,7 +15,6 @@ interface Props {
   previewMaterials: number;
   onEnterGuest: () => void;
   onOpenPreview: () => void;
-  onLogin: () => Promise<boolean>;
   onOpenPlans: () => void;
 }
 
@@ -24,8 +23,7 @@ interface Props {
  * segundos e entra sem bloqueio. Aluno logado não passa por aqui.
  * Sem promessa falsa, sem número inventado, sem contagem regressiva.
  */
-export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview, onLogin, onOpenPlans }: Props) {
-  const [loginError, setLoginError] = React.useState('');
+export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview, onOpenPlans }: Props) {
   const features = [
     {
       icon: Layers,
@@ -72,21 +70,12 @@ export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview
           >
             Conhecer sem cadastro <ArrowRight className="h-4 w-4 shrink-0" />
           </button>
-          <button
-            onClick={async () => { if (!(await onLogin())) setLoginError('Não foi possível conectar o Google agora. Você pode conhecer sem cadastro.'); }}
-            className={`${btnSecondary} w-full min-w-0 max-w-full whitespace-normal text-center sm:w-auto`}
-          >
-            Entrar com Google
-          </button>
         </div>
-{loginError && (
-          <p className="mt-3 break-words text-xs font-semibold text-amber-700 dark:text-amber-300">{loginError}</p>
-        )}
         <p className="mt-3 flex min-w-0 items-start gap-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
           <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span className="min-w-0 break-words">
-            Sem cadastro você conhece a plataforma e a estação prévia. Cadastrado, seu
-            progresso fica salvo e privado.
+            Sem cadastro você conhece a plataforma e a estação prévia. O cadastro e a
+            liberação acontecem ao escolher um plano ou uma estação.
           </span>
         </p>
 

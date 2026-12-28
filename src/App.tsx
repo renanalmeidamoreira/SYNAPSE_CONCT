@@ -661,15 +661,6 @@ export default function App() {
           handleLoadUnifiedModel('pcmg-teste');
         }}
         onOpenPlans={() => openPlans()}
-        onLogin={async () => {
-          try {
-            await loginWithGoogle();
-            enterPlatform();
-            return true;
-          } catch {
-            return false;
-          }
-        }}
       />
     );
   }
@@ -852,6 +843,7 @@ export default function App() {
                         onOpenStation={handleOpenCatalogStation}
                         onSubmitStation={handleSubmitStation}
                         onToast={showToast}
+                        onOpenPlans={() => openPlans()}
                       />
                     }
                     courses={courses}
