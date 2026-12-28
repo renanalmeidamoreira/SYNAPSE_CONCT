@@ -18,6 +18,10 @@ import {
   ArrowRight,
   PlayCircle,
   BadgeCheck,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  RotateCcw,
 } from 'lucide-react';
 import { CreationFallback, CreationOriginNote, StudyContextBanner, hasStudyBase, publicStudySearchUrl, type StudyCreationContext } from './StationCreationSystem';
 import type { CourseData, MaterialItem } from '../types';
@@ -291,52 +295,170 @@ function shortKeyword(name: string): string {
   return short.length > 24 ? short.slice(0,23).trimEnd() + '…' : short;
 }
 
-interface RadialBranch { id: string; label: string; badge?: string; colorIdx: number; selected?: boolean; }
+interface RadialBranch {
+  id: string; label: string; badge?: string; colorIdx: number;
+  selected?: boolean; /** Progresso real 0–100; acende o nó, nunca inventado. */
+  progress?: number; icon?: string;
+}
+
+/** Ícone genérico por palavra-chave já cadastrada — só leitura visual. */
+function iconForLabel(label: string): string {
+  const n = normalizeTitle(label);
+  if (/portugues|lingua|ortografia|interpretacao|coesao|semantica/.test(n)) return '✎';
+  if (/rlm|raciocinio|logica|contagem|tabela/.test(n)) return '∑';
+  if (/informatica|internet|correio/.test(n)) return '</>';
+  if (/lei organica|legislacao|desarmamento|drogas|tortura|abuso/.test(n)) return '§';
+  if (/constitucional|direitos|nacionalidade|partidos/.test(n)) return '⚖';
+  if (/penal|pris|inquerito|acao penal|crim/.test(n)) return '⬢';
+  if (/administrativo|poder|atos|improbidade|responsabilidade/.test(n)) return '▦';
+  if (/medicina|psiquiatria/.test(n)) return '✚';
+  if (/humanos|mandela|declaracao/.test(n)) return '◎';
+  return '◆';
+}
 
 /**
- * Mapa em imagem desenhado no aparelho (SVG, 22/12/2026 — pedido de
- * Renan: em imagem fica melhor, mais de uma matéria, mínimo de
- * poluição). Referências de modelo clássico (Buzan): centro, ramos
- * curvos grossos perto do centro afinando para fora, uma cor por ramo
- * principal, palavra-chave por nó e hierarquia visual. Desenhar em
- * SVG custa zero token de imagem e nunca para no meio por cota: a
- * imagem nasce dos dados reais já cadastrados. IA entra só para
- * organizar texto, com cache e alternativa NotebookLM se falhar.
+ * Mapa em imagem desenhado no aparelho (SVG): formato genérico clássico
+ * de mapa mental — centro forte, ramos coloridos curvos, palavra-chave
+ * curta, ícone, hierarquia clara e leitura em paisagem/zoom. Nenhuma
+ * imagem ou conteúdo de terceiro é copiado: cada ramo nasce só da
+ * grade/material real já cadastrado, e o nó acende conforme o
+ * progresso real do aluno. SVG custa zero token de imagem.
  */
 const RadialMap: React.FC<{
-  svgId: string; centerLabel: string; branches: RadialBranch[];
+  svgId: string; centerLabel: string; centerSub?: string; branches: RadialBranch[];
   onSelect: (id: string) => void;
-}> = ({ svgId, centerLabel, branches, onSelect }) => {
-  const W = 720, H = 700, cx = W/2, cy = H/2, rx = 245, ry = 285;
-  const centerLines = centerLabel.length > 22
-    ? [centerLabel.slice(0, Math.ceil(centerLabel.length/2)).trim(), centerLabel.slice(Math.ceil(centerLabel.length/2)).trim()]
+}> = ({ svgId, centerLabel, centerSub, branches, onSelect }) => {
+  const W = 960, H = 620, cx = W / 2, cy = H / 2, rx = 335, ry = 232;
+  const words = centerLabel.split(/\s+/).filter(Boolean);
+  const centerLines = words.length > 2
+    ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')]
     : [centerLabel];
+  const anySelected = branches.some((b) => b.selected);
   return (
-    <svg id={svgId} viewBox={`0 0 ${W} ${H}`} className="mx-auto w-full max-w-[560px]" role="img" aria-label={`Mapa mental: ${centerLabel}`}>
-      <rect width={W} height={H} rx={28} fill="#020617" />
+    <svg id={svgId} viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`Mapa mental: ${centerLabel}`}>
+      <defs>
+        <radialGradient id={`${svgId}-bg`} cx="50%" cy="50%" r="65%">
+          <stop offset="0%" stopColor="#172554" />
+          <stop offset="55%" stopColor="#020617" />
+          <stop offset="100%" stopColor="#020617" />
+        </radialGradient>
+        <linearGradient id={`${svgId}-center`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#4338ca" />
+          <stop offset="100%" stopColor="#0891b2" />
+        </linearGradient>
+        <filter id={`${svgId}-glow`} x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="7" result="blur" />
+          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+      </defs>
+      <rect width={W} height={H} rx={30} fill={`url(#${svgId}-bg)`} />
+      {/* rede de sinapses de fundo, só textura */}
+      {[[120,90],[250,60],[720,70],[850,130],[90,500],[220,560],[760,555],[880,470],[480,55],[480,570]].map(([x,y],i)=>(
+        <g key={i} opacity={0.5}><circle cx={x} cy={y} r={3} fill="#22d3ee" /><circle cx={x} cy={y} r={9} fill="none" stroke="#6366f1" strokeWidth={1} /></g>
+      ))}
       {branches.map((b, i) => {
-        const angle = (i / Math.max(branches.length,1)) * Math.PI * 2 - Math.PI/2;
-        const x = Math.min(W-92, Math.max(92, cx + Math.cos(angle)*rx));
-        const y = Math.min(H-36, Math.max(36, cy + Math.sin(angle)*ry));
-        const mx = cx + Math.cos(angle)*rx*0.45, my = cy + Math.sin(angle)*ry*0.45;
+        const angle = (i / Math.max(branches.length, 1)) * Math.PI * 2 - Math.PI / 2;
+        const x = Math.min(W - 112, Math.max(112, cx + Math.cos(angle) * rx));
+        const y = Math.min(H - 44, Math.max(44, cy + Math.sin(angle) * ry));
+        const mx = cx + Math.cos(angle) * rx * 0.42, my = cy + Math.sin(angle) * ry * 0.42;
         const color = BRANCH_HEX[b.colorIdx % BRANCH_HEX.length];
-        const pillW = Math.min(184, Math.max(104, b.label.length*9 + 28));
+        const progress = Math.max(0, Math.min(100, b.progress ?? 0));
+        const lit = progress > 0 || !!b.selected;
+        const label = b.label.length > 21 ? b.label.slice(0, 20).trimEnd() + '…' : b.label;
+        const pillW = Math.min(216, Math.max(132, label.length * 10 + 58));
+        const icon = b.icon ?? iconForLabel(b.label);
+        // ponto médio da curva quadrática, onde o nó acende com progresso
+        const qx = 0.25 * cx + 0.5 * mx + 0.25 * x;
+        const qy = 0.25 * cy + 0.5 * my + 0.25 * y;
         return (
-          <g key={b.id} onClick={() => onSelect(b.id)} className="cursor-pointer" opacity={b.selected === false && branches.some(x=>x.selected) ? 0.55 : 1}>
-            <title>{b.label}</title>
-            <path d={`M ${cx} ${cy} Q ${mx} ${my} ${x} ${y}`} fill="none" stroke={color} strokeWidth={b.selected ? 11 : 7} strokeLinecap="round" opacity={0.9} />
-            <path d={`M ${cx} ${cy} Q ${mx} ${my} ${x} ${y}`} fill="none" stroke="#020617" strokeWidth={b.selected ? 3 : 2} strokeLinecap="round" opacity={0.35} />
-            <rect x={x-pillW/2} y={y-22} width={pillW} height={44} rx={22} fill={color} stroke={b.selected ? '#ffffff' : 'none'} strokeWidth={3} />
-            <text x={x} y={y+ (b.badge ? -1 : 6)} textAnchor="middle" fontSize={17} fontWeight={800} fill="#ffffff" fontFamily="system-ui, sans-serif">{b.label}</text>
-            {b.badge && <text x={x} y={y+17} textAnchor="middle" fontSize={13} fontWeight={700} fill="#ffffff" opacity={0.92} fontFamily="system-ui, sans-serif">{b.badge}</text>}
+          <g key={b.id} onClick={() => onSelect(b.id)} className="cursor-pointer"
+             opacity={anySelected && !b.selected ? 0.58 : 1}>
+            <title>{`${b.label}${b.badge ? ` — ${b.badge}` : ''}`}</title>
+            <path d={`M ${cx} ${cy} Q ${mx} ${my} ${x} ${y}`} fill="none" stroke={color}
+              strokeWidth={b.selected ? 13 : 8} strokeLinecap="round"
+              opacity={lit ? 0.95 : 0.55} filter={lit ? `url(#${svgId}-glow)` : undefined} />
+            <path d={`M ${cx} ${cy} Q ${mx} ${my} ${x} ${y}`} fill="none" stroke="#020617"
+              strokeWidth={2} strokeLinecap="round" opacity={0.35} />
+            {/* subnós da hierarquia ao longo do ramo */}
+            {[0.34, 0.58, 0.8].map((t, di) => {
+              const px = (1-t)*(1-t)*cx + 2*(1-t)*t*mx + t*t*x;
+              const py = (1-t)*(1-t)*cy + 2*(1-t)*t*my + t*t*y;
+              return <circle key={di} cx={px} cy={py} r={di === 1 ? 5 : 3.5} fill={color} stroke="#020617" strokeWidth={1.5} opacity={lit ? 1 : 0.6} />;
+            })}
+            <circle cx={qx} cy={qy} r={lit ? 8 + progress / 18 : 5} fill={color}
+              stroke="#ffffff" strokeWidth={lit ? 2.5 : 1} opacity={lit ? 1 : 0.65}
+              filter={lit ? `url(#${svgId}-glow)` : undefined} />
+            <rect x={x - pillW / 2} y={y - 27} width={pillW} height={54} rx={27} fill={color}
+              stroke={b.selected ? '#ffffff' : 'rgba(255,255,255,0.35)'} strokeWidth={b.selected ? 3.5 : 1.5}
+              filter={lit ? `url(#${svgId}-glow)` : undefined} />
+            <circle cx={x - pillW / 2 + 24} cy={y - 4} r={15} fill="rgba(2,6,23,0.38)" />
+            <text x={x - pillW / 2 + 24} y={y + 2} textAnchor="middle" fontSize={icon.length > 1 ? 11 : 15}
+              fontWeight={900} fill="#ffffff" fontFamily="system-ui, sans-serif">{icon}</text>
+            <text x={x + 16} y={y - 3} textAnchor="middle" fontSize={17} fontWeight={850}
+              fill="#ffffff" fontFamily="system-ui, sans-serif">{label}</text>
+            {b.badge && (
+              <text x={x + 16} y={y + 16} textAnchor="middle" fontSize={12.5} fontWeight={700}
+                fill="#ffffff" opacity={0.94} fontFamily="system-ui, sans-serif">{b.badge}</text>
+            )}
+            {/* barra de progresso real dentro do nó */}
+            <rect x={x - pillW / 2 + 14} y={y + 20} width={pillW - 28} height={4} rx={2} fill="rgba(2,6,23,0.45)" />
+            <rect x={x - pillW / 2 + 14} y={y + 20} width={Math.max(0, (pillW - 28) * progress / 100)} height={4} rx={2} fill="#ffffff" opacity={0.95} />
           </g>
         );
       })}
-      <circle cx={cx} cy={cy} r={66} fill="#0f172a" stroke="#6366f1" strokeWidth={4} />
-      {centerLines.map((line, i) => (
-        <text key={i} x={cx} y={cy + (centerLines.length===1 ? 7 : i===0 ? -4 : 20)} textAnchor="middle" fontSize={19} fontWeight={900} fill="#ffffff" fontFamily="system-ui, sans-serif">{line}</text>
+      {/* centro forte: escudo-sinapse */}
+      <g filter={`url(#${svgId}-glow)`}>
+        <path d={`M ${cx} ${cy - 92} L ${cx + 74} ${cy - 62} V ${cy + 18} C ${cx + 74} ${cy + 66} ${cx + 38} ${cy + 88} ${cx} ${cy + 102} C ${cx - 38} ${cy + 88} ${cx - 74} ${cy + 66} ${cx - 74} ${cy + 18} V ${cy - 62} Z`}
+          fill={`url(#${svgId}-center)`} stroke="#67e8f9" strokeWidth={3.5} />
+        <path d={`M ${cx} ${cy - 78} L ${cx + 60} ${cy - 52} V ${cy + 16} C ${cx + 60} ${cy + 56} ${cx + 31} ${cy + 74} ${cx} ${cy + 86} C ${cx - 31} ${cy + 74} ${cx - 60} ${cy + 56} ${cx - 60} ${cy + 16} V ${cy - 52} Z`}
+          fill="rgba(2,6,23,0.55)" stroke="rgba(255,255,255,0.35)" strokeWidth={1.5} />
+      </g>
+      {[[cx-34,cy-48],[cx+30,cy-56],[cx,cy-28],[cx-40,cy+2],[cx+38,cy-4]].map(([x,y],i)=>(
+        <g key={i}><line x1={cx} y1={cy-28} x2={x} y2={y} stroke="#67e8f9" strokeWidth={1.6} opacity={0.8} /><circle cx={x} cy={y} r={4.5} fill="#a5f3fc" /></g>
       ))}
+      <circle cx={cx} cy={cy - 28} r={7} fill="#ffffff" />
+      {centerLines.map((line, i) => (
+        <text key={i} x={cx} y={cy + 18 + i * 24} textAnchor="middle" fontSize={20} fontWeight={900}
+          fill="#ffffff" fontFamily="system-ui, sans-serif">{line}</text>
+      ))}
+      {centerSub && (
+        <text x={cx} y={cy + 18 + centerLines.length * 24} textAnchor="middle" fontSize={12.5}
+          fontWeight={700} fill="#a5f3fc" fontFamily="system-ui, sans-serif">{centerSub}</text>
+      )}
     </svg>
+  );
+};
+
+/** Leitura do mapa: zoom no celular e paisagem em tela cheia quando o
+ *  aparelho permite; sem fullscreen, a dica de girar continua honesta. */
+const RadialMapViewport: React.FC<{ children: React.ReactNode; label: string }> = ({ children, label }) => {
+  const [zoom, setZoom] = useState(1);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const goLandscape = async () => {
+    try {
+      await boxRef.current?.requestFullscreen?.();
+      const orientation = (screen as any)?.orientation;
+      await orientation?.lock?.('landscape').catch(() => undefined);
+    } catch { /* aparelho sem fullscreen: zoom continua valendo */ }
+  };
+  const btn = 'inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-indigo-500/50 bg-slate-950/70 px-2.5 py-2 text-[11px] font-bold text-indigo-100';
+  return (
+    <div ref={boxRef} className="min-w-0 rounded-[28px] bg-[#020617] p-1.5">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-1">
+        <span className="text-[11px] font-bold text-cyan-200">{label}</span>
+        <span className="flex flex-wrap gap-1.5">
+          <button type="button" aria-label="Diminuir zoom do mapa" className={btn} onClick={() => setZoom((z) => Math.max(1, +(z - 0.25).toFixed(2)))}><ZoomOut className="h-3.5 w-3.5" /></button>
+          <span className="inline-flex min-h-[40px] items-center px-1 font-mono text-[11px] font-bold text-slate-300">{Math.round(zoom * 100)}%</span>
+          <button type="button" aria-label="Aumentar zoom do mapa" className={btn} onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.25).toFixed(2)))}><ZoomIn className="h-3.5 w-3.5" /></button>
+          <button type="button" aria-label="Voltar zoom do mapa ao normal" className={btn} onClick={() => setZoom(1)}><RotateCcw className="h-3.5 w-3.5" /></button>
+          <button type="button" className={btn} onClick={goLandscape}><Maximize2 className="h-3.5 w-3.5" /> Paisagem</button>
+        </span>
+      </div>
+      <div className="max-h-[78dvh] overflow-auto overscroll-contain rounded-[24px]" style={{ WebkitOverflowScrolling: 'touch' }}>
+        <div style={{ width: `${zoom * 100}%`, minWidth: zoom > 1 ? `${zoom * 100}%` : undefined }}>{children}</div>
+      </div>
+      <p className="px-1 pb-1 pt-1.5 text-[11px] text-slate-400">Toque num ramo para aprofundar. Zoom e paisagem só mudam a leitura — o conteúdo continua o da grade real.</p>
+    </div>
   );
 };
 
@@ -349,10 +471,10 @@ function downloadMapPng(svgId: string, filename: string) {
   const img = new Image();
   img.onload = () => {
     const canvas = document.createElement('canvas');
-    canvas.width = 1440; canvas.height = 1400;
+    canvas.width = 1920; canvas.height = 1240;
     const ctx = canvas.getContext('2d');
     if (!ctx) { URL.revokeObjectURL(url); return; }
-    ctx.fillStyle = '#020617'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     URL.revokeObjectURL(url);
     const a = document.createElement('a');
@@ -1069,18 +1191,23 @@ export const MindMapView: React.FC<{
           </p>
         ) : (
           <>
-            <RadialMap
-              svgId="synapse-radial-station"
-              centerLabel={course.title.replace(/^\[Prévia\]\s*/i,'').split(/\s+—\s+/)[0]}
-              branches={nodes.map((n, i) => ({
-                id: n.name,
-                label: shortKeyword(n.name),
-                badge: n.items.length ? `${Math.round((n.done/n.items.length)*100)}% · ${n.items.length} materiais` : 'sem material ainda',
-                colorIdx: i,
-                selected: open.has(n.name),
-              }))}
-              onSelect={toggle}
-            />
+            <RadialMapViewport label="Mapa da estação · centro no edital">
+              <RadialMap
+                svgId="synapse-radial-station"
+                centerLabel={course.title.replace(/^\[Prévia\]\s*/i,'').split(/\s+—\s+/)[0]}
+                centerSub="centro do edital"
+                branches={nodes.map((n, i) => ({
+                  id: n.name,
+                  label: shortKeyword(n.name),
+                  badge: n.items.length ? `${Math.round((n.done/n.items.length)*100)}% · ${n.items.length} materiais` : 'sem material ainda',
+                  colorIdx: i,
+                  selected: open.has(n.name),
+                  progress: n.items.length ? Math.round((n.done/n.items.length)*100) : 0,
+                  icon: iconForLabel(n.name),
+                }))}
+                onSelect={toggle}
+              />
+            </RadialMapViewport>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
               <button type="button" onClick={() => downloadMapPng('synapse-radial-station','mapa-mental-estacao.png')} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">
                 Baixar imagem do mapa
@@ -1136,18 +1263,23 @@ export const MindMapView: React.FC<{
                           </p>
                         ) : (
                           <>
-                          <RadialMap
-                            svgId={`synapse-radial-${idx}`}
-                            centerLabel={shortKeyword(node.name)}
-                            branches={topicBranches(node.items).slice(0,8).map((b, bi) => ({
-                              id: `${node.name}::${b.topic}`,
-                              label: shortKeyword(b.topic),
-                              badge: `${b.items.length} ${b.items.length===1?'material':'materiais'}`,
-                              colorIdx: idx + bi,
-                              selected: openTopics.has(`${node.name}::${b.topic}`),
-                            }))}
-                            onSelect={(key) => setOpenTopics((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; })}
-                          />
+                          <RadialMapViewport label={`Mapa de ${shortKeyword(node.name)} · temas da grade real`}>
+                            <RadialMap
+                              svgId={`synapse-radial-${idx}`}
+                              centerLabel={shortKeyword(node.name)}
+                              centerSub="matéria em estudo"
+                              branches={topicBranches(node.items).slice(0,8).map((b, bi) => ({
+                                id: `${node.name}::${b.topic}`,
+                                label: shortKeyword(b.topic),
+                                badge: `${b.items.length ? Math.round((b.done/b.items.length)*100) : 0}% · ${b.items.length} ${b.items.length===1?'material':'materiais'}`,
+                                colorIdx: idx + bi,
+                                selected: openTopics.has(`${node.name}::${b.topic}`),
+                                progress: b.items.length ? Math.round((b.done/b.items.length)*100) : 0,
+                                icon: iconForLabel(b.topic),
+                              }))}
+                              onSelect={(key) => setOpenTopics((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; })}
+                            />
+                          </RadialMapViewport>
                           <details className="mt-3 min-w-0">
                             <summary className="cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200">Todos os temas e materiais ({topicBranches(node.items).length})</summary>
                           <ul className="mt-2 space-y-1.5 border-l border-slate-300 pl-3 dark:border-slate-700 sm:pl-4">
