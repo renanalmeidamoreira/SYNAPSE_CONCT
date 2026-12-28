@@ -336,7 +336,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
 
   return (
-    <div id="dashboard" className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6">
+    <div id="dashboard" className={page === 'home' ? 'w-full min-w-0 max-w-none overflow-x-clip px-0 py-0' : 'w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6'}>
       {page === 'radar' ? (
         <ConcursosSearch
           initialStatusFilter={searchInitialStatus}
@@ -378,7 +378,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           )}
           {/* Painel com a cara do cartaz (protótipo visual): saudação,
               anel e barras com progresso real; Continuar segue aqui. */}
-          <div className={page === 'home' ? 'order-1' : 'hidden'}>
+          <div className={page === 'home' ? 'order-1 w-full min-w-0' : 'hidden'}>
             <PosterDashboardHero
               courses={visibleCourses}
               continueCourse={continueCourse}
@@ -389,7 +389,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
 
           {/* Questão do Dia: treino diário leve logo no Painel Geral (22/12/2026). */}
-          <div className={page === 'home' ? 'order-2' : 'hidden'} id="questao-do-dia">
+          <div className={page === 'home' ? 'order-2 mx-auto w-full min-w-0 max-w-7xl px-4 pt-6 sm:px-6 lg:px-8 xl:px-10' : 'hidden'} id="questao-do-dia">
             <QuestaoDoDia
               isGuest={isGuest}
               comentadaLabel="Abrir comentário na estação prévia"
@@ -570,7 +570,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </div>
 
       {/* Study Agenda Compact Widget */}
-      <div className={page === 'home' ? 'order-3' : 'hidden'}>
+      <div className={page === 'home' ? 'order-3 mx-auto w-full min-w-0 max-w-7xl px-4 pb-6 sm:px-6 lg:px-8 xl:px-10' : 'hidden'}>
         <StudyAgendaCompactWidget
           onOpenFullCalendar={() => window.dispatchEvent(new CustomEvent('open-floating-calendar'))}
           planTitle={continueCourse ? continueCourse.title : undefined}

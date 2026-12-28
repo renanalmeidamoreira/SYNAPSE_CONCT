@@ -833,10 +833,10 @@ export default function App() {
         />
 
         {/* Main Body */}
-        <main ref={mainScrollRef} className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-28 lg:pb-10">
-          <div className="max-w-7xl mx-auto w-full">
+        <main ref={mainScrollRef} className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden pb-28 lg:pb-10 ${mainPage === 'home' && !activeCourseId && !activeMediaItem && !inAppWebItem ? 'px-0 pt-0' : 'px-4 sm:px-6 lg:px-8 xl:px-10 pt-4'}`}>
+          <div className={mainPage === 'home' && !activeCourseId ? 'w-full min-w-0 max-w-none' : 'max-w-7xl mx-auto w-full'}>
             {/* Mesmas páginas no desktop, em fluxo; no celular quem manda é a barra inferior. */}
-            <nav aria-label="Páginas principais" className="mb-5 hidden min-w-0 flex-wrap gap-2 lg:flex">
+            <nav aria-label="Páginas principais" className={`mb-5 hidden min-w-0 flex-wrap gap-2 lg:flex ${mainPage === 'home' && !activeCourseId ? 'mx-auto max-w-7xl px-8 pt-4 xl:px-10' : ''}`}>
               {mainNavItems.map(({ page, label, aria, icon: Icon, action, active }) => (
                 <button key={page} type="button" aria-label={aria} aria-current={active ? 'page' : undefined} onClick={action}
                   className={`inline-flex min-h-11 items-center gap-2 rounded-2xl border px-4 py-2 text-xs font-bold ${active ? 'border-cyan-400/60 bg-indigo-600 text-white' : 'border-indigo-500/30 bg-slate-950/70 text-slate-300 hover:bg-indigo-950'}`}>

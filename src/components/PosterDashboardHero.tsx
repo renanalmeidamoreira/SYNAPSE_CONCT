@@ -70,25 +70,26 @@ export const PosterDashboardHero: React.FC<Props> = ({
   const CIRC = 2 * Math.PI * R;
 
   return (
-    <section className="relative overflow-hidden rounded-[2rem] border border-indigo-500/30 bg-slate-950 p-5 text-slate-100 shadow-[0_0_60px_rgba(79,70,229,0.25)] sm:p-6">
+    <section className="relative flex min-h-[calc(100dvh-10.5rem)] w-full min-w-0 flex-col justify-center overflow-hidden bg-slate-950 px-5 py-8 text-slate-100 sm:px-8 sm:py-10 lg:min-h-[calc(100dvh-8rem)] lg:px-12">
       {/* brilho sináptico de fundo */}
       <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-indigo-600/25 blur-3xl" />
       <div aria-hidden className="pointer-events-none absolute -bottom-32 -left-16 h-72 w-72 rounded-full bg-cyan-500/15 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute inset-0 opacity-35 [background-image:radial-gradient(circle_at_18%_22%,rgba(34,211,238,.55)_0_1.5px,transparent_2px),radial-gradient(circle_at_82%_18%,rgba(129,140,248,.6)_0_1.5px,transparent_2px),radial-gradient(circle_at_72%_72%,rgba(34,211,238,.45)_0_1.5px,transparent_2px),radial-gradient(circle_at_28%_84%,rgba(129,140,248,.5)_0_1.5px,transparent_2px)] [background-size:180px_180px]" />
 
-      <div className="relative">
+      <div className="relative mx-auto w-full min-w-0 max-w-5xl">
         <div className="flex min-w-0 items-center gap-3">
-          <SynapseShield className="h-14 w-14 shrink-0 drop-shadow-[0_0_14px_rgba(56,189,248,0.55)]" />
+          <SynapseShield className="h-16 w-16 shrink-0 sm:h-20 sm:w-20 drop-shadow-[0_0_14px_rgba(56,189,248,0.55)]" />
           <div className="min-w-0">
-            <p className="truncate text-lg font-extrabold tracking-wide">
+            <p className="truncate text-xl font-extrabold tracking-wide sm:text-2xl">
               SYNAPSE <span className="font-semibold text-cyan-300">Studeis</span>
             </p>
             <p className="text-xs font-semibold uppercase tracking-widest text-cyan-300/90">Centro de comando · estações pelo edital</p>
           </div>
         </div>
 
-        <div className="mt-5 flex min-w-0 flex-wrap items-center justify-between gap-4">
+        <div className="mt-7 flex min-w-0 flex-wrap items-center justify-between gap-5">
           <div className="min-w-0">
-            <h1 className="break-words text-2xl font-extrabold leading-tight">
+            <h1 className="break-words text-3xl font-extrabold leading-tight sm:text-4xl">
               Olá, futuro policial
             </h1>
             <p className="mt-1 text-sm text-slate-400">
@@ -101,7 +102,7 @@ export const PosterDashboardHero: React.FC<Props> = ({
                 <StationTitle title={continueCourse.title} size="md" />
                 <button
                   onClick={() => onOpenCourse(continueCourse.id)}
-                  className="mt-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 px-4 py-2.5 text-sm font-bold text-white shadow-[0_0_24px_rgba(56,189,248,0.35)] transition hover:brightness-110"
+                  className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl sm:w-auto bg-gradient-to-r from-indigo-600 to-cyan-500 px-4 py-2.5 text-sm font-bold text-white shadow-[0_0_24px_rgba(56,189,248,0.35)] transition hover:brightness-110"
                 >
                   Continuar estudando <ArrowRight className="h-4 w-4" />
                 </button>
@@ -109,7 +110,7 @@ export const PosterDashboardHero: React.FC<Props> = ({
             ) : (
               <button
                 onClick={onOpenPreview}
-                className="mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 px-4 py-2.5 text-sm font-bold text-white shadow-[0_0_24px_rgba(56,189,248,0.35)] transition hover:brightness-110"
+                className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl sm:w-auto bg-gradient-to-r from-indigo-600 to-cyan-500 px-4 py-2.5 text-sm font-bold text-white shadow-[0_0_24px_rgba(56,189,248,0.35)] transition hover:brightness-110"
               >
                 Abrir estação prévia PC MG <ArrowRight className="h-4 w-4" />
               </button>
