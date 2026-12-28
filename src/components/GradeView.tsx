@@ -29,7 +29,7 @@ import {
   Palette,
   Folder,
 } from 'lucide-react';
-import { CreationOriginNote } from './StationCreationSystem';
+import { CreationOriginNote, StudyCreationActions, type StudyCreationContext, type StudyCreationKind } from './StationCreationSystem';
 
 interface GradeViewProps {
   canEditContent?: boolean;
@@ -38,6 +38,8 @@ interface GradeViewProps {
   onOpenMedia: (item: MaterialItem) => void;
   globalSearchQuery?: string;
   onClearGlobalSearch?: () => void;
+  /** Criar mapa/flashcards a partir da matéria/material em estudo. */
+  onCreateFromStudy?: (kind: StudyCreationKind, context: StudyCreationContext) => void;
 }
 
 const COLOR_OPTIONS = [
@@ -63,6 +65,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
   onOpenMedia,
   globalSearchQuery,
   onClearGlobalSearch,
+  onCreateFromStudy,
 }) => {
   const [filterType, setFilterType] = useState<string>('all');
   // Filtro por disciplina: 'all' ou o nome da disciplina (category).
@@ -102,6 +105,14 @@ export const GradeView: React.FC<GradeViewProps> = ({
   const [deletingDisc, setDeletingDisc] = useState<DisciplineItem | null>(null);
 
   const materials = course.materials || [];
+
+  const studyContext = (discipline: string, item?: MaterialItem): StudyCreationContext => ({
+    discipline,
+    materialId: item?.id,
+    materialTitle: item?.title,
+    materialExcerpt:
+      item?.type === 'text' && item.data?.trim() ? item.data.trim().slice(0, 4000) : undefined,
+  });
 
   // Consolidate list of disciplines for this station
   const getDisciplinesList = (): DisciplineItem[] => {
@@ -685,6 +696,13 @@ export const GradeView: React.FC<GradeViewProps> = ({
                   </div>
                 </div>
 
+                {onCreateFromStudy && (
+                  <StudyCreationActions
+                    context={studyContext(blockName)}
+                    onCreate={onCreateFromStudy}
+                  />
+                )}
+
                 {/* Items in this Block */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {blockItems.map((item) => (
@@ -774,6 +792,15 @@ export const GradeView: React.FC<GradeViewProps> = ({
                           <Play className="w-3 h-3 fill-current" />
                         </span>
                       </div>
+                      {onCreateFromStudy && (
+                        <div className="mt-3">
+                          <StudyCreationActions
+                            compact
+                            context={studyContext(blockName, item)}
+                            onCreate={onCreateFromStudy}
+                          />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -853,6 +880,15 @@ export const GradeView: React.FC<GradeViewProps> = ({
                     <Play className="w-3 h-3 fill-current" />
                   </span>
                 </div>
+                {onCreateFromStudy && (
+                  <div className="mt-3">
+                    <StudyCreationActions
+                      compact
+                      context={studyContext(item.category?.trim() || 'Sem disciplina', item)}
+                      onCreate={onCreateFromStudy}
+                    />
+                  </div>
+                )}
               </div>
             );
           })}

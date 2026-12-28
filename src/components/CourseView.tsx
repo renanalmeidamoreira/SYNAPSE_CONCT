@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CourseData, MaterialItem, SimuladoItem, Flashcard } from '../types';
 import { EditalView } from './EditalView';
 import { GradeView } from './GradeView';
@@ -13,7 +13,7 @@ import { CadernoView } from './CadernoView';
 import { TafView } from './TafView';
 import { PomodoroTimer } from './PomodoroTimer';
 import { StationTitle, StationBadge, BancaBadge, StationCounters } from './StationTitle';
-import { StationCreationTrail, type StationCreationTab } from './StationCreationSystem';
+import { StationCreationTrail, type StationCreationTab, type StudyCreationContext, type StudyCreationKind } from './StationCreationSystem';
 import { SynapseShield } from './SynapseShield';
 import { countDueFlashcards } from '../utils/flashcardFsrs';
 import {
@@ -47,6 +47,8 @@ interface CourseViewProps {
   isGuest?: boolean;
   isSuperAdmin?: boolean;
   currentUserId?: string;
+  /** Pedido vindo do material aberto: criar mapa/flashcards com contexto. */
+  creationRequest?: { kind: StudyCreationKind; context: StudyCreationContext; nonce: number } | null;
 }
 
 export const CourseView: React.FC<CourseViewProps> = ({
@@ -63,12 +65,33 @@ export const CourseView: React.FC<CourseViewProps> = ({
   isGuest = false,
   isSuperAdmin = false,
   currentUserId,
+  creationRequest = null,
 }) => {
   // Editar conteúdo: só autor da estação ou super admin designado.
   // Aluno em estação publicada e visitante na prévia só estudam.
   const canEditContent = !isGuest && (isSuperAdmin || (Boolean(course.authorId) && course.authorId === currentUserId));
   const [globalSearch, setGlobalSearch] = useState('');
   const [activeTab, setActiveTab] = useState<StationCreationTab>('edital');
+  const [creationContext, setCreationContext] = useState<StudyCreationContext | null>(null);
+  const [creationNonce, setCreationNonce] = useState(0);
+  const lastRequestNonce = useRef(0);
+
+  const openCreation = (kind: StudyCreationKind, context: StudyCreationContext) => {
+    setCreationContext(context);
+    setCreationNonce((n) => n + 1);
+    setActiveTab(kind);
+    requestAnimationFrame(() =>
+      document.getElementById('course-view')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    );
+  };
+
+  useEffect(() => {
+    if (creationRequest && creationRequest.nonce !== lastRequestNonce.current) {
+      lastRequestNonce.current = creationRequest.nonce;
+      openCreation(creationRequest.kind, creationRequest.context);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creationRequest]);
 
   const handleBack = () => {
     if (typeof (window as any).closeCourse === 'function') {
@@ -308,11 +331,12 @@ export const CourseView: React.FC<CourseViewProps> = ({
           onOpenMedia={onOpenMedia}
           globalSearchQuery={globalSearch}
           onClearGlobalSearch={() => setGlobalSearch('')}
+          onCreateFromStudy={openCreation}
         />
       )}
 
       {activeTab === 'edital' && (
-        <EditalView course={course} simulados={simulados} onUpdateCourse={onUpdateCourse} />
+        <EditalView course={course} simulados={simulados} onUpdateCourse={onUpdateCourse} onCreateFromStudy={openCreation} />
       )}
 
       {activeTab === 'provas' && (
@@ -338,7 +362,14 @@ export const CourseView: React.FC<CourseViewProps> = ({
       )}
 
       {activeTab === 'mapa' && (
-        <MindMapView course={course} onOpenMedia={onOpenMedia} isGuest={isGuest} />
+        <MindMapView
+          course={course}
+          onOpenMedia={onOpenMedia}
+          isGuest={isGuest}
+          creationContext={creationContext}
+          creationNonce={creationNonce}
+          onClearCreationContext={() => setCreationContext(null)}
+        />
       )}
 
       {activeTab === 'flashcards' && (
@@ -346,6 +377,9 @@ export const CourseView: React.FC<CourseViewProps> = ({
           isGuest={isGuest}
           flashcards={flashcards}
           onUpdateFlashcards={onUpdateFlashcards}
+          creationContext={creationContext}
+          creationNonce={creationNonce}
+          onClearCreationContext={() => setCreationContext(null)}
         />
       )}
 

@@ -34,6 +34,7 @@ import {
   submitStationForApproval,
 } from './utils/stations';
 import { CourseView } from './components/CourseView';
+import type { StudyCreationContext, StudyCreationKind } from './components/StationCreationSystem';
 import { CreationOriginNote } from './components/StationCreationSystem';
 import { GeminiAssistantModal } from './components/GeminiAssistantModal';
 import { GoogleWorkspaceModal } from './components/GoogleWorkspaceModal';
@@ -94,6 +95,11 @@ export default function App() {
 
   // Media Panel & In-App Web Browser
   const [activeMediaItem, setActiveMediaItem] = useState<MaterialItem | null>(null);
+  const [creationRequest, setCreationRequest] = useState<{
+    kind: StudyCreationKind;
+    context: StudyCreationContext;
+    nonce: number;
+  } | null>(null);
   const [inAppWebItem, setInAppWebItem] = useState<{ url: string; title?: string } | null>(null);
 
   // Modals & Floating Pomodoro
@@ -213,6 +219,21 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     });
   }, []);
+
+  // Do material aberto para a aba de criação, com contexto da matéria.
+  const handleCreateFromMedia = useCallback(
+    (kind: StudyCreationKind, context: StudyCreationContext) => {
+      setActiveMediaItem(null);
+      setInAppWebItem(null);
+      savedScrollRef.current = null;
+      setCreationRequest({ kind, context, nonce: Date.now() });
+      requestAnimationFrame(() => {
+        if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      });
+    },
+    []
+  );
 
   const handleBackFromSource = useCallback(() => {
     setActiveMediaItem(null);
@@ -887,6 +908,7 @@ export default function App() {
                 notesText={notesText}
                 onSaveNotes={handleSaveCourseNotes}
                 onBack={handleBackFromSource}
+                onCreateFromStudy={activeMediaItem ? handleCreateFromMedia : undefined}
               />
             )}
             {/* Origem montada e oculta atrás da janela interna: ao voltar
@@ -922,6 +944,7 @@ export default function App() {
                     isGuest={isGuest}
                     isSuperAdmin={isSuperAdmin}
                     currentUserId={user?.uid}
+                    creationRequest={creationRequest}
                   />
                 </motion.div>
               ) : (

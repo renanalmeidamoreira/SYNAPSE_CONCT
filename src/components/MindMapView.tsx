@@ -19,7 +19,7 @@ import {
   PlayCircle,
   BadgeCheck,
 } from 'lucide-react';
-import { CreationOriginNote } from './StationCreationSystem';
+import { CreationOriginNote, StudyContextBanner, type StudyCreationContext } from './StationCreationSystem';
 import type { CourseData, MaterialItem } from '../types';
 import { openCoupledWindow } from '../utils/media';
 import { callGeminiAPI } from '../utils/gemini';
@@ -587,7 +587,10 @@ export const MindMapView: React.FC<{
   course: CourseData;
   onOpenMedia: (item: MaterialItem) => void;
   isGuest?: boolean;
-}> = ({ course, onOpenMedia, isGuest = false }) => {
+  creationContext?: StudyCreationContext | null;
+  creationNonce?: number;
+  onClearCreationContext?: () => void;
+}> = ({ course, onOpenMedia, isGuest = false, creationContext = null, creationNonce = 0, onClearCreationContext }) => {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [openTopics, setOpenTopics] = useState<Set<string>>(new Set());
   const [custom, setCustom] = useState<CustomNode[]>(() => loadCustom(course.id));
@@ -652,6 +655,25 @@ export const MindMapView: React.FC<{
     setNbDiscipline(name);
     setOpen((prev) => (prev.has(name) ? new Set<string>() : new Set([name])));
   };
+
+  // Veio da matéria/material em estudo: abre a disciplina certa já no mapa.
+  useEffect(() => {
+    if (!creationContext || creationNonce === 0) return;
+    const match = nodes.find(
+      (n) => n.name.trim().toLowerCase() === creationContext.discipline.trim().toLowerCase()
+    );
+    if (match) {
+      setNbDiscipline(match.name);
+      setOpen(new Set([match.name]));
+      if (creationContext.materialId) {
+        const branch = topicBranches(match.items).find((b) =>
+          b.items.some((i) => i.id === creationContext.materialId)
+        );
+        if (branch) setOpenTopics(new Set([`${match.name}::${branch.topic}`]));
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creationNonce]);
 
   const fingerprintOf = (items: MaterialItem[]) =>
     items.map((m) => `${m.title}|${m.url || ''}`).join('\n');
@@ -901,6 +923,9 @@ export const MindMapView: React.FC<{
 
   return (
     <div className="min-w-0 space-y-4">
+      {creationContext && (
+        <StudyContextBanner context={creationContext} kind="mapa" onClear={onClearCreationContext} />
+      )}
       <div className="syn-card min-w-0 p-4 sm:p-6">
         <div className="mb-4 flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -1067,7 +1092,11 @@ export const MindMapView: React.FC<{
                                           <button
                                             type="button"
                                             onClick={() => onOpenMedia(item)}
-                                            className="flex w-full min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-left text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
+                                            className={`flex w-full min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 text-left text-xs ${
+                                              creationContext?.materialId === item.id
+                                                ? 'border-cyan-400 bg-cyan-950/60 font-bold text-cyan-100'
+                                                : 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
+                                            }`}
                                           >
                                             {item.completed ? (
                                               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />

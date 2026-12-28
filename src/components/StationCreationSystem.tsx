@@ -7,6 +7,7 @@ import {
   Network,
   PlaySquare,
   ShieldCheck,
+  X,
   Zap,
 } from 'lucide-react';
 
@@ -188,3 +189,79 @@ export const StationCreationTrail: React.FC<{
     </section>
   );
 };
+
+/** Contexto de estudo que viaja da matéria/material para a aba de criação. */
+export interface StudyCreationContext {
+  discipline: string;
+  materialId?: string;
+  materialTitle?: string;
+  /** Trecho real do material em texto, quando existe. Nunca inventado. */
+  materialExcerpt?: string;
+}
+
+export type StudyCreationKind = 'mapa' | 'flashcards';
+
+/**
+ * Ações de criação dentro da matéria/material em estudo (28/12/2026).
+ * Um toque leva à aba certa já com o contexto; conferir e salvar lá.
+ */
+export const StudyCreationActions: React.FC<{
+  context: StudyCreationContext;
+  onCreate: (kind: StudyCreationKind, context: StudyCreationContext) => void;
+  compact?: boolean;
+}> = ({ context, onCreate, compact = false }) => {
+  const scope = context.materialTitle ? 'deste material' : 'desta matéria';
+  return (
+    <div className="grid min-w-0 grid-cols-2 gap-2" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        onClick={() => onCreate('mapa', context)}
+        className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-2xl border border-cyan-400/40 bg-cyan-500/10 px-2 py-2 text-[11px] font-extrabold text-cyan-200 transition-all hover:border-cyan-300 hover:bg-cyan-500/20"
+        title={`Criar mapa mental ${scope}: ${context.materialTitle || context.discipline}`}
+      >
+        <Network className="h-4 w-4 shrink-0" />
+        <span className="truncate">{compact ? 'Mapa' : `Mapa ${scope}`}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onCreate('flashcards', context)}
+        className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-2xl border border-indigo-400/40 bg-indigo-500/10 px-2 py-2 text-[11px] font-extrabold text-indigo-200 transition-all hover:border-indigo-300 hover:bg-indigo-500/20"
+        title={`Criar flashcards ${scope}: ${context.materialTitle || context.discipline}`}
+      >
+        <Layers className="h-4 w-4 shrink-0" />
+        <span className="truncate">{compact ? 'Flashcards' : `Flashcards ${scope}`}</span>
+      </button>
+    </div>
+  );
+};
+
+/** Faixa de contexto na aba de destino: de onde veio, conferir antes de salvar. */
+export const StudyContextBanner: React.FC<{
+  context: StudyCreationContext;
+  kind: StudyCreationKind;
+  onClear?: () => void;
+}> = ({ context, kind, onClear }) => (
+  <div className="syn-creation-note" role="note">
+    {kind === 'mapa' ? (
+      <Network className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden />
+    ) : (
+      <Layers className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden />
+    )}
+    <p className="min-w-0 flex-1">
+      <strong>{kind === 'mapa' ? 'Mapa' : 'Flashcards'} de {context.discipline}</strong>
+      {context.materialTitle ? <> · material em estudo: <strong>{context.materialTitle}</strong></> : null}
+      . Origem conferida da grade da estação; confira a prévia antes de salvar — nada é
+      inventado a partir do título.
+    </p>
+    {onClear && (
+      <button
+        type="button"
+        onClick={onClear}
+        aria-label="Limpar contexto de matéria/material"
+        className="shrink-0 rounded-lg p-1 text-slate-300 hover:bg-white/10 hover:text-white"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    )}
+  </div>
+);
