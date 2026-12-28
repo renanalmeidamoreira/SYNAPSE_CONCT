@@ -44,7 +44,7 @@ import { FloatingStudyCalendar } from './components/FloatingStudyCalendar';
 import { NotebookLMSynapseBridge } from './components/NotebookLMSynapseBridge';
 import { ConnectionsModal } from './components/ConnectionsModal';
 import { ServiceLoginModal } from './components/ServiceLoginModal';
-import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Info, X, Home, Layers, NotebookPen, Sparkles } from 'lucide-react';
 import { ModalShell, btnPrimary, btnGhost } from './components/ui';
 
 export async function fileToBase64(file: File): Promise<string> {
@@ -875,6 +875,25 @@ export default function App() {
           </div>
         </main>
       </div>
+
+
+      {/* Navegação inferior no celular, cara do cartaz (protótipo visual):
+          só destinos reais — Início, Estações, prévia PC MG e Planos. */}
+      <nav aria-label="Navegação principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-indigo-500/25 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        <div className="mx-auto grid max-w-md grid-cols-4">
+          {[
+            { label: 'Início', icon: Home, action: handleCloseCourse, active: !activeCourseId },
+            { label: 'Estações', icon: Layers, action: handleCloseCourse, active: false },
+            { label: 'Prévia PC MG', icon: NotebookPen, action: () => handleLoadUnifiedModel('pcmg-teste'), active: Boolean(activeCourse?.demoType === 'pcmg-teste') },
+            { label: 'Planos', icon: Sparkles, action: () => openPlans(), active: false },
+          ].map(({ label, icon: Icon, action, active }) => (
+            <button key={label} onClick={action} className={`flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[11px] font-bold ${active ? 'text-cyan-300' : 'text-slate-400'}`}>
+              <Icon className="h-5 w-5" />
+              <span className="max-w-full truncate">{label}</span>
+            </button>
+          ))}
+        </div>
+      </nav>
 
       {/* Modal global de criação de estação — sempre acessível via Header/Sidebar/Dashboard,
           inclusive para a segunda estação em diante. */}

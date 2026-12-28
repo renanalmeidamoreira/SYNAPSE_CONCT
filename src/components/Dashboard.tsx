@@ -50,6 +50,7 @@ import { dedupeStations, isProtectedPreview } from '../utils/stationDedupe';
 import { GuidedTour } from './GuidedTour';
 import { PlansPixSupport } from './PlansPixSupport';
 import { QuestaoDoDia } from './QuestaoDoDia';
+import { PosterDashboardHero } from './PosterDashboardHero';
 import { StationTitle, StationBadge, BancaBadge, StationCounters, stationQuestionCount } from './StationTitle';
 import {
   buildEditalExtractionPrompt,
@@ -363,25 +364,20 @@ export const Dashboard: React.FC<DashboardProps> = ({
         />
       ) : (
         <div className="flex flex-col gap-6">
-          {/* Continuar estudando: primeira coisa para o aluno cadastrado */}
-          {!isGuest && continueCourse && (
-            <section className="order-1 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 md:p-6">
-              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Continuar estudando</p>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-                <StationTitle title={continueCourse.title} size="lg" />
-                <button onClick={() => onOpenCourse(continueCourse.id)} className={btnPrimary}>
-                  Continuar <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                {continueCourse.materials?.filter((m) => m.completed).length || 0} de{' '}
-                {continueCourse.materials?.length || 0} materiais concluídos
-              </p>
-            </section>
-          )}
+          {/* Painel com a cara do cartaz (protótipo visual): saudação,
+              anel e barras com progresso real; Continuar segue aqui. */}
+          <div className="order-1">
+            <PosterDashboardHero
+              courses={visibleCourses}
+              continueCourse={continueCourse}
+              isGuest={isGuest}
+              onOpenCourse={onOpenCourse}
+              onOpenPreview={() => onLoadUnifiedModel && onLoadUnifiedModel('pcmg-teste')}
+            />
+          </div>
 
           {/* Questão do Dia: treino diário leve logo no Painel Geral (22/12/2026). */}
-          <div className="order-2">
+          <div className="order-2" id="questao-do-dia">
             <QuestaoDoDia
               isGuest={isGuest}
               comentadaLabel="Abrir comentário na estação prévia"
@@ -639,7 +635,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             return (
               <div
                 key={course.id}
-                className="group relative flex min-w-0 max-w-full flex-col justify-between overflow-hidden rounded-3xl border border-slate-200 bg-slate-100 p-4 transition-all duration-300 hover:border-indigo-500/50 hover:shadow-xl hover:shadow-indigo-500/10 dark:border-slate-800 dark:bg-slate-900/90 sm:p-6"
+                className="group relative flex min-w-0 max-w-full flex-col justify-between overflow-hidden rounded-3xl border border-indigo-500/25 bg-slate-950 p-4 text-slate-100 transition-all duration-300 hover:border-cyan-400/50 hover:shadow-xl hover:shadow-indigo-500/20 sm:p-6"
               >
                 <div>
                   {/* Top Badges: selo da banca horizontal em largura total */}
