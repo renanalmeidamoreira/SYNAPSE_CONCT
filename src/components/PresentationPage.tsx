@@ -9,7 +9,6 @@ import {
   Map as MapIcon,
   NotebookPen,
 } from 'lucide-react';
-import { SYNAPSE_PLANS, SYNAPSE_SALES_OPEN, PLAN_INCLUDED, FOUNDER_RULES, planMonthlyEquivalent } from '../utils/commerceSupport';
 import { btnPrimary, btnSecondary } from './ui';
 
 interface Props {
@@ -17,6 +16,7 @@ interface Props {
   onEnterGuest: () => void;
   onOpenPreview: () => void;
   onLogin: () => Promise<boolean>;
+  onOpenPlans: () => void;
 }
 
 /**
@@ -24,7 +24,7 @@ interface Props {
  * segundos e entra sem bloqueio. Aluno logado não passa por aqui.
  * Sem promessa falsa, sem número inventado, sem contagem regressiva.
  */
-export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview, onLogin }: Props) {
+export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview, onLogin, onOpenPlans }: Props) {
   const [loginError, setLoginError] = React.useState('');
   const features = [
     {
@@ -61,7 +61,8 @@ export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview
         <p className="mt-4 max-w-2xl break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:text-base">
           Uma plataforma leve para organizar disciplinas, aulas, simulados, flashcards e o
           plano de estudos num lugar só — feita para quem estuda com pouco tempo e precisa
-          saber exatamente qual é o próximo passo.
+          saber exatamente qual é o próximo passo. Estamos em produção inicial, com acesso
+          autorizado para apresentação e uso dos fundadores; nenhum plano promete aprovação.
         </p>
 
         <div className="mt-7 flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap">
@@ -124,58 +125,21 @@ export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview
           </button>
         </section>
 
-        <section className="mt-10 min-w-0">
-          <h2 className="break-words text-xl font-extrabold">Planos</h2>
+        <section className="mt-10 min-w-0 max-w-full overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <h2 className="break-words text-xl font-extrabold">Quer usar uma estação ou montar seu plano?</h2>
           <p className="mt-1 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-            Valores no total do ciclo, pagamento somente via Pix.
-            {!SYNAPSE_SALES_OPEN && ' A venda ainda não abriu: os planos estão aqui para você conhecer, sem cobrança agora.'}
+            A prévia PC MG fica aberta como demonstração de conteúdo, identificada como base no
+            Edital 04/2024 anterior. Para estudar nas demais estações, criar ou solicitar uma
+            estação e salvar seu progresso, veja os planos num lugar só.
           </p>
-          <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {SYNAPSE_PLANS.map((plan) => (
-              <article
-                key={plan.id}
-                className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-              >
-                <h3 className="break-words text-sm font-bold">{plan.nome}</h3>
-                <p className="mt-2 break-words text-2xl font-extrabold text-blue-600 dark:text-sky-400">
-                  {plan.valor}
-                </p>
-                {planMonthlyEquivalent(plan) && (
-                  <p className="mt-0.5 break-words text-[11px] text-slate-500 dark:text-slate-400">{planMonthlyEquivalent(plan)}</p>
-                )}
-                <p className="mt-2 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  <strong className="text-slate-800 dark:text-slate-100">Para quem é:</strong> {plan.paraQuem}
-                </p>
-                <p className="mt-1.5 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  <strong className="text-slate-800 dark:text-slate-100">O que cobre:</strong> {plan.cobre}
-                </p>
-                <p className="mt-1.5 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  <strong className="text-slate-800 dark:text-slate-100">Quando escolher:</strong> {plan.quandoEscolher}
-                </p>
-                {plan.id === 'fundador' && (
-                  <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                    {FOUNDER_RULES.map((rule) => <li key={rule} className="break-words">{rule}</li>)}
-                  </ul>
-                )}
-              </article>
-            ))}
+          <div className="mt-4 flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <button onClick={onOpenPlans} className={`${btnPrimary} w-full min-w-0 max-w-full whitespace-normal text-center sm:w-auto`}>
+              Ver planos
+            </button>
+            <button onClick={onEnterGuest} className={`${btnSecondary} w-full min-w-0 max-w-full whitespace-normal text-center sm:w-auto`}>
+              <MapIcon className="h-4 w-4 shrink-0" /> Ver o Painel Geral sem cadastro
+            </button>
           </div>
-          <div className="mt-4 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <h3 className="break-words text-sm font-bold">Incluído em todos os planos</h3>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              {PLAN_INCLUDED.map((item) => <li key={item} className="break-words">{item}</li>)}
-            </ul>
-            <p className="mt-2 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              O que muda entre os planos é o período e o preço, não o acesso. Nenhum plano promete aprovação:
-              quem aprova é o seu estudo, a plataforma organiza o caminho.
-            </p>
-          </div>
-          <button
-            onClick={onEnterGuest}
-            className={`${btnSecondary} mt-6 w-full min-w-0 max-w-full whitespace-normal text-center sm:w-auto`}
-          >
-            <MapIcon className="h-4 w-4 shrink-0" /> Ver o Painel Geral sem cadastro
-          </button>
         </section>
       </main>
     </div>

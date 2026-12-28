@@ -19,7 +19,9 @@ import {
 export const StudyPlanAssistant: React.FC<{
   course?: CourseData;
   onOpenCourse?: (id: string) => void;
-}> = ({ course, onOpenCourse }) => {
+  isGuest?: boolean;
+  onOpenPlans?: () => void;
+}> = ({ course, onOpenCourse, isGuest = false, onOpenPlans }) => {
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState<StudyPlan | null>(() => loadStudyPlan());
   const [routine, setRoutine] = useState<StudyRoutine>(plan?.routine || DEFAULT_ROUTINE);
@@ -89,7 +91,7 @@ export const StudyPlanAssistant: React.FC<{
           </div>
         </div>
         <button
-          onClick={() => setOpen(true)}
+          onClick={() => { if (isGuest && onOpenPlans) { onOpenPlans(); return; } setOpen(true); }}
           className="text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-xl shrink-0"
         >
           {plan ? 'Ajustar / recalcular' : 'Montar meu plano'}
@@ -146,6 +148,11 @@ export const StudyPlanAssistant: React.FC<{
                 <RefreshCw className="w-3.5 h-3.5" /> Agendar no SYNAPSE
               </button>
             </div>
+            {onOpenPlans && (
+              <button onClick={() => { setOpen(false); onOpenPlans(); }} className="mt-3 mr-4 text-[11px] font-bold text-indigo-500 hover:underline">
+                Ver planos
+              </button>
+            )}
             {onOpenCourse && (
               <button onClick={() => onOpenCourse(course.id)} className="mt-3 text-[11px] font-bold text-indigo-500 hover:underline">
                 Abrir estação prévia

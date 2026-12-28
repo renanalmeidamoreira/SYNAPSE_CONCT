@@ -24,6 +24,7 @@ import { UserManagementModal } from './components/UserManagementModal';
 import { FloatingAIAssistant } from './components/FloatingAIAssistant';
 import { Dashboard } from './components/Dashboard';
 import { PresentationPage } from './components/PresentationPage';
+import { PlansPixSupport } from './components/PlansPixSupport';
 import { StationCatalog } from './components/StationCatalog';
 import {
   StationDoc,
@@ -166,6 +167,15 @@ export default function App() {
   useEffect(() => {
     if (!isGuest) enterPlatform();
   }, [isGuest, enterPlatform]);
+  // Valores num lugar só (28/12/2026): tela Planos, aberta por interesse
+  // (estação, criar/solicitar estação, plano de estudos) ou botão discreto.
+  const [showPlans, setShowPlans] = useState(false);
+  const [plansNotice, setPlansNotice] = useState('');
+  const openPlans = useCallback((notice = '') => {
+    enterPlatform();
+    setPlansNotice(notice);
+    setShowPlans(true);
+  }, [enterPlatform]);
 
   // Retorno da janela interna (aula/material/fonte): a tela de origem
   // (estação na aba Grade & Mídias, ou Painel Geral) fica montada e oculta
@@ -498,11 +508,7 @@ export default function App() {
   // Abre estação publicada: matrícula + progresso privado do aluno.
   const handleOpenCatalogStation = async (station: StationDoc) => {
     if (isGuest || !user) {
-      showToast(
-        'Visitante vê o catálogo, mas estudar exige cadastro. Conecte o Google para entrar nesta estação.',
-        'warning'
-      );
-      setShowConnectionsModal(true);
+      openPlans('Visitante vê o catálogo e a prévia PC MG aberta. Para estudar nesta estação, entre com Google e veja os planos abaixo.');
       return;
     }
     try {
@@ -531,8 +537,7 @@ export default function App() {
   // super admin publica direto (é ele quem aprova).
   const handleSubmitStation = async (course: CourseData) => {
     if (isGuest || !user?.email) {
-      showToast('Conecte o Google para enviar uma estação para aprovação.', 'warning');
-      setShowConnectionsModal(true);
+      openPlans('Para criar ou solicitar uma estação, entre com Google e veja os planos abaixo.');
       return;
     }
     // Demonstração genérica nunca publica. Exceção única: a estação
@@ -586,11 +591,7 @@ export default function App() {
 
   const handleCreateCourse = (title: string, banca: string, vagas: string, extraData?: Partial<CourseData>) => {
     if (isGuest) {
-      showToast(
-        'Criar e estudar numa estação exige cadastro. Conecte o Google para começar.',
-        'warning'
-      );
-      setShowConnectionsModal(true);
+      openPlans('Para criar e estudar numa estação, entre com Google e veja os planos abaixo.');
       return;
     }
     const newCourse: CourseData = {
@@ -659,6 +660,7 @@ export default function App() {
           enterPlatform();
           handleLoadUnifiedModel('pcmg-teste');
         }}
+        onOpenPlans={() => openPlans()}
         onLogin={async () => {
           try {
             await loginWithGoogle();
@@ -669,6 +671,39 @@ export default function App() {
           }
         }}
       />
+    );
+  }
+
+  if (showPlans) {
+    return (
+      <div className="min-h-dvh w-full min-w-0 max-w-full overflow-x-hidden bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+        <main className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-16 pt-8 sm:px-6">
+          <button onClick={() => setShowPlans(false)} className={`${btnGhost} mb-4`}>← Voltar</button>
+          <p className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">SYNAPSE · Produção inicial</p>
+          <h1 className="mt-2 break-words text-3xl font-extrabold leading-tight">Planos</h1>
+          <p className="mt-3 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            Acesso autorizado para apresentação e uso dos fundadores. A prévia PC MG continua
+            aberta como demonstração, com base no Edital 04/2024 anterior. Nenhum plano promete
+            aprovação, e a liberação é só após a confirmação manual do Renan.
+          </p>
+          {plansNotice && (
+            <p className="mt-4 break-words rounded-2xl border border-amber-300/70 bg-amber-50 p-4 text-xs font-semibold leading-relaxed text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+              {plansNotice}
+            </p>
+          )}
+          {isGuest && (
+            <button
+              onClick={async () => { try { await loginWithGoogle(); } catch { showToast('Não foi possível conectar o Google agora.', 'warning'); } }}
+              className={`${btnPrimary} mt-4 w-full min-w-0 max-w-full whitespace-normal text-center sm:w-auto`}
+            >
+              Entrar com Google
+            </button>
+          )}
+          <div className="mt-6 min-w-0">
+            <PlansPixSupport mode="plans" isSuperAdmin={isSuperAdmin} isGuest={isGuest} currentUserId={user?.uid} currentUserEmail={user?.email || undefined} />
+          </div>
+        </main>
+      </div>
     );
   }
 
@@ -711,7 +746,7 @@ export default function App() {
         courses={courses}
         activeCourseId={activeCourseId}
         onSelectCourse={handleSelectCourse}
-        onOpenNewCourseModal={() => setShowNewCourseModal(true)}
+        onOpenNewCourseModal={() => { if (isGuest) { openPlans('Para criar ou solicitar uma estação, entre com Google e veja os planos abaixo.'); return; } setShowNewCourseModal(true); }}
         onOpenGeminiModal={() => setShowGeminiModal(true)}
         onOpenWorkspaceModal={() => setShowWorkspaceModal(true)}
         onOpenUserManagement={() => setShowUserManagementModal(true)}
@@ -744,7 +779,7 @@ export default function App() {
               handleSelectCourse(id);
             }
           }}
-          onOpenNewCourseModal={() => setShowNewCourseModal(true)}
+          onOpenNewCourseModal={() => { if (isGuest) { openPlans('Para criar ou solicitar uma estação, entre com Google e veja os planos abaixo.'); return; } setShowNewCourseModal(true); }}
           onOpenGeminiModal={() => setShowGeminiModal(true)}
           onOpenWorkspaceModal={() => setShowWorkspaceModal(true)}
           onOpenUserManagement={() => setShowUserManagementModal(true)}
@@ -839,6 +874,7 @@ export default function App() {
                       refreshCourses();
                     }}
                     onLoadUnifiedModel={handleLoadUnifiedModel}
+                    onOpenPlans={() => openPlans()}
                   />
                 </motion.div>
               )}

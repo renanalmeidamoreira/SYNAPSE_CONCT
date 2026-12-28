@@ -70,6 +70,7 @@ interface DashboardProps {
   currentUserId?: string;
   currentUserEmail?: string;
   isSuperAdmin?: boolean;
+  onOpenPlans?: () => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -84,6 +85,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   currentUserId,
   currentUserEmail,
   isSuperAdmin = false,
+  onOpenPlans,
 }) => {
 
   const [showNewModal, setShowNewModal] = useState(false);
@@ -581,7 +583,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           onOpenPlan={continueCourse ? () => onOpenCourse(continueCourse.id) : undefined}
         />
         <div className="mt-4">
-          <StudyPlanAssistant course={continueCourse} onOpenCourse={onOpenCourse} />
+          <StudyPlanAssistant course={continueCourse} onOpenCourse={onOpenCourse} isGuest={isGuest} onOpenPlans={onOpenPlans} />
         </div>
       </div>
 
@@ -600,7 +602,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div className="flex items-center gap-2">
           <GuidedTour tourId="criar-estacao" userId={currentUserId} autoOpen={!isGuest} />
           <button
-            onClick={() => { setEditCourseId(null); setShowNewModal(true); setStep('initial'); }}
+            onClick={() => { if (isGuest && onOpenPlans) { onOpenPlans(); return; } setEditCourseId(null); setShowNewModal(true); setStep('initial'); }}
             className={btnPrimary}
           >
             <Plus className="w-4 h-4" /> Nova Estação
@@ -619,7 +621,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 max-w-lg mx-auto">
             <button
-              onClick={() => setShowNewModal(true)}
+              onClick={() => { if (isGuest && onOpenPlans) { onOpenPlans(); return; } setShowNewModal(true); }}
               className={btnPrimary}
             >
               <Plus className="w-4 h-4" /> Criar Minha Estação
@@ -759,7 +761,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </section>
       )}
 
-      <PlansPixSupport isSuperAdmin={isSuperAdmin} isGuest={isGuest} currentUserId={currentUserId} currentUserEmail={currentUserEmail} />
+      <div className="order-8 space-y-3.5 min-w-0">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/60 p-4 md:p-5">
+          <p className="min-w-0 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+            Quer usar uma estação, criar a sua ou montar seu plano de estudos?
+          </p>
+          <button type="button" onClick={onOpenPlans} className={`${btnSecondary} shrink-0`}>Ver planos</button>
+        </div>
+        <PlansPixSupport mode="support-library" isSuperAdmin={isSuperAdmin} isGuest={isGuest} currentUserId={currentUserId} currentUserEmail={currentUserEmail} />
+      </div>
 
       {/* New Course Modal */}
       {showNewModal && (

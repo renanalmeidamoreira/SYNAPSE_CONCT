@@ -41,9 +41,10 @@ export const PlansPixSupport: React.FC<{
   isGuest?: boolean;
   currentUserId?: string;
   currentUserEmail?: string;
-}> = ({ isSuperAdmin = false, isGuest = false, currentUserId, currentUserEmail }) => {
+  mode?: 'all' | 'plans' | 'support-library';
+}> = ({ isSuperAdmin = false, isGuest = false, currentUserId, currentUserEmail, mode = 'all' }) => {
   const [cfg, setCfg] = useState<PixConfig>(() => loadPixConfig());
-  const [planId, setPlanId] = useState(SYNAPSE_PLANS[0].id);
+  const [planId, setPlanId] = useState<string | null>(null);
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [comprovante, setComprovante] = useState('');
@@ -69,7 +70,8 @@ export const PlansPixSupport: React.FC<{
   );
   const [lib, setLib] = useState({ titulo: '', disciplina: '', nivel: '', urlExterna: '', origemLicenca: '' });
 
-  const plan = SYNAPSE_PLANS.find((p) => p.id === planId) || SYNAPSE_PLANS[0];
+  const selectedPlan = SYNAPSE_PLANS.find((p) => p.id === planId) || null;
+  const plan = selectedPlan || SYNAPSE_PLANS[0];
   const configured = pixConfigured(cfg);
   const generatedPayload = buildPixPayload(cfg, plan);
   const copiaECola = cfg.copiaECola || generatedPayload || undefined;
@@ -140,8 +142,9 @@ export const PlansPixSupport: React.FC<{
   }, [isSuperAdmin]);
 
   return (
-    <section className="order-8 grid grid-cols-1 lg:grid-cols-3 gap-3.5">
-      {/* Planos + Pix */}
+    <section className={`order-8 grid grid-cols-1 gap-3.5 ${mode === 'plans' ? 'max-w-3xl mx-auto w-full' : 'lg:grid-cols-3'}`}>
+      {/* Planos + Pix: valores num lugar só, QR só ao clicar num plano */}
+      {mode !== 'support-library' && (
       <div className={cardCls}>
         <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2">
           <QrCode className="w-5 h-5 text-indigo-500" /> Planos e pagamento Pix
@@ -161,6 +164,7 @@ export const PlansPixSupport: React.FC<{
             </button>
           ))}
         </div>
+        {selectedPlan ? (
         <div className="min-w-0 space-y-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
           <p><strong className="text-slate-800 dark:text-slate-100">Para quem é:</strong> {plan.paraQuem}</p>
           <p><strong className="text-slate-800 dark:text-slate-100">O que cobre:</strong> {plan.cobre}</p>
@@ -181,8 +185,11 @@ export const PlansPixSupport: React.FC<{
             <p className="mt-1">O que muda entre os planos é o período e o preço, não o acesso. Nenhum plano promete aprovação: quem aprova é o seu estudo, a plataforma organiza o caminho.</p>
           </details>
         </div>
+        ) : (
+          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">Toque num plano para ver o que ele cobre e o QR Pix. A liberação do acesso é só após a confirmação manual do Renan.</p>
+        )}
 
-        {plan.pixLink ? (
+        {selectedPlan && plan.pixLink ? (
           <div className="rounded-2xl border-2 border-indigo-500/60 bg-white p-4 text-center space-y-2 min-w-0">
             <p className="text-xs font-black tracking-wide text-indigo-700">SYNAPSE · {plan.nome} · {plan.valor}</p>
             <div className="mx-auto w-[200px] max-w-full bg-white p-2">
@@ -208,13 +215,13 @@ export const PlansPixSupport: React.FC<{
               </button>
             )}
           </div>
-        ) : (
+        ) : selectedPlan ? (
           <p className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-3 text-xs text-amber-800 dark:text-amber-200">
             Link Pix deste plano ainda não configurado.
           </p>
-        )}
+        ) : null}
 
-        {!isGuest && (
+        {selectedPlan && !isGuest && (
           <div className="space-y-2">
             <input className={inputCls} placeholder="Seu nome (quem pagou)" value={nome} onChange={(e) => setNome(e.target.value)} />
             <input className={inputCls} placeholder="Seu e-mail de cadastro" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -327,8 +334,10 @@ export const PlansPixSupport: React.FC<{
         )}
       </div>
 
+      )}
+
       {/* Suporte / comentário do aluno: só cadastrado envia */}
-      {!isGuest && (
+      {mode !== 'plans' && !isGuest && (
       <div className={cardCls}>
         <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2">
           <LifeBuoy className="w-5 h-5 text-indigo-500" /> Suporte e comentários
@@ -369,7 +378,7 @@ export const PlansPixSupport: React.FC<{
       )}
 
       {/* Biblioteca-base: catálogo só para cadastrado; edição só super admin */}
-      {!isGuest && (
+      {mode !== 'plans' && !isGuest && (
       <div className={cardCls}>
         <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2">
           <Library className="w-5 h-5 text-indigo-500" /> Biblioteca-base
