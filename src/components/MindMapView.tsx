@@ -19,6 +19,7 @@ import {
   PlayCircle,
   BadgeCheck,
 } from 'lucide-react';
+import { CreationOriginNote } from './StationCreationSystem';
 import type { CourseData, MaterialItem } from '../types';
 import { openCoupledWindow } from '../utils/media';
 import { callGeminiAPI } from '../utils/gemini';
@@ -1260,6 +1261,7 @@ export const MindMapView: React.FC<{
           enquanto ele fica salvo neste aparelho, nesta estação — salvar na
           sua conta entra quando a regra do servidor for aprovada.
         </p>
+        <div className="mt-3"><CreationOriginNote compact /></div>
 
         <div id="synapse-notebooklm" className="mt-4 min-w-0 rounded-2xl border border-slate-300 p-3 dark:border-slate-700">
           <button type="button" onClick={() => setShowNotebook((v)=>!v)} aria-expanded={showNotebook} className="flex w-full min-w-0 items-center justify-between gap-2 text-left">

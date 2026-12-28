@@ -415,3 +415,50 @@ option{background:#0f172a;color:#f8fafc}
 /* Carregamento honesto */
 @keyframes syn-loading{0%,100%{opacity:.45}50%{opacity:1}}
 .syn-loading{animation:syn-loading 1.4s ease-in-out infinite;color:#a5b4fc}
+
+/* ===== Fase 3 (28/12/2026): estação como centro de criação =====
+   Cabeçalho tela cheia sem caixa-mãe, abas como trilha e todo elemento
+   criado (edital, mídia, mapa, flashcard, resumo, simulado) no mesmo
+   sistema: origem conferida, estado, progresso e ação principal. */
+.syn-station-hero{position:relative;overflow:hidden;background:
+ radial-gradient(760px 420px at 88% -18%,rgba(79,70,229,.42),transparent 64%),
+ radial-gradient(620px 380px at -12% 20%,rgba(8,145,178,.24),transparent 64%),
+ linear-gradient(180deg,rgba(15,23,42,.72),rgba(2,6,23,.2));border-bottom:1px solid rgba(99,102,241,.28)}
+.syn-station-hero::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;background-image:radial-gradient(rgba(103,232,249,.55) 1px,transparent 1.4px);background-size:54px 54px;mask-image:linear-gradient(180deg,black,transparent 78%)}
+.syn-station-hero>*{position:relative;z-index:1}
+.syn-creation-rail{display:flex;gap:.85rem;overflow-x:auto;overscroll-x:contain;scroll-snap-type:x proximity;padding:.25rem 1rem 1rem;scrollbar-width:none}
+.syn-creation-rail::-webkit-scrollbar{display:none}
+@media(min-width:640px){.syn-creation-rail{padding-left:1.5rem;padding-right:1.5rem}}
+@media(min-width:1024px){.syn-creation-rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;padding-left:2rem;padding-right:2rem}}
+@media(min-width:1280px){.syn-creation-rail{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.syn-creation-card{scroll-snap-align:start;flex:0 0 min(78vw,300px);min-width:0;text-align:left;border:1px solid rgba(99,102,241,.34);border-radius:1.5rem;padding:1.1rem;background:linear-gradient(160deg,rgba(30,27,75,.62),rgba(15,23,42,.9) 58%);box-shadow:0 18px 45px rgba(0,0,0,.34)}
+@media(min-width:1024px){.syn-creation-card{flex:none}}
+.syn-creation-icon{display:inline-flex;align-items:center;justify-content:center;width:2.75rem;height:2.75rem;border-radius:1rem;color:#67e8f9;background:rgba(8,145,178,.16);border:1px solid rgba(34,211,238,.34)}
+.syn-node-dot{width:.72rem;height:.72rem;border-radius:999px;background:#22d3ee;box-shadow:0 0 18px rgba(34,211,238,.75)}
+.syn-node-empty{background:transparent;border:2px dashed rgba(148,163,184,.65);box-shadow:none}
+.syn-state-pill{display:inline-flex;align-items:center;min-height:2rem;border:1px solid rgba(34,211,238,.34);border-radius:999px;padding:.35rem .75rem;color:#a5f3fc;background:rgba(8,145,178,.14);font-size:.68rem;font-weight:800}
+.syn-creation-note{display:flex;gap:.65rem;align-items:flex-start;border:1px solid rgba(34,211,238,.3);border-radius:1.1rem;padding:.85rem 1rem;background:linear-gradient(135deg,rgba(8,145,178,.16),rgba(49,46,129,.3));color:#cbd5e1;font-size:.75rem;line-height:1.55}
+.syn-creation-note strong{color:#fff}
+/* Abas agrupadas como trilha de criação */
+.syn-tab-groups{display:flex;gap:1rem;overflow-x:auto;overscroll-x:contain;padding:.25rem 1rem .75rem;scrollbar-width:none}
+.syn-tab-groups::-webkit-scrollbar{display:none}
+@media(min-width:640px){.syn-tab-groups{padding-left:1.5rem;padding-right:1.5rem}}
+@media(min-width:1024px){.syn-tab-groups{padding-left:2rem;padding-right:2rem;flex-wrap:wrap;overflow:visible}}
+.syn-tab-group{flex:0 0 auto;min-width:0}
+.syn-tab-group-label{display:block;margin:0 0 .45rem .25rem;color:#67e8f9;font-size:.62rem;font-weight:900;letter-spacing:.16em;text-transform:uppercase}
+.syn-tab-group .syn-tabbar{padding-bottom:0!important}
+/* Mídias no padrão cartaz: cartão, capa/ícone, player e thumbnail */
+#course-view .syn-media-card{position:relative;overflow:hidden;border:1px solid rgba(99,102,241,.3)!important;border-radius:1.35rem!important;background:linear-gradient(160deg,rgba(30,27,75,.5),rgba(2,6,23,.88) 58%)!important;box-shadow:0 16px 38px rgba(0,0,0,.32)}
+#course-view .syn-media-card::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#6366f1,#22d3ee);opacity:.9}
+#course-view .syn-media-card:hover{border-color:rgba(34,211,238,.58)!important;transform:translateY(-2px)}
+#course-view img,#course-view video{border-radius:1rem;border:1px solid rgba(99,102,241,.3);background:#020617;object-fit:cover}
+#course-view iframe{border-radius:1.25rem;border:1px solid rgba(99,102,241,.36);background:#020617;box-shadow:0 18px 45px rgba(0,0,0,.42)}
+#course-view audio{width:100%;accent-color:#22d3ee}
+#course-view .syn-media-thumb{display:flex;align-items:center;justify-content:center;min-height:5.5rem;border-radius:1.1rem;border:1px solid rgba(34,211,238,.3);background:radial-gradient(240px 130px at 50% 0%,rgba(79,70,229,.42),transparent 70%),rgba(2,6,23,.72);color:#67e8f9}
+/* Formulários de criação e estados vazios */
+#course-view form label{color:#e2e8f0!important;font-weight:800}
+#course-view form input,#course-view form select,#course-view form textarea{min-height:2.85rem;border-radius:1rem!important}
+#course-view form textarea{min-height:5.5rem}
+.fixed.inset-0 form label{color:#e2e8f0!important;font-weight:800}
+.fixed.inset-0 form input,.fixed.inset-0 form select,.fixed.inset-0 form textarea{min-height:2.85rem;border-radius:1rem!important}
+.syn-empty h3,.syn-empty h4{color:#fff!important}

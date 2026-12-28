@@ -34,6 +34,7 @@ import {
   submitStationForApproval,
 } from './utils/stations';
 import { CourseView } from './components/CourseView';
+import { CreationOriginNote } from './components/StationCreationSystem';
 import { GeminiAssistantModal } from './components/GeminiAssistantModal';
 import { GoogleWorkspaceModal } from './components/GoogleWorkspaceModal';
 import { Sidebar } from './components/Sidebar';
@@ -984,8 +985,9 @@ export default function App() {
           <div className="p-6 md:p-8">
             <h3 className="text-xl font-bold text-slate-800 dark:text-white mb-2">Criar Nova Estação</h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 mb-6">
-              Crie a estação e depois importe o edital (PDF) ou cadastre os materiais dentro dela.
+              Crie a estação e depois importe o edital (PDF) ou cadastre os materiais dentro dela. Cada elemento criado nasce dessa base conferida.
             </p>
+            <div className="mb-5"><CreationOriginNote compact /></div>
             <form onSubmit={handleSubmitGlobalNewCourse} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-800 dark:text-slate-300 mb-1">

@@ -28,6 +28,7 @@ import {
   Grid,
   Maximize2,
 } from 'lucide-react';
+import { CreationOriginNote } from './StationCreationSystem';
 
 interface FlashcardsViewProps {
   flashcards: Flashcard[];
@@ -539,7 +540,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-50 dark:bg-slate-950/80 backdrop-blur-sm">
           <div className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-md w-full shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Criar Novo Flashcard</h3>
+            <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-3">Criar Novo Flashcard</h3><div className="mb-4"><CreationOriginNote compact /></div>
             <form onSubmit={handleAddCard} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-800 dark:text-slate-300 mb-1">Disciplina</label>

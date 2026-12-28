@@ -29,6 +29,7 @@ import {
   Palette,
   Folder,
 } from 'lucide-react';
+import { CreationOriginNote } from './StationCreationSystem';
 
 interface GradeViewProps {
   canEditContent?: boolean;
@@ -612,14 +613,15 @@ export const GradeView: React.FC<GradeViewProps> = ({
 
       {/* Content Display */}
       {filteredMaterials.length === 0 ? (
-        <div className="syn-empty text-center px-6 py-14 sm:p-8">
+        <div className="syn-empty text-center px-6 py-10 sm:p-8">
           <BookOpen className="w-12 h-12 text-slate-500 mx-auto mb-3" />
           <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-1">Nenhum material encontrado</h4>
           <p className="text-xs text-slate-600 dark:text-slate-400 max-w-sm mx-auto mb-4">
             {hasActiveFilters
               ? 'Nenhum material bate com a disciplina, o tipo e a busca atuais. Limpe os filtros para ver a Grade inteira.'
-              : 'Cadastre videoaulas do Focus LMS, links do YouTube ou resumos para estruturar os blocos desta estação.'}
+              : 'Cadastre somente mídia real vinculada à disciplina do edital: Focus, YouTube, Drive ou resumo conferido. Sem fonte, o cartão pede correção em vez de fingir conteúdo.'}
           </p>
+          {!hasActiveFilters && <div className="mx-auto mb-4 max-w-md text-left"><CreationOriginNote compact /></div>}
           {hasActiveFilters ? (
             <button
               onClick={clearFilters}
@@ -689,7 +691,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
                     <div
                       key={item.id}
                       onClick={() => handleOpenMaterial(item)}
-                      className={`group relative bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800/80 border ${
+                      className={`syn-media-card group relative bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800/80 border ${
                         item.completed ? 'border-emerald-900/40 opacity-80' : 'border-slate-200 dark:border-slate-800/80'
                       } rounded-2xl p-4 transition-all duration-200 cursor-pointer flex flex-col justify-between`}
                     >
@@ -792,7 +794,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
               <div
                 key={item.id}
                 onClick={() => handleOpenMaterial(item)}
-                className={`group relative bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800/80 border ${
+                className={`syn-media-card group relative bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800/80 border ${
                   item.completed ? 'border-emerald-900/40 opacity-80' : 'border-slate-200 dark:border-slate-800'
                 } rounded-2xl p-4 transition-all duration-200 cursor-pointer flex flex-col justify-between`}
               >
