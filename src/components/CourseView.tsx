@@ -49,6 +49,8 @@ interface CourseViewProps {
   currentUserId?: string;
   /** Pedido vindo do material aberto: criar mapa/flashcards com contexto. */
   creationRequest?: { kind: StudyCreationKind; context: StudyCreationContext; nonce: number } | null;
+  /** Pedido vindo do Início (Revisão do Dia): abrir direto na aba certa. */
+  tabRequest?: { tab: StationCreationTab; nonce: number } | null;
 }
 
 export const CourseView: React.FC<CourseViewProps> = ({
@@ -66,6 +68,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
   isSuperAdmin = false,
   currentUserId,
   creationRequest = null,
+  tabRequest = null,
 }) => {
   // Editar conteúdo: só autor da estação ou super admin designado.
   // Aluno em estação publicada e visitante na prévia só estudam.
@@ -75,6 +78,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
   const [creationContext, setCreationContext] = useState<StudyCreationContext | null>(null);
   const [creationNonce, setCreationNonce] = useState(0);
   const lastRequestNonce = useRef(0);
+  const lastTabNonce = useRef(0);
 
   const openCreation = (kind: StudyCreationKind, context: StudyCreationContext) => {
     const normalize = (value: string) =>
@@ -117,6 +121,13 @@ export const CourseView: React.FC<CourseViewProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [creationRequest]);
+
+  useEffect(() => {
+    if (tabRequest && tabRequest.nonce !== lastTabNonce.current) {
+      lastTabNonce.current = tabRequest.nonce;
+      setActiveTab(tabRequest.tab);
+    }
+  }, [tabRequest]);
 
   const handleBack = () => {
     if (typeof (window as any).closeCourse === 'function') {

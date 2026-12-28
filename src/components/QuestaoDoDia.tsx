@@ -138,6 +138,7 @@ export const QuestaoDoDia: React.FC<QuestaoDoDiaProps> = ({
     setExpandidoManual(false);
     try {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(novo));
+      window.dispatchEvent(new CustomEvent('synapse-questao-do-dia'));
     } catch {
       /* histórico é deste aparelho; falhar aqui não trava a resposta */
     }

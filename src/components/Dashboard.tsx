@@ -50,6 +50,8 @@ import { dedupeStations, isProtectedPreview } from '../utils/stationDedupe';
 import { GuidedTour } from './GuidedTour';
 import { PlansPixSupport } from './PlansPixSupport';
 import { QuestaoDoDia } from './QuestaoDoDia';
+import { RevisaoDoDia } from './RevisaoDoDia';
+import type { StationCreationTab } from './StationCreationSystem';
 import { PosterDashboardHero } from './PosterDashboardHero';
 import { StationTitle, StationBadge, BancaBadge, StationCounters, stationQuestionCount } from './StationTitle';
 import {
@@ -74,6 +76,8 @@ interface DashboardProps {
   isSuperAdmin?: boolean;
   onOpenPlans?: () => void;
   onCloseRadar?: () => void;
+  onOpenCourseTab?: (courseId: string, tab: StationCreationTab) => void;
+  onOpenPreviewTab?: (tab: StationCreationTab) => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -91,6 +95,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   isSuperAdmin = false,
   onOpenPlans,
   onCloseRadar,
+  onOpenCourseTab,
+  onOpenPreviewTab,
 }) => {
 
   const [showNewModal, setShowNewModal] = useState(false);
@@ -388,8 +394,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
             />
           </div>
 
+          {/* Revisão do Dia: fila curta real no Início (28/12/2026). */}
+          <div className={page === 'home' ? 'order-2 mx-auto w-full min-w-0 max-w-7xl px-4 pt-6 sm:px-6 lg:px-8 xl:px-10' : 'hidden'}>
+            <RevisaoDoDia
+              courses={visibleCourses}
+              continueCourse={continueCourse}
+              isGuest={isGuest}
+              onOpenCourseTab={(id, tab) => (onOpenCourseTab ? onOpenCourseTab(id, tab) : onOpenCourse(id))}
+              onOpenPreviewTab={(tab) =>
+                onOpenPreviewTab
+                  ? onOpenPreviewTab(tab)
+                  : onLoadUnifiedModel && onLoadUnifiedModel('pcmg-teste')
+              }
+            />
+          </div>
+
           {/* Questão do Dia: treino diário leve logo no Painel Geral (22/12/2026). */}
-          <div className={page === 'home' ? 'order-2 mx-auto w-full min-w-0 max-w-7xl px-4 pt-6 sm:px-6 lg:px-8 xl:px-10' : 'hidden'} id="questao-do-dia">
+          <div className={page === 'home' ? 'order-3 mx-auto w-full min-w-0 max-w-7xl px-4 pt-6 sm:px-6 lg:px-8 xl:px-10' : 'hidden'} id="questao-do-dia">
             <QuestaoDoDia
               isGuest={isGuest}
               comentadaLabel="Abrir comentário na estação prévia"
@@ -570,7 +591,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </div>
 
       {/* Study Agenda Compact Widget */}
-      <div className={page === 'home' ? 'order-3 mx-auto w-full min-w-0 max-w-7xl px-4 pb-6 sm:px-6 lg:px-8 xl:px-10' : 'hidden'}>
+      <div className={page === 'home' ? 'order-4 mx-auto w-full min-w-0 max-w-7xl px-4 pb-6 pt-6 sm:px-6 lg:px-8 xl:px-10' : 'hidden'}>
         <StudyAgendaCompactWidget
           onOpenFullCalendar={() => window.dispatchEvent(new CustomEvent('open-floating-calendar'))}
           planTitle={continueCourse ? continueCourse.title : undefined}

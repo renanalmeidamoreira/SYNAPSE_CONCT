@@ -34,7 +34,7 @@ import {
   submitStationForApproval,
 } from './utils/stations';
 import { CourseView } from './components/CourseView';
-import type { StudyCreationContext, StudyCreationKind } from './components/StationCreationSystem';
+import type { StationCreationTab, StudyCreationContext, StudyCreationKind } from './components/StationCreationSystem';
 import { CreationOriginNote } from './components/StationCreationSystem';
 import { GeminiAssistantModal } from './components/GeminiAssistantModal';
 import { GoogleWorkspaceModal } from './components/GoogleWorkspaceModal';
@@ -101,6 +101,11 @@ export default function App() {
     nonce: number;
   } | null>(null);
   const [inAppWebItem, setInAppWebItem] = useState<{ url: string; title?: string } | null>(null);
+  // Revisão do Dia: abrir a estação já na aba certa (flashcards/resumo/grade).
+  const [stationTabRequest, setStationTabRequest] = useState<{
+    tab: StationCreationTab;
+    nonce: number;
+  } | null>(null);
 
   // Modals & Floating Pomodoro
   const [showNewCourseModal, setShowNewCourseModal] = useState(false);
@@ -688,6 +693,16 @@ export default function App() {
     );
   };
 
+  const handleOpenCourseTab = (courseId: string, tab: StationCreationTab) => {
+    setStationTabRequest({ tab, nonce: Date.now() });
+    handleSelectCourse(courseId);
+  };
+
+  const handleOpenPreviewTab = (tab: StationCreationTab) => {
+    setStationTabRequest({ tab, nonce: Date.now() });
+    handleLoadUnifiedModel('pcmg-teste');
+  };
+
   const handleSubmitGlobalNewCourse = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCourseTitle.trim()) return;
@@ -945,6 +960,7 @@ export default function App() {
                     isSuperAdmin={isSuperAdmin}
                     currentUserId={user?.uid}
                     creationRequest={creationRequest}
+                    tabRequest={stationTabRequest}
                   />
                 </motion.div>
               ) : (
@@ -989,6 +1005,8 @@ export default function App() {
                     onLoadUnifiedModel={handleLoadUnifiedModel}
                     onOpenPlans={() => openPlans()}
                     onCloseRadar={() => navigateMainPage('stations')}
+                    onOpenCourseTab={handleOpenCourseTab}
+                    onOpenPreviewTab={handleOpenPreviewTab}
                   />
                 </motion.div>
               )}
