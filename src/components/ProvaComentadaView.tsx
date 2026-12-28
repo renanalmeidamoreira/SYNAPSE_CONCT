@@ -168,7 +168,7 @@ const LoteReader: React.FC<{ lote: LoteId; onClose: () => void }> = ({ lote, onC
   return (
     <section
       aria-label={titulo}
-      className="min-w-0 rounded-3xl border border-slate-200 bg-slate-100 p-3 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-4"
+      className="syn-card min-w-0 p-3 shadow-xl sm:p-4"
     >
       <div className="mb-3 flex min-w-0 flex-wrap items-center gap-2">
         <h4 className="min-w-0 flex-1 break-words text-sm font-bold text-slate-800 dark:text-white">
@@ -253,7 +253,7 @@ export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({ course }
 
   return (
     <div className="min-w-0 space-y-4 animate-in fade-in duration-300">
-      <div className="min-w-0 rounded-3xl border border-slate-200 bg-slate-100 p-4 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+      <div className="syn-card min-w-0 p-4 shadow-xl sm:p-6">
         <h3 className="flex min-w-0 items-center gap-2 text-xl font-bold text-slate-800 dark:text-white">
           <BookOpenCheck className="h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
           <span className="min-w-0 break-words">Prova Comentada</span>
@@ -267,7 +267,7 @@ export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({ course }
 
       {isPcMgPreview ? (
         <>
-          <article className="min-w-0 rounded-3xl border border-slate-200 bg-slate-100 p-4 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+          <article className="syn-card min-w-0 p-4 shadow-xl sm:p-6">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-emerald-300 bg-emerald-100 px-2 py-1 text-[10px] font-bold uppercase leading-tight text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
@@ -316,7 +316,7 @@ export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({ course }
           {reading && <LoteReader lote={reading} onClose={() => setReading(null)} />}
         </>
       ) : (
-        <div className="min-w-0 rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-700 dark:bg-slate-950 sm:p-8">
+        <div className="syn-empty min-w-0 p-6 text-center sm:p-8">
           <BookOpenCheck className="mx-auto mb-3 h-10 w-10 text-slate-400 dark:text-slate-600" />
           <h4 className="text-sm font-bold text-slate-800 dark:text-white">
             Ainda não há prova comentada nesta estação

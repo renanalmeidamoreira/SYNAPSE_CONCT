@@ -487,7 +487,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Search, Filter & Block Action Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-3xl shadow-xl">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 syn-card p-4 shadow-xl">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 max-w-full flex-1 sm:flex-none">
             <Search className="w-4 h-4 text-slate-500 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -612,7 +612,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
 
       {/* Content Display */}
       {filteredMaterials.length === 0 ? (
-        <div className="text-center py-16 bg-slate-100 dark:bg-slate-900/50 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8">
+        <div className="syn-empty text-center px-6 py-14 sm:p-8">
           <BookOpen className="w-12 h-12 text-slate-500 mx-auto mb-3" />
           <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-1">Nenhum material encontrado</h4>
           <p className="text-xs text-slate-600 dark:text-slate-400 max-w-sm mx-auto mb-4">

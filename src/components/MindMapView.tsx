@@ -469,7 +469,7 @@ const MindMapGuide: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const current = GUIDE_STEPS[step];
   const last = step === GUIDE_STEPS.length - 1;
   return (
-    <div className="min-w-0 rounded-2xl border border-indigo-300 bg-white p-4 dark:border-indigo-800 dark:bg-slate-950 sm:p-5">
+    <div className="syn-card min-w-0 p-4 sm:p-5">
       <style>{`
         @keyframes synapse-guide-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
         @keyframes synapse-guide-ring { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.7); } }
@@ -900,7 +900,7 @@ export const MindMapView: React.FC<{
 
   return (
     <div className="min-w-0 space-y-4">
-      <div className="min-w-0 rounded-3xl border border-slate-200 bg-slate-100 p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+      <div className="syn-card min-w-0 p-4 sm:p-6">
         <div className="mb-4 flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-white">
@@ -1227,7 +1227,7 @@ export const MindMapView: React.FC<{
         )}
       </div>
 
-      <div className="min-w-0 rounded-3xl border border-slate-200 bg-slate-100 p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+      <div className="syn-card min-w-0 p-4 sm:p-6">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-800 dark:text-white">Meu mapa</h3>
           <button

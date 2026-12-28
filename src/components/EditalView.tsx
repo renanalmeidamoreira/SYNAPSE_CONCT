@@ -200,7 +200,7 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], 
 
   if (!hasEditalData && !showAiModal) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 px-4 text-center animate-in fade-in duration-300">
+      <div className="syn-empty flex flex-col items-center justify-center px-4 py-16 text-center animate-in fade-in duration-300 sm:py-20">
         <div className="w-16 h-16 bg-slate-100 dark:bg-slate-900 rounded-full flex items-center justify-center mb-4">
           <FileText className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
         </div>
@@ -220,7 +220,7 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], 
   }
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
+    <div className="min-w-0 space-y-6 animate-in fade-in duration-300 sm:space-y-8">
       
       {/* Resumo IA */}
       {course.resumoIA && (

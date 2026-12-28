@@ -229,7 +229,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
   return (
     <div className="space-y-6 animate-in fade-in duration-300 max-w-7xl mx-auto">
       {/* Header Bar & Filter Bar */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-3xl shadow-xl">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 syn-card p-5 sm:p-6 shadow-xl">
         <div>
           <h3 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
             <Layers className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
@@ -347,7 +347,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
 
       {/* Content Rendering */}
       {filteredCards.length === 0 ? (
-        <div className="text-center py-20 bg-slate-100 dark:bg-slate-900/50 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8">
+        <div className="syn-empty text-center px-6 py-14 sm:p-8">
           <Layers className="w-16 h-16 text-slate-400 dark:text-slate-600 mx-auto mb-4" />
           <h4 className="text-lg font-bold text-slate-800 dark:text-slate-800 dark:text-white mb-2">Nenhum card cadastrado</h4>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-sm mx-auto mb-6">

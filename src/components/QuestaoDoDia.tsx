@@ -166,7 +166,7 @@ export const QuestaoDoDia: React.FC<QuestaoDoDiaProps> = ({
   const temComentario = numero >= 1 && numero <= 30;
 
   return (
-    <section className="min-w-0 rounded-3xl border border-indigo-200 bg-white p-4 shadow-xl dark:border-indigo-900/60 dark:bg-slate-900 sm:p-5">
+    <section className="syn-card min-w-0 p-4 shadow-xl sm:p-5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <h3 className="flex min-w-0 items-center gap-2 text-base font-bold text-slate-800 dark:text-white">
           <CalendarCheck2 className="h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" />

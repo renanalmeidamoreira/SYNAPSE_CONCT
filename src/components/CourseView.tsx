@@ -143,7 +143,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </div>
         </div>
         {/* Tab Navigation Menu */}
-        <div className="flex max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 scrollbar-none">
+        <div className="syn-tabbar flex max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 scrollbar-none" role="tablist" aria-label="Abas da estação">
           <button
             onClick={() => setActiveTab('grade')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
