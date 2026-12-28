@@ -1,11 +1,13 @@
 import React from 'react';
 import {
   ArrowRight,
+  Plus,
   BookOpenCheck,
   FileText,
   Layers,
   Network,
   PlaySquare,
+  Search,
   ShieldCheck,
   X,
   Zap,
@@ -191,19 +193,101 @@ export const StationCreationTrail: React.FC<{
 };
 
 /** Contexto de estudo que viaja da matéria/material para a aba de criação. */
+export interface StudySourceMaterial {
+  id: string;
+  title: string;
+  type?: string;
+  url?: string;
+  excerpt?: string;
+}
+
 export interface StudyCreationContext {
   discipline: string;
   materialId?: string;
   materialTitle?: string;
   /** Trecho real do material em texto, quando existe. Nunca inventado. */
   materialExcerpt?: string;
+  /** Um toque na matéria/material: criar e alocar na aba certa. */
+  autoCreate?: boolean;
+  stationTitle?: string;
+  banca?: string;
+  /** Base real da estação para criar sem inventar conteúdo. */
+  sourceMaterials?: StudySourceMaterial[];
 }
+
+export const hasStudyBase = (context: StudyCreationContext) =>
+  Boolean(
+    context.materialExcerpt?.trim() ||
+      context.materialTitle?.trim() ||
+      context.sourceMaterials?.some((m) => m.title.trim())
+  );
+
+/**
+ * Busca pública guiada, sem link de arquivo inventado: a consulta aponta
+ * para domínios oficiais/públicos e o aluno confere a fonte antes de usar.
+ * Não copia material pago ou de terceiro como se fosse do SYNAPSE.
+ */
+export const publicStudySearchUrl = (context: StudyCreationContext) => {
+  const subject = [context.discipline, context.materialTitle].filter(Boolean).join(' ');
+  const station = [context.stationTitle, context.banca].filter(Boolean).join(' ');
+  const query = [
+    subject,
+    station,
+    'filetype:pdf',
+    '(site:planalto.gov.br OR site:gov.br OR site:edu.br OR site:org.br)',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return `https://www.bing.com/search?q=${encodeURIComponent(query)}`;
+};
+
+export const CreationFallback: React.FC<{
+  context: StudyCreationContext;
+  kind: StudyCreationKind;
+  reason: string;
+  onSearchPublic: () => void;
+  onManual: () => void;
+}> = ({ context, kind, reason, onSearchPublic, onManual }) => (
+  <section
+    aria-label="Alternativas para criar sem inventar conteúdo"
+    className="min-w-0 rounded-3xl border border-amber-400/35 bg-amber-500/10 p-4 sm:p-5"
+  >
+    <p className="text-sm font-extrabold text-amber-100">
+      Não deu para criar {kind === 'mapa' ? 'o mapa' : 'os flashcards'} automaticamente
+    </p>
+    <p className="mt-1 text-xs leading-relaxed text-amber-100/80">{reason}</p>
+    <p className="mt-2 text-xs leading-relaxed text-slate-300">
+      Você não fica parado: busque um arquivo público da mesma matéria e confira a
+      fonte antes de usar, ou crie manualmente com o contexto de{' '}
+      <strong className="text-white">{context.materialTitle || context.discipline}</strong>{' '}
+      já preenchido. Material pago ou de terceiro não é copiado como nosso.
+    </p>
+    <div className="mt-3 grid min-w-0 gap-2 sm:grid-cols-2">
+      <button
+        type="button"
+        onClick={onSearchPublic}
+        className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-500 px-3 py-2.5 text-xs font-extrabold text-white"
+      >
+        <Search className="h-4 w-4 shrink-0" />
+        <span className="truncate">Buscar arquivo público da matéria</span>
+      </button>
+      <button
+        type="button"
+        onClick={onManual}
+        className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-2xl border border-cyan-400/40 bg-cyan-500/10 px-3 py-2.5 text-xs font-extrabold text-cyan-100"
+      >
+        <Plus className="h-4 w-4 shrink-0" />
+        <span className="truncate">Criar manualmente guiado</span>
+      </button>
+    </div>
+  </section>
+);
 
 export type StudyCreationKind = 'mapa' | 'flashcards';
 
 /**
  * Ações de criação dentro da matéria/material em estudo (28/12/2026).
- * Um toque leva à aba certa já com o contexto; conferir e salvar lá.
+ * Um toque cria, aloca na aba certa e abre lá para ver e acompanhar.
  */
 export const StudyCreationActions: React.FC<{
   context: StudyCreationContext;
@@ -220,7 +304,7 @@ export const StudyCreationActions: React.FC<{
         title={`Criar mapa mental ${scope}: ${context.materialTitle || context.discipline}`}
       >
         <Network className="h-4 w-4 shrink-0" />
-        <span className="truncate">{compact ? 'Mapa' : `Mapa ${scope}`}</span>
+        <span className="truncate">{compact ? 'Criar mapa' : `Criar mapa ${scope}`}</span>
       </button>
       <button
         type="button"
@@ -229,7 +313,7 @@ export const StudyCreationActions: React.FC<{
         title={`Criar flashcards ${scope}: ${context.materialTitle || context.discipline}`}
       >
         <Layers className="h-4 w-4 shrink-0" />
-        <span className="truncate">{compact ? 'Flashcards' : `Flashcards ${scope}`}</span>
+        <span className="truncate">{compact ? 'Criar flashcards' : `Criar flashcards ${scope}`}</span>
       </button>
     </div>
   );
@@ -250,8 +334,7 @@ export const StudyContextBanner: React.FC<{
     <p className="min-w-0 flex-1">
       <strong>{kind === 'mapa' ? 'Mapa' : 'Flashcards'} de {context.discipline}</strong>
       {context.materialTitle ? <> · material em estudo: <strong>{context.materialTitle}</strong></> : null}
-      . Origem conferida da grade da estação; confira a prévia antes de salvar — nada é
-      inventado a partir do título.
+      . Criado da base real da estação e alocado aqui para ver e acompanhar; confira antes de salvar quando houver prévia.
     </p>
     {onClear && (
       <button

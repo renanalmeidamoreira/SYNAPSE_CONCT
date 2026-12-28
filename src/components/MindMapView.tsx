@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -19,7 +19,7 @@ import {
   PlayCircle,
   BadgeCheck,
 } from 'lucide-react';
-import { CreationOriginNote, StudyContextBanner, type StudyCreationContext } from './StationCreationSystem';
+import { CreationFallback, CreationOriginNote, StudyContextBanner, hasStudyBase, publicStudySearchUrl, type StudyCreationContext } from './StationCreationSystem';
 import type { CourseData, MaterialItem } from '../types';
 import { openCoupledWindow } from '../utils/media';
 import { callGeminiAPI } from '../utils/gemini';
@@ -609,6 +609,9 @@ export const MindMapView: React.FC<{
   const [aiSaved, setAiSaved] = useState<Record<string, boolean>>({});
   const [showGuide, setShowGuide] = useState(false);
   const [showNotebook, setShowNotebook] = useState(false);
+  const [allocatedNotice, setAllocatedNotice] = useState('');
+  const [fallbackReason, setFallbackReason] = useState('');
+  const autoCreatedNonce = useRef(0);
 
   useEffect(() => {
     setCustom(loadCustom(course.id));
@@ -656,9 +659,35 @@ export const MindMapView: React.FC<{
     setOpen((prev) => (prev.has(name) ? new Set<string>() : new Set([name])));
   };
 
-  // Veio da matéria/material em estudo: abre a disciplina certa já no mapa.
+  const openPublicSearch = () => {
+    if (!creationContext) return;
+    onOpenMedia({
+      id: `busca-publica-${Date.now()}`,
+      title: `Buscar arquivo público · ${creationContext.materialTitle || creationContext.discipline}`,
+      type: 'link',
+      provider: 'link',
+      category: creationContext.discipline,
+      url: publicStudySearchUrl(creationContext),
+    });
+  };
+
+  const openGuidedManual = () => {
+    if (creationContext) {
+      setNewLabel(creationContext.materialTitle || creationContext.discipline);
+      setNbDiscipline(creationContext.discipline);
+    }
+    setShowTools(true);
+    requestAnimationFrame(() =>
+      document.getElementById('synapse-my-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    );
+  };
+
+  // Um toque na matéria/material já cria o mapa determinístico, aloca em
+  // Meu mapa e abre nesta aba para ver/acompanhar. Só títulos reais entram.
   useEffect(() => {
     if (!creationContext || creationNonce === 0) return;
+    setAllocatedNotice('');
+    setFallbackReason('');
     const match = nodes.find(
       (n) => n.name.trim().toLowerCase() === creationContext.discipline.trim().toLowerCase()
     );
@@ -672,6 +701,69 @@ export const MindMapView: React.FC<{
         if (branch) setOpenTopics(new Set([`${match.name}::${branch.topic}`]));
       }
     }
+    if (!creationContext.autoCreate || autoCreatedNonce.current === creationNonce) return;
+    autoCreatedNonce.current = creationNonce;
+
+    const sourceItems = match?.items || [];
+    const focusedItem = creationContext.materialId
+      ? sourceItems.find((i) => i.id === creationContext.materialId)
+      : undefined;
+    if (!hasStudyBase(creationContext) || sourceItems.length === 0) {
+      setFallbackReason(
+        'Esta matéria/material ainda não tem base real cadastrada na estação para montar o mapa sem inventar tópico.'
+      );
+      return;
+    }
+
+    const signature = [
+      creationContext.discipline,
+      creationContext.materialId || 'disciplina',
+      sourceItems.map((i) => i.id).join(','),
+    ].join('|');
+    const signatureKey = `synapse_mindmap_allocated_${course.id}`;
+    let signatures: string[] = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem(signatureKey) || '[]');
+      if (Array.isArray(parsed)) signatures = parsed.filter((x) => typeof x === 'string');
+    } catch { /* segue sem assinatura anterior */ }
+    if (signatures.includes(signature)) {
+      setAllocatedNotice(
+        `Mapa de ${creationContext.materialTitle || creationContext.discipline} já estava criado e alocado em Meu mapa nesta aba.`
+      );
+      return;
+    }
+
+    const created: CustomNode[] = [];
+    const addCreated = (label: string, parentId: string | null) => {
+      const node = { id: newId(), label: label.slice(0, 140), parentId };
+      created.push(node);
+      return node.id;
+    };
+    if (focusedItem) {
+      const rootId = addCreated(focusedItem.title, null);
+      const disciplineId = addCreated(`Matéria: ${creationContext.discipline}`, rootId);
+      addCreated(`Tema do título: ${topicOf(focusedItem)}`, disciplineId);
+      addCreated(`Material em estudo: ${focusedItem.title}`, rootId);
+      if (focusedItem.type) addCreated(`Tipo cadastrado: ${focusedItem.type}`, rootId);
+      const related = sourceItems.filter((i) => i.id !== focusedItem.id).slice(0, 12);
+      if (related.length) {
+        const relatedId = addCreated('Outros materiais reais da matéria', rootId);
+        related.forEach((item) => addCreated(item.title, relatedId));
+      }
+    } else {
+      const rootId = addCreated(creationContext.discipline, null);
+      topicBranches(sourceItems).slice(0, 16).forEach((branch) => {
+        const branchId = addCreated(branch.topic, rootId);
+        branch.items.slice(0, 16).forEach((item) => addCreated(item.title, branchId));
+      });
+    }
+    saveCustom([...loadCustom(course.id), ...created]);
+    try {
+      localStorage.setItem(signatureKey, JSON.stringify([...signatures, signature]));
+    } catch { /* mapa salvo; assinatura é só anti-duplicação */ }
+    setAllocatedNotice(
+      `Mapa de ${creationContext.materialTitle || creationContext.discipline} criado da base real e alocado em Meu mapa nesta aba para ver e acompanhar.`
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [creationNonce]);
 
@@ -925,6 +1017,20 @@ export const MindMapView: React.FC<{
     <div className="min-w-0 space-y-4">
       {creationContext && (
         <StudyContextBanner context={creationContext} kind="mapa" onClear={onClearCreationContext} />
+      )}
+      {allocatedNotice && (
+        <p className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs font-bold text-emerald-100" role="status">
+          {allocatedNotice}
+        </p>
+      )}
+      {creationContext && fallbackReason && (
+        <CreationFallback
+          context={creationContext}
+          kind="mapa"
+          reason={fallbackReason}
+          onSearchPublic={openPublicSearch}
+          onManual={openGuidedManual}
+        />
       )}
       <div className="syn-card min-w-0 p-4 sm:p-6">
         <div className="mb-4 flex min-w-0 flex-wrap items-start justify-between gap-3">
@@ -1257,7 +1363,7 @@ export const MindMapView: React.FC<{
         )}
       </div>
 
-      <div className="syn-card min-w-0 p-4 sm:p-6">
+      <div id="synapse-my-map" className="syn-card min-w-0 scroll-mt-24 p-4 sm:p-6">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-800 dark:text-white">Meu mapa</h3>
           <button

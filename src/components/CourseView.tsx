@@ -77,7 +77,32 @@ export const CourseView: React.FC<CourseViewProps> = ({
   const lastRequestNonce = useRef(0);
 
   const openCreation = (kind: StudyCreationKind, context: StudyCreationContext) => {
-    setCreationContext(context);
+    const normalize = (value: string) =>
+      value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const disciplineKey = normalize(context.discipline);
+    const sourceMaterials = (course.materials || [])
+      .filter(
+        (m) =>
+          m.id === context.materialId ||
+          normalize(m.category?.trim() || 'Sem disciplina') === disciplineKey
+      )
+      .sort((a, b) => Number(b.id === context.materialId) - Number(a.id === context.materialId))
+      .slice(0, 60)
+      .map((m) => ({
+        id: m.id,
+        title: m.title,
+        type: m.type,
+        url: m.url,
+        excerpt:
+          m.type === 'text' && m.data?.trim() ? m.data.trim().slice(0, 4000) : undefined,
+      }));
+    setCreationContext({
+      ...context,
+      autoCreate: true,
+      stationTitle: course.title,
+      banca: course.banca,
+      sourceMaterials,
+    });
     setCreationNonce((n) => n + 1);
     setActiveTab(kind);
     requestAnimationFrame(() =>
@@ -377,6 +402,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
           isGuest={isGuest}
           flashcards={flashcards}
           onUpdateFlashcards={onUpdateFlashcards}
+          onOpenMedia={onOpenMedia}
           creationContext={creationContext}
           creationNonce={creationNonce}
           onClearCreationContext={() => setCreationContext(null)}
