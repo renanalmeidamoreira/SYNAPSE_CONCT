@@ -472,3 +472,13 @@ option{background:#0f172a;color:#f8fafc}
 .syn-daily-hit::before{background:linear-gradient(90deg,#059669,#22d3ee)}
 .syn-daily-miss{border-color:rgba(251,113,133,.42)!important}
 .syn-daily-miss::before{background:linear-gradient(90deg,#e11d48,#6366f1)}
+
+
+/* Player/assistente flutuantes (29/12/2026): discretos no cartaz,
+   acima da barra inferior e sem movimento para quem reduz animação. */
+.syn-floating-tools{isolation:isolate}
+.syn-floating-tools button{touch-action:manipulation}
+@media (prefers-reduced-motion:reduce){
+ .syn-floating-tools,.syn-floating-tools *,.syn-floating-tools *::before,.syn-floating-tools *::after{
+  animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}

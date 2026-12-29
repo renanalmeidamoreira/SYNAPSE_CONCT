@@ -46,7 +46,7 @@ import { FloatingStudyCalendar } from './components/FloatingStudyCalendar';
 import { NotebookLMSynapseBridge } from './components/NotebookLMSynapseBridge';
 import { ConnectionsModal } from './components/ConnectionsModal';
 import { ServiceLoginModal } from './components/ServiceLoginModal';
-import { CheckCircle2, AlertTriangle, Info, X, Home, Layers, NotebookPen, Sparkles, Wrench, Headphones, CalendarDays, Bot, Timer, Radar } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Info, X, Home, Layers, NotebookPen, Sparkles, Wrench, Headphones, CalendarDays, Bot, Timer, Radar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ModalShell, btnPrimary, btnGhost } from './components/ui';
 
 export async function fileToBase64(file: File): Promise<string> {
@@ -120,6 +120,28 @@ export default function App() {
   const [serviceLoginInitialTab, setServiceLoginInitialTab] = useState<'music' | 'gemini' | 'llamafile'>('music');
   const [geminiInitialMessage, setGeminiInitialMessage] = useState('');
   const [toolPanel, setToolPanel] = useState<'music' | 'calendar' | 'ai' | 'pomodoro' | null>(null);
+  // Player e assistente flutuantes (29/12/2026): montados uma vez só,
+  // recolhíveis e acima da barra inferior, sem duplicar estado/iframe.
+  const [floatingTool, setFloatingTool] = useState<'music' | 'ai' | null>(null);
+  const [floatingDockCollapsed, setFloatingDockCollapsed] = useState<boolean>(() => {
+    try { return localStorage.getItem('synapse_floating_tools_collapsed') === 'true'; } catch { return false; }
+  });
+  const toggleFloatingTool = useCallback((tool: 'music' | 'ai') => {
+    setFloatingDockCollapsed(false);
+    try { localStorage.setItem('synapse_floating_tools_collapsed', 'false'); } catch {}
+    setFloatingTool((prev) => (prev === tool ? null : tool));
+  }, []);
+  const setFloatingDock = useCallback((collapsed: boolean) => {
+    setFloatingDockCollapsed(collapsed);
+    try { localStorage.setItem('synapse_floating_tools_collapsed', String(collapsed)); } catch {}
+    if (collapsed) setFloatingTool(null);
+  }, []);
+  useEffect(() => {
+    if (!floatingTool) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFloatingTool(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [floatingTool]);
   const [showPomodoroModal, setShowPomodoroModal] = useState(false);
   const [isPomodoroMinimized, setIsPomodoroMinimized] = useState(false);
   const [pomodoroState, setPomodoroState] = useState<{
@@ -885,11 +907,11 @@ export default function App() {
               <div className="mb-5 min-w-0">
                 <p className="text-xs font-bold uppercase tracking-widest text-cyan-300">SYNAPSE Studeis</p>
                 <h1 className="mt-1 text-2xl font-extrabold">Ferramentas</h1>
-                <p className="mt-1 text-sm text-slate-400">Música, agenda, assistente e Pomodoro numa página só, sem cobrir o estudo.</p>
+                <p className="mt-1 text-sm text-slate-400">Player e assistente ficam flutuantes e recolhíveis; agenda e Pomodoro seguem nesta página.</p>
               </div>
             )}
-            {/* Ferramentas em página própria; componentes seguem montados
-                (ocultos fora dela) para música e timer não pararem. */}
+            {/* Ferramentas em página própria. Player/assistente são abertos
+                na camada flutuante global; agenda/Pomodoro ficam aqui. */}
             <section aria-label="Ferramentas de estudo" className={mainPage === 'tools' ? 'syn-tool-panel mb-5 min-w-0 overflow-hidden p-3 sm:p-4' : 'hidden'}>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="mr-1 text-[11px] font-extrabold uppercase tracking-widest text-cyan-300">Ferramentas</span>
@@ -898,18 +920,25 @@ export default function App() {
                   { id: 'calendar' as const, label: 'Agenda', icon: CalendarDays },
                   { id: 'ai' as const, label: 'Assistente IA', icon: Bot },
                   { id: 'pomodoro' as const, label: 'Pomodoro', icon: Timer },
-                ].map(({ id, label, icon: Icon }) => (
-                  <button key={id} type="button" aria-expanded={toolPanel === id}
-                    onClick={() => { setToolPanel(toolPanel === id ? null : id); if (id === 'pomodoro') { setShowPomodoroModal(toolPanel !== id); setIsPomodoroMinimized(false); } }}
-                    className={`inline-flex min-h-11 min-w-0 items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-bold ${toolPanel === id ? 'border-cyan-400/60 bg-indigo-600 text-white' : 'border-indigo-500/30 bg-slate-950/70 text-slate-200 hover:bg-indigo-950'}`}>
+                ].map(({ id, label, icon: Icon }) => {
+                  const isFloating = id === 'music' || id === 'ai';
+                  const expanded = isFloating ? floatingTool === id : toolPanel === id;
+                  return (
+                  <button key={id} type="button" aria-expanded={expanded}
+                    onClick={() => {
+                      if (id === 'music' || id === 'ai') { toggleFloatingTool(id); return; }
+                      setToolPanel(toolPanel === id ? null : id);
+                      if (id === 'pomodoro') { setShowPomodoroModal(toolPanel !== id); setIsPomodoroMinimized(false); }
+                    }}
+                    className={`inline-flex min-h-11 min-w-0 items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-bold ${expanded ? 'border-cyan-400/60 bg-indigo-600 text-white' : 'border-indigo-500/30 bg-slate-950/70 text-slate-200 hover:bg-indigo-950'}`}>
                     <Icon className="h-4 w-4 shrink-0" /><span className="truncate">{label}</span>
                   </button>
-                ))}
+                  );
+                })}
                 {toolPanel && <button type="button" onClick={() => { setToolPanel(null); setShowPomodoroModal(false); }} className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-xs font-bold text-slate-300 hover:bg-indigo-950"><X className="h-4 w-4" /> Fechar</button>}
               </div>
-              <div className={toolPanel === 'music' ? 'mt-4 min-w-0' : 'hidden'}><MusicWidget embedded planLabel={activeCourse ? `Foco do plano: ${activeCourse.title}` : undefined} /></div>
               <div className={toolPanel === 'calendar' ? 'mt-4 min-w-0' : 'hidden'}><FloatingStudyCalendar embedded /></div>
-              <div className={toolPanel === 'ai' ? 'mt-4 min-w-0' : 'hidden'}><FloatingAIAssistant embedded courses={courses} flashcards={flashcards} simulados={simulados} isGuest={isGuest} /></div>
+              <p className="mt-4 text-xs leading-relaxed text-slate-400">Toque em Música &amp; Foco ou Assistente IA para abrir a janela flutuante. Ela recolhe pelo botão lateral e não cobre a barra inferior.</p>
               <div className={toolPanel === 'pomodoro' && showPomodoroModal ? 'mt-4 min-w-0' : 'hidden'}>
                 <PomodoroTimer isMinimized={isPomodoroMinimized} onDailyTimeUpdated={handleDailyTimeUpdated} onClose={() => { setShowPomodoroModal(false); setToolPanel(null); }} onToggleMinimize={() => setIsPomodoroMinimized(!isPomodoroMinimized)} onTimerStateChange={handleTimerStateChange} />
               </div>
@@ -1016,6 +1045,73 @@ export default function App() {
         </main>
       </div>
 
+
+      {/* Player + assistente flutuantes: uma instância só de cada,
+          montadas mesmo recolhidas para música/conversa não reiniciarem. */}
+      <div
+        aria-label="Player e assistente flutuantes"
+        className="syn-floating-tools pointer-events-none fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3 z-50 flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 lg:bottom-5 lg:right-5"
+      >
+        <div
+          className={`${floatingTool ? 'block' : 'hidden'} pointer-events-auto max-h-[calc(100dvh-11rem)] w-[min(400px,calc(100vw-1.5rem))] min-w-0 overflow-y-auto overscroll-contain rounded-[1.75rem] border border-indigo-400/35 bg-slate-950/95 shadow-[0_24px_70px_rgba(0,0,0,.58),0_0_34px_rgba(79,70,229,.24)] backdrop-blur-xl lg:max-h-[calc(100dvh-7.5rem)]`}
+        >
+          <div className={floatingTool === 'music' ? 'min-w-0' : 'hidden'}>
+            <MusicWidget embedded onRequestClose={() => setFloatingTool(null)} planLabel={activeCourse ? `Foco do plano: ${activeCourse.title}` : undefined} />
+          </div>
+          <div className={floatingTool === 'ai' ? 'min-w-0' : 'hidden'}>
+            <FloatingAIAssistant embedded onRequestClose={() => setFloatingTool(null)} courses={courses} flashcards={flashcards} simulados={simulados} isGuest={isGuest} />
+          </div>
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-indigo-400/35 bg-slate-950/88 p-1 shadow-[0_16px_42px_rgba(0,0,0,.5),0_0_24px_rgba(34,211,238,.14)] backdrop-blur-xl">
+          {floatingDockCollapsed ? (
+            <button
+              type="button"
+              onClick={() => setFloatingDock(false)}
+              aria-label="Mostrar player e assistente flutuantes"
+              aria-expanded={false}
+              title="Player e assistente"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-cyan-200 transition-colors hover:bg-indigo-950 focus-visible:outline-2 focus-visible:outline-cyan-300"
+            >
+              <ChevronLeft className="h-5 w-5" />
+              <span className="sr-only">Mostrar player e assistente</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => toggleFloatingTool('music')}
+                aria-label={floatingTool === 'music' ? 'Recolher player de foco' : 'Abrir player de foco'}
+                aria-expanded={floatingTool === 'music'}
+                title="Música & Foco"
+                className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 ${floatingTool === 'music' ? 'bg-indigo-600 text-white shadow-[0_0_20px_rgba(99,102,241,.55)]' : 'text-cyan-200 hover:bg-indigo-950'}`}
+              >
+                <Headphones className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleFloatingTool('ai')}
+                aria-label={floatingTool === 'ai' ? 'Recolher assistente IA' : 'Abrir assistente IA'}
+                aria-expanded={floatingTool === 'ai'}
+                title="Assistente IA"
+                className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 ${floatingTool === 'ai' ? 'bg-indigo-600 text-white shadow-[0_0_20px_rgba(99,102,241,.55)]' : 'text-cyan-200 hover:bg-indigo-950'}`}
+              >
+                <Bot className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setFloatingDock(true)}
+                aria-label="Recolher player e assistente"
+                aria-expanded={true}
+                title="Recolher"
+                className="inline-flex min-h-11 min-w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-indigo-950 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-300"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
 
       {renderBottomNav()}
 

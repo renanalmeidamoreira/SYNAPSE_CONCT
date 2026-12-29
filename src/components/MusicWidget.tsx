@@ -128,7 +128,7 @@ declare global {
   }
 }
 
-export const MusicWidget: React.FC<{ planLabel?: string; embedded?: boolean }> = ({ planLabel, embedded = false }) => {
+export const MusicWidget: React.FC<{ planLabel?: string; embedded?: boolean; onRequestClose?: () => void }> = ({ planLabel, embedded = false, onRequestClose }) => {
   const { theme } = useTheme();
   const { user, role, youtubeAccessToken, authorizeYouTube, disconnectYouTube } = useAuth();
   const isSwat = theme === 'swat';
@@ -550,7 +550,7 @@ export const MusicWidget: React.FC<{ planLabel?: string; embedded?: boolean }> =
                   ? 'bg-cyan-500 text-black shadow-lg shadow-cyan-500/30 font-extrabold'
                   : isPink
                   ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/30 font-extrabold'
-                  : 'bg-gradient-to-r from-indigo-600 to-cyan-600 text-white shadow-lg shadow-indigo-600/30 animate-pulse'
+                  : 'bg-gradient-to-r from-indigo-600 to-cyan-600 text-white shadow-lg shadow-indigo-600/30'
                 : isSwat
                 ? 'text-cyan-200 hover:text-cyan-100'
                 : isPink
@@ -559,7 +559,7 @@ export const MusicWidget: React.FC<{ planLabel?: string; embedded?: boolean }> =
             }`}
             title="Música & Foco de Estudo"
           >
-            <Radio className={`w-3.5 h-3.5 ${isPlaying ? 'animate-spin' : ''}`} />
+            <Radio className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{isPlaying ? 'Tocando Foco' : 'Música & Foco'}</span>
           </button>
         </div>
@@ -605,9 +605,10 @@ export const MusicWidget: React.FC<{ planLabel?: string; embedded?: boolean }> =
               {isMinimized ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
             </button>
             <button
-              onClick={() => setIsOpen(false)}
+              onClick={() => { if (onRequestClose) onRequestClose(); else setIsOpen(false); }}
+              aria-label="Recolher player (música continuará tocando)"
               className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-              title="Fechar janela (música continuará tocando)"
+              title="Recolher janela (música continuará tocando)"
             >
               <X className="w-3.5 h-3.5" />
             </button>

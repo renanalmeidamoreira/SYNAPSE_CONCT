@@ -27,6 +27,7 @@ interface FloatingAIAssistantProps {
    *  real é aplicado no servidor; aqui é só o aviso honesto. */
   isGuest?: boolean;
   embedded?: boolean;
+  onRequestClose?: () => void;
 }
 
 const STORAGE_KEY = 'synapse_chat_history';
@@ -51,6 +52,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
   simulados = [],
   isGuest = false,
   embedded = false,
+  onRequestClose,
 }) => {
   const { theme } = useTheme();
   const isSwat = theme === 'swat';
@@ -89,10 +91,13 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen) {
+    // Na camada flutuante o componente segue montado recolhido: não
+    // roubar foco nem rolar a página enquanto estiver oculto.
+    if (isOpen && inputRef.current?.offsetParent !== null) {
       scrollToBottom();
-      // Focus input
-      setTimeout(() => inputRef.current?.focus(), 150);
+      setTimeout(() => {
+        if (inputRef.current?.offsetParent !== null) inputRef.current?.focus();
+      }, 150);
     }
   }, [isOpen, messages, loading, isStreaming]);
 
@@ -282,7 +287,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
       {isOpen && (
         <div
           id="synapse-chatbot-widget"
-          className={`${embedded ? "w-full max-w-full" : "mb-3 w-[min(400px,calc(100vw-2rem))]"} h-[520px] max-h-[calc(100dvh-7rem)] flex flex-col rounded-3xl border shadow-2xl backdrop-blur-xl animate-in zoom-in-95 origin-bottom-right overflow-hidden transition-all duration-300 ${
+          className={`${embedded ? "w-full max-w-full" : "mb-3 w-[min(400px,calc(100vw-2rem))]"} h-[min(520px,calc(100dvh-12rem))] min-h-[320px] flex flex-col rounded-3xl border shadow-2xl backdrop-blur-xl origin-bottom-right overflow-hidden ${
             isSwat
               ? 'bg-[#060b13]/95 border-cyan-500/30 text-slate-100 shadow-cyan-500/15'
               : isPink
@@ -315,7 +320,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
               <div>
                 <h3 className="text-xs font-black tracking-tight text-white flex items-center gap-1.5">
                   Assistente SYNAPSE
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" title="Online" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" title="Online" />
                 </h3>
                 <p className="text-[10px] text-slate-400">
                   {isGuest
@@ -346,9 +351,10 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
 
               {/* Minimize / Close */}
               <button
-                onClick={() => setIsOpen(false)}
+                onClick={() => { if (onRequestClose) onRequestClose(); else setIsOpen(false); }}
+                aria-label="Recolher assistente"
                 className="p-1.5 hover:text-white hover:bg-slate-800/60 rounded-lg transition-colors cursor-pointer"
-                title="Minimizar Assistente"
+                title="Recolher Assistente"
               >
                 <X className="w-4 h-4" />
               </button>
