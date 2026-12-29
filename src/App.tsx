@@ -921,17 +921,17 @@ export default function App() {
               ))}
             </nav>
             {mainPage === 'tools' && !activeMediaItem && !inAppWebItem && (
-              <div className="mb-5 min-w-0">
+              <div className="syn-tools-hero mb-5 min-w-0">
                 <p className="text-xs font-bold uppercase tracking-widest text-cyan-300">SYNAPSE Studeis</p>
-                <h1 className="mt-1 text-2xl font-extrabold">Ferramentas</h1>
-                <p className="mt-1 text-sm text-slate-400">Player e assistente ficam flutuantes e recolhíveis; agenda e Pomodoro seguem nesta página.</p>
+                <h1 className="mt-1 text-2xl font-extrabold sm:text-3xl">Ferramentas</h1>
+                <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-300">Player e assistente ficam flutuantes e recolhíveis; agenda e Pomodoro seguem nesta página, sem cobrir o conteúdo.</p>
               </div>
             )}
             {/* Ferramentas em página própria. Player/assistente são abertos
                 na camada flutuante global; agenda/Pomodoro ficam aqui. */}
-            <section aria-label="Ferramentas de estudo" className={mainPage === 'tools' ? 'syn-tool-panel mb-5 min-w-0 overflow-hidden p-3 sm:p-4' : 'hidden'}>
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="mr-1 text-[11px] font-extrabold uppercase tracking-widest text-cyan-300">Ferramentas</span>
+            <section aria-label="Ferramentas de estudo" className={mainPage === 'tools' ? 'syn-tool-panel syn-tools mb-5 min-w-0 overflow-hidden p-3 sm:p-4' : 'hidden'}>
+              <div className="syn-tool-actions flex min-w-0 flex-wrap items-center gap-2">
+                <span className="syn-tool-actions-label mr-1 text-[11px] font-extrabold uppercase tracking-widest text-cyan-300">Ferramentas</span>
                 {[
                   { id: 'music' as const, label: 'Música & Foco', icon: Headphones },
                   { id: 'calendar' as const, label: 'Agenda', icon: CalendarDays },
@@ -954,9 +954,9 @@ export default function App() {
                 })}
                 {toolPanel && <button type="button" onClick={() => { setToolPanel(null); setShowPomodoroModal(false); }} className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-xs font-bold text-slate-300 hover:bg-indigo-950"><X className="h-4 w-4" /> Fechar</button>}
               </div>
-              <div className={toolPanel === 'calendar' ? 'mt-4 min-w-0' : 'hidden'}><FloatingStudyCalendar embedded /></div>
+              <div className={toolPanel === 'calendar' ? 'syn-agenda-wrap mt-4 min-w-0' : 'hidden'}><FloatingStudyCalendar embedded /></div>
               <p className="mt-4 text-xs leading-relaxed text-slate-400">Toque em Música &amp; Foco ou Assistente IA para abrir a janela flutuante. Ela recolhe pelo botão lateral e não cobre a barra inferior.</p>
-              <div className={toolPanel === 'pomodoro' && showPomodoroModal ? 'mt-4 min-w-0' : 'hidden'}>
+              <div className={toolPanel === 'pomodoro' && showPomodoroModal ? 'syn-pomodoro mt-4 min-w-0' : 'hidden'}>
                 <PomodoroTimer isMinimized={isPomodoroMinimized} onDailyTimeUpdated={handleDailyTimeUpdated} onClose={() => { setShowPomodoroModal(false); setToolPanel(null); }} onToggleMinimize={() => setIsPomodoroMinimized(!isPomodoroMinimized)} onTimerStateChange={handleTimerStateChange} />
               </div>
             </section>

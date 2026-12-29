@@ -482,3 +482,51 @@ option{background:#0f172a;color:#f8fafc}
  .syn-floating-tools,.syn-floating-tools *,.syn-floating-tools *::before,.syn-floating-tools *::after{
   animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+
+/* ===== Ferramentas/Agenda/Pomodoro/Suporte/Biblioteca (29/12/2026) =====
+   Mesmo cartaz slate índigo-ciano, celular primeiro, sem sobreposição:
+   tudo em fluxo, alvos de toque altos e rolagem só contida. */
+.syn-tools-hero{position:relative;overflow:hidden;border:1px solid rgba(99,102,241,.34);border-radius:1.5rem;padding:1.15rem;background:
+ radial-gradient(560px 300px at 92% -30%,rgba(79,70,229,.45),transparent 64%),
+ radial-gradient(440px 260px at -10% 30%,rgba(8,145,178,.26),transparent 64%),
+ linear-gradient(160deg,rgba(30,27,75,.6),rgba(2,6,23,.92) 62%);box-shadow:0 18px 45px rgba(0,0,0,.38)}
+.syn-tools-hero::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.45;background-image:radial-gradient(rgba(103,232,249,.55) 1px,transparent 1.4px);background-size:54px 54px;mask-image:linear-gradient(180deg,black,transparent 80%)}
+.syn-tools-hero>*{position:relative;z-index:1}
+.syn-tools{position:relative}
+.syn-tools::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#6366f1,#22d3ee)}
+.syn-tool-actions button{min-height:3rem}
+@media (max-width:640px){
+ .syn-tool-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+ .syn-tool-actions-label{grid-column:1/-1;margin:0 0 .15rem}
+ .syn-tool-actions button{justify-content:center;width:100%}
+ .syn-tool-actions button:last-child{grid-column:1/-1}
+}
+/* Agenda incorporada e compacta */
+.syn-agenda>div,.syn-agenda-wrap .syn-agenda>div{border-color:rgba(99,102,241,.34)!important;background:linear-gradient(160deg,rgba(30,27,75,.5),rgba(2,6,23,.92) 60%)!important;box-shadow:0 18px 45px rgba(0,0,0,.38)}
+.syn-agenda input,.syn-agenda select,.syn-agenda textarea{min-height:2.85rem;border-radius:1rem!important}
+.syn-agenda button{min-height:2.75rem}
+.syn-agenda .rdp-root{--rdp-accent-color:#6366f1;--rdp-accent-background-color:rgba(99,102,241,.22);color:#e2e8f0}
+.syn-agenda .rdp-day{border-radius:.8rem}
+.syn-agenda .rdp-day_button{min-height:2.5rem;min-width:2.5rem;border-radius:.8rem}
+.syn-agenda .rdp-day_button:hover{background:rgba(49,46,129,.55)}
+.syn-agenda .rdp-caption_label{color:#fff}
+.syn-agenda .rdp-weekday{color:#67e8f9;font-size:.68rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+/* Pomodoro na página Ferramentas e na aba da estação */
+.syn-pomodoro>div{position:relative;overflow:hidden;border-color:rgba(99,102,241,.36)!important;background:linear-gradient(160deg,rgba(30,27,75,.55),rgba(2,6,23,.94) 62%)!important;box-shadow:0 18px 45px rgba(0,0,0,.4)}
+.syn-pomodoro>div::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#6366f1,#22d3ee)}
+.syn-pomodoro button{min-height:2.75rem}
+.syn-pomodoro input{min-height:2.85rem;border-radius:1rem!important}
+.syn-pomodoro .text-6xl,.syn-pomodoro .md\:text-7xl{text-shadow:0 0 34px rgba(34,211,238,.28)}
+@media (max-width:640px){.syn-pomodoro>div{padding:1.1rem!important}.syn-pomodoro .grid-cols-3{gap:.5rem}}
+/* Suporte e biblioteca-base (valores/Planos fora daqui, sem alteração) */
+.syn-support,.syn-library{position:relative;overflow:hidden;border-color:rgba(99,102,241,.34)!important;background:linear-gradient(160deg,rgba(30,27,75,.52),rgba(2,6,23,.92) 60%)!important;box-shadow:0 18px 45px rgba(0,0,0,.36)}
+.syn-support::before,.syn-library::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#6366f1,#22d3ee)}
+.syn-support input,.syn-support select,.syn-support textarea,.syn-library input,.syn-library select{min-height:2.85rem;border-radius:1rem!important}
+.syn-support textarea{min-height:6rem}
+.syn-support button,.syn-library button{min-height:2.75rem}
+.syn-library-list{max-height:32rem;overflow-y:auto;overscroll-behavior:contain;padding-right:.15rem}
+.syn-library-item{background:rgba(2,6,23,.62)!important;border-color:rgba(99,102,241,.28)!important;transition:transform .18s,border-color .18s}
+.syn-library-item:hover{border-color:rgba(34,211,238,.55)!important;transform:translateY(-1px)}
+.syn-library-item a{display:inline-flex;align-items:center;min-height:2.5rem;border:1px solid rgba(34,211,238,.34);border-radius:999px;padding:.35rem .8rem;color:#a5f3fc!important;background:rgba(8,145,178,.14)}
+.syn-support-library{min-width:0}
+@media (prefers-reduced-motion:reduce){.syn-library-item{transition:none}.syn-library-item:hover{transform:none}}

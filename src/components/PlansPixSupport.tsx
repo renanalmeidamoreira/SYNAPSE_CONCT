@@ -378,9 +378,9 @@ export const PlansPixSupport: React.FC<{
 
       {/* Suporte / comentário do aluno: só cadastrado envia */}
       {mode !== 'plans' && !isGuest && (
-      <div className={cardCls}>
+      <div className={`${cardCls} syn-support`}>
         <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2">
-          <LifeBuoy className="w-5 h-5 text-indigo-500" /> Suporte e comentários
+          <LifeBuoy className="w-5 h-5 text-cyan-300" /> Suporte e comentários
         </h3>
         <p className="text-xs text-slate-600 dark:text-slate-400">
           Dúvida, erro em material ou questão: conte aqui. Atendimento em dias úteis fora do horário de
@@ -419,9 +419,9 @@ export const PlansPixSupport: React.FC<{
 
       {/* Biblioteca-base: catálogo só para cadastrado; edição só super admin */}
       {mode !== 'plans' && !isGuest && (
-      <div className={cardCls}>
+      <div className={`${cardCls} syn-library`}>
         <h3 className="font-bold text-slate-800 dark:text-white flex items-center gap-2">
-          <Library className="w-5 h-5 text-indigo-500" /> Biblioteca-base
+          <Library className="w-5 h-5 text-cyan-300" /> Biblioteca-base
         </h3>
         <p className="text-xs text-slate-600 dark:text-slate-400">
           Catálogo de materiais reaproveitáveis por disciplina, semeado dos materiais reais
@@ -437,9 +437,9 @@ export const PlansPixSupport: React.FC<{
         {libFiltered.length === 0 ? (
           <p className="text-xs text-slate-500">Nenhum material encontrado com esse filtro.</p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="syn-library-list space-y-2">
             {libFiltered.slice(0, 30).map((e) => (
-              <li key={e.id} className="min-w-0 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+              <li key={e.id} className="syn-library-item min-w-0 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
                 <p className="text-sm font-bold text-slate-800 dark:text-white break-words">{e.titulo}</p>
                 <p className="text-[11px] text-slate-500">{e.disciplina}{e.nivel ? ` · ${e.nivel}` : ''} · {e.origemLicenca}</p>
                 <div className="mt-1 flex gap-2">

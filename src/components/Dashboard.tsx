@@ -790,7 +790,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </section>
       )}
 
-      <div className={page === 'stations' ? 'order-8 space-y-3.5 min-w-0' : 'hidden'}>
+      <div className={page === 'stations' ? 'syn-support-library order-8 space-y-3.5 min-w-0' : 'hidden'}>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/60 p-4 md:p-5">
           <p className="min-w-0 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
             Quer usar uma estação, criar a sua ou montar seu plano de estudos?

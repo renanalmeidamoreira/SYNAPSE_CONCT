@@ -434,7 +434,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
       {activeTab === 'taf' && <TafView course={course} />}
 
       {activeTab === 'pomodoro' && (
-        <PomodoroTimer onDailyTimeUpdated={onDailyTimeUpdated} />
+        <div className="syn-pomodoro min-w-0"><PomodoroTimer onDailyTimeUpdated={onDailyTimeUpdated} /></div>
       )}
       </div>
     </div>
