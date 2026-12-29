@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CourseData, MaterialItem, SimuladoItem, Flashcard } from '../types';
 import { EditalView } from './EditalView';
 import { GradeView } from './GradeView';
@@ -13,6 +13,9 @@ import { CadernoView } from './CadernoView';
 import { TafView } from './TafView';
 import { PomodoroTimer } from './PomodoroTimer';
 import { StationTitle, StationBadge, BancaBadge, StationCounters } from './StationTitle';
+import { StationCreationTrail, type StationCreationTab, type StudyCreationContext, type StudyCreationKind } from './StationCreationSystem';
+import { SynapseShield } from './SynapseShield';
+import { countDueFlashcards } from '../utils/flashcardFsrs';
 import {
   ArrowLeft,
   FileText,
@@ -44,6 +47,10 @@ interface CourseViewProps {
   isGuest?: boolean;
   isSuperAdmin?: boolean;
   currentUserId?: string;
+  /** Pedido vindo do material aberto: criar mapa/flashcards com contexto. */
+  creationRequest?: { kind: StudyCreationKind; context: StudyCreationContext; nonce: number } | null;
+  /** Pedido vindo do Início (Revisão do Dia): abrir direto na aba certa. */
+  tabRequest?: { tab: StationCreationTab; nonce: number } | null;
 }
 
 export const CourseView: React.FC<CourseViewProps> = ({
@@ -60,14 +67,67 @@ export const CourseView: React.FC<CourseViewProps> = ({
   isGuest = false,
   isSuperAdmin = false,
   currentUserId,
+  creationRequest = null,
+  tabRequest = null,
 }) => {
   // Editar conteúdo: só autor da estação ou super admin designado.
   // Aluno em estação publicada e visitante na prévia só estudam.
   const canEditContent = !isGuest && (isSuperAdmin || (Boolean(course.authorId) && course.authorId === currentUserId));
   const [globalSearch, setGlobalSearch] = useState('');
-  const [activeTab, setActiveTab] = useState<
-    'edital' | 'grade' | 'provas' | 'prova-comentada' | 'resumo-relampago' | 'mapa' | 'flashcards' | 'caderno' | 'taf' | 'pomodoro'
-  >('edital');
+  const [activeTab, setActiveTab] = useState<StationCreationTab>('edital');
+  const [creationContext, setCreationContext] = useState<StudyCreationContext | null>(null);
+  const [creationNonce, setCreationNonce] = useState(0);
+  const lastRequestNonce = useRef(0);
+  const lastTabNonce = useRef(0);
+
+  const openCreation = (kind: StudyCreationKind, context: StudyCreationContext) => {
+    const normalize = (value: string) =>
+      value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const disciplineKey = normalize(context.discipline);
+    const sourceMaterials = (course.materials || [])
+      .filter(
+        (m) =>
+          m.id === context.materialId ||
+          normalize(m.category?.trim() || 'Sem disciplina') === disciplineKey
+      )
+      .sort((a, b) => Number(b.id === context.materialId) - Number(a.id === context.materialId))
+      .slice(0, 60)
+      .map((m) => ({
+        id: m.id,
+        title: m.title,
+        type: m.type,
+        url: m.url,
+        excerpt:
+          m.type === 'text' && m.data?.trim() ? m.data.trim().slice(0, 4000) : undefined,
+      }));
+    setCreationContext({
+      ...context,
+      autoCreate: true,
+      stationTitle: course.title,
+      banca: course.banca,
+      sourceMaterials,
+    });
+    setCreationNonce((n) => n + 1);
+    setActiveTab(kind);
+    requestAnimationFrame(() =>
+      document.getElementById('course-view')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    );
+  };
+
+  useEffect(() => {
+    if (creationRequest && creationRequest.nonce !== lastRequestNonce.current) {
+      lastRequestNonce.current = creationRequest.nonce;
+      openCreation(creationRequest.kind, creationRequest.context);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creationRequest]);
+
+  useEffect(() => {
+    if (tabRequest && tabRequest.nonce !== lastTabNonce.current) {
+      lastTabNonce.current = tabRequest.nonce;
+      setActiveTab(tabRequest.tab);
+    }
+  }, [tabRequest]);
 
   const handleBack = () => {
     if (typeof (window as any).closeCourse === 'function') {
@@ -80,9 +140,9 @@ export const CourseView: React.FC<CourseViewProps> = ({
   const progressPercent = totalMaterials > 0 ? Math.round((completedMaterials / totalMaterials) * 100) : 0;
 
   return (
-    <div id="course-view" className="w-full min-w-0 max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6">
+    <div id="course-view" className="w-full min-w-0 space-y-6 pb-6">
       {/* Top Navigation & Station Header */}
-      <div className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl min-w-0">
+      <div className="syn-station-hero min-w-0 px-4 pb-5 pt-5 sm:px-6 sm:pt-7 lg:px-8">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 border-b border-slate-200 dark:border-slate-800 pb-4">
           <div className="flex w-full min-w-0 items-start gap-3">
             <button
@@ -94,6 +154,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
               <span>Voltar</span>
             </button>
             <div className="min-w-0 flex-1">
+              <div className="mb-3 flex items-center gap-3"><SynapseShield className="h-12 w-12 shrink-0" /><div className="min-w-0"><p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-cyan-300">Estação · centro de criação</p><p className="text-xs text-slate-400">Organizada pelo edital, sem elemento solto.</p></div></div>
               <BancaBadge banca={course.banca} fallback="Banca Geral" />
               <div className="mt-1.5 flex flex-wrap items-center gap-2">
                 {(course.demoType === 'pcmg-teste' || /pr[ée]via/i.test(course.title)) && (
@@ -124,6 +185,22 @@ export const CourseView: React.FC<CourseViewProps> = ({
         </div>
 
         <StationProgress course={course} simulados={simulados} flashcards={flashcards} />
+      </div>
+
+      <StationCreationTrail
+        disciplines={course.disciplines?.length || new Set((course.materials || []).map((m) => m.category?.trim()).filter(Boolean)).size}
+        materials={totalMaterials}
+        completedMaterials={completedMaterials}
+        questions={simulados.reduce((sum, sim) => sum + (sim.questoes?.length || 0), 0)}
+        simulados={simulados.length}
+        flashcards={flashcards.length}
+        dueFlashcards={countDueFlashcards(flashcards)}
+        hasTaf={Boolean(course.taf?.hasTaf && course.taf.tests.length > 0)}
+        isPreview={course.demoType === 'pcmg-teste' || /pr[ée]via/i.test(course.title)}
+        onSelect={setActiveTab}
+      />
+
+      <div className="px-4 sm:px-6 lg:px-8">
 
                 <div className="mb-4">
           <div className="relative">
@@ -142,8 +219,9 @@ export const CourseView: React.FC<CourseViewProps> = ({
             />
           </div>
         </div>
-        {/* Tab Navigation Menu */}
-        <div className="flex max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 scrollbar-none">
+        {/* Trilha de abas: Base -> Treino -> Criação -> Corpo e foco */}
+        <div className="syn-tabbar flex max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 scrollbar-none" role="tablist" aria-label="Abas da estação">
+          <span className="syn-tab-group-label shrink-0 self-center">Base</span>
           <button
             onClick={() => setActiveTab('grade')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
@@ -168,6 +246,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
             <span>Edital Verticalizado</span>
           </button>
 
+          <span className="syn-tab-group-label shrink-0 self-center">Treino</span>
           <button
             onClick={() => setActiveTab('provas')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
@@ -192,6 +271,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
             <span>Prova Comentada</span>
           </button>
 
+          <span className="syn-tab-group-label shrink-0 self-center">Criação</span>
           <button
             onClick={() => setActiveTab('resumo-relampago')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
@@ -240,6 +320,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
             <span>Caderno de Notas</span>
           </button>
 
+          <span className="syn-tab-group-label shrink-0 self-center">Corpo e foco</span>
           <button
             onClick={() => setActiveTab('taf')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
@@ -266,6 +347,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
         </div>
       </div>
 
+      <div className="space-y-6 px-4 sm:px-6 lg:px-8">
       {/* Questão do Dia: só na prévia PC MG, de onde saem as questões reais. */}
       {(course.demoType === 'pcmg-teste' || course.id.startsWith('estacao-pcmg-teste-')) && (
         <QuestaoDoDia
@@ -285,11 +367,12 @@ export const CourseView: React.FC<CourseViewProps> = ({
           onOpenMedia={onOpenMedia}
           globalSearchQuery={globalSearch}
           onClearGlobalSearch={() => setGlobalSearch('')}
+          onCreateFromStudy={openCreation}
         />
       )}
 
       {activeTab === 'edital' && (
-        <EditalView course={course} simulados={simulados} onUpdateCourse={onUpdateCourse} />
+        <EditalView course={course} simulados={simulados} onUpdateCourse={onUpdateCourse} onCreateFromStudy={openCreation} />
       )}
 
       {activeTab === 'provas' && (
@@ -315,7 +398,17 @@ export const CourseView: React.FC<CourseViewProps> = ({
       )}
 
       {activeTab === 'mapa' && (
-        <MindMapView course={course} onOpenMedia={onOpenMedia} isGuest={isGuest} />
+        <MindMapView
+          course={course}
+          onOpenMedia={onOpenMedia}
+          isGuest={isGuest}
+          creationContext={creationContext}
+          creationNonce={creationNonce}
+          onClearCreationContext={() => setCreationContext(null)}
+          flashcards={flashcards}
+          onUpdateFlashcards={onUpdateFlashcards}
+          onOpenProvaComentada={() => setActiveTab('prova-comentada')}
+        />
       )}
 
       {activeTab === 'flashcards' && (
@@ -323,6 +416,10 @@ export const CourseView: React.FC<CourseViewProps> = ({
           isGuest={isGuest}
           flashcards={flashcards}
           onUpdateFlashcards={onUpdateFlashcards}
+          onOpenMedia={onOpenMedia}
+          creationContext={creationContext}
+          creationNonce={creationNonce}
+          onClearCreationContext={() => setCreationContext(null)}
         />
       )}
 
@@ -339,6 +436,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
       {activeTab === 'pomodoro' && (
         <PomodoroTimer onDailyTimeUpdated={onDailyTimeUpdated} />
       )}
+      </div>
     </div>
   );
 };

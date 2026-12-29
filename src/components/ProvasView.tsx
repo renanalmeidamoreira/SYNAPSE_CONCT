@@ -379,9 +379,9 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
     `${Math.floor(sec / 60)}min ${String(sec % 60).padStart(2, '0')}s`;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
+    <div className="min-w-0 space-y-6 animate-in fade-in duration-300 sm:space-y-8">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-3xl">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 syn-card p-5 sm:p-6">
         <div>
           <h3 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
             <FileCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />

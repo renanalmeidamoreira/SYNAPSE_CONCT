@@ -51,7 +51,7 @@ export const SYNAPSE_PLANS: SynapsePlan[] = [
   {
     id: 'fundador', nome: 'Fundador', valor: 'R$ 19,90', valorNumerico: 19.9,
     detalhe: 'Pagamento único, limite de 5 pessoas. Acesso ilimitado enquanto a plataforma existir.',
-    paraQuem: 'Para os primeiros a acessar: turma inicial de 5 pessoas que testa, estuda de verdade e ajuda a divulgar o SYNAPSE — divulgação como convite, não obrigação.',
+    paraQuem: 'Turma inicial limitada a 5 pessoas, que testa, estuda de verdade e ajuda a divulgar o SYNAPSE — divulgação como convite, não obrigação. Acesso pessoal e intransferível enquanto a plataforma existir.',
     cobre: 'Pagamento único de R$ 19,90 e acesso completo ilimitado enquanto a plataforma existir, sem renovação. Acesso pessoal e intransferível, nas regras do Fundador abaixo.',
     quandoEscolher: 'Escolha se quer ser um dos 5 fundadores, com o privilégio do acesso ilimitado, sabendo que a plataforma ainda ganha os próximos conteúdos.',
     pixLink: 'https://nubank.com.br/cobrar/cpy3d/6b270c1c-b292-4f52-8eba-f642ebb77e56',
@@ -106,6 +106,15 @@ export function planMonthlyEquivalent(plan: SynapsePlan): string | null {
   return `equivale a R$ ${(plan.valorNumerico / plan.meses).toFixed(2).replace('.', ',')} por mês`;
 }
 
+export const FOUNDER_QUOTA_LIMIT = 5;
+
+export interface FounderQuotaConfig {
+  /** Vagas fundadoras confirmadas manualmente por Renan (0 a 5). */
+  occupied?: number;
+  /** Encerramento manual da cota, mesmo antes de marcar todas as vagas. */
+  closed?: boolean;
+}
+
 export interface PixConfig {
   /** Chave Pix de recebimento, configurada pelo super admin (nunca no código). */
   chavePix?: string;
@@ -119,6 +128,7 @@ export interface PixConfig {
   recebedor?: string;
   /** E-mail de suporte configurado pelo super admin. */
   supportEmail?: string;
+  founderQuota?: FounderQuotaConfig;
 }
 
 export const PIX_RECEBEDOR = 'Renan de Almeida Moreira';
@@ -215,6 +225,12 @@ export function savePixConfig(cfg: PixConfig): PixConfig {
   localStorage.setItem(PIX_KEY, JSON.stringify(cfg));
   return cfg;
 }
+export function founderQuotaState(cfg: PixConfig) {
+  const occupied = Math.min(FOUNDER_QUOTA_LIMIT, Math.max(0, Math.floor(cfg.founderQuota?.occupied || 0)));
+  const closed = Boolean(cfg.founderQuota?.closed) || occupied >= FOUNDER_QUOTA_LIMIT;
+  return { occupied, remaining: FOUNDER_QUOTA_LIMIT - occupied, closed };
+}
+
 export const pixConfigured = (cfg: PixConfig) =>
   Boolean(cfg.qrImageDataUrl || cfg.copiaECola || (cfg.chavePix && cfg.recebedor && cfg.cidadeRecebedor));
 

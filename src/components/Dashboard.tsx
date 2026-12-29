@@ -50,6 +50,9 @@ import { dedupeStations, isProtectedPreview } from '../utils/stationDedupe';
 import { GuidedTour } from './GuidedTour';
 import { PlansPixSupport } from './PlansPixSupport';
 import { QuestaoDoDia } from './QuestaoDoDia';
+import { RevisaoDoDia } from './RevisaoDoDia';
+import type { StationCreationTab } from './StationCreationSystem';
+import { PosterDashboardHero } from './PosterDashboardHero';
 import { StationTitle, StationBadge, BancaBadge, StationCounters, stationQuestionCount } from './StationTitle';
 import {
   buildEditalExtractionPrompt,
@@ -62,6 +65,7 @@ interface DashboardProps {
   /** Painel Geral primeiro para visitante e aluno; catálogo depois (decisão de Renan em 12/12/2026). */
   isGuest?: boolean;
   catalogSlot?: React.ReactNode;
+  page?: 'home' | 'stations' | 'radar' | 'tools';
   onOpenCourse: (id: string) => void;
   onDeleteCourse: (id: string) => void;
   onCreateCourse: (title: string, banca: string, vagas: string, extraData?: Partial<CourseData>) => void;
@@ -71,12 +75,16 @@ interface DashboardProps {
   currentUserEmail?: string;
   isSuperAdmin?: boolean;
   onOpenPlans?: () => void;
+  onCloseRadar?: () => void;
+  onOpenCourseTab?: (courseId: string, tab: StationCreationTab) => void;
+  onOpenPreviewTab?: (tab: StationCreationTab) => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
   courses,
   isGuest = false,
   catalogSlot,
+  page = 'home',
   onOpenCourse,
   onDeleteCourse,
   onCreateCourse,
@@ -86,6 +94,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
   currentUserEmail,
   isSuperAdmin = false,
   onOpenPlans,
+  onCloseRadar,
+  onOpenCourseTab,
+  onOpenPreviewTab,
 }) => {
 
   const [showNewModal, setShowNewModal] = useState(false);
@@ -331,8 +342,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
 
   return (
-    <div id="dashboard" className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6">
-      {showConcursos ? (
+    <div id="dashboard" className={page === 'home' ? 'w-full min-w-0 max-w-none overflow-x-clip px-0 py-0' : 'w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6'}>
+      {page === 'radar' ? (
         <ConcursosSearch
           initialStatusFilter={searchInitialStatus}
           initialBancaFilter={searchInitialBanca}
@@ -342,6 +353,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             setSearchInitialStatus('todos');
             setSearchInitialBanca('Todas');
             setSearchInitialEstado('TODOS');
+            onCloseRadar?.();
           }}
           onImportEdital={(url, concurso?: ConcursoResult) => {
             setShowConcursos(false);
@@ -363,25 +375,42 @@ export const Dashboard: React.FC<DashboardProps> = ({
         />
       ) : (
         <div className="flex flex-col gap-6">
-          {/* Continuar estudando: primeira coisa para o aluno cadastrado */}
-          {!isGuest && continueCourse && (
-            <section className="order-1 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 md:p-6">
-              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Continuar estudando</p>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-                <StationTitle title={continueCourse.title} size="lg" />
-                <button onClick={() => onOpenCourse(continueCourse.id)} className={btnPrimary}>
-                  Continuar <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                {continueCourse.materials?.filter((m) => m.completed).length || 0} de{' '}
-                {continueCourse.materials?.length || 0} materiais concluídos
-              </p>
-            </section>
+          {page === 'stations' && (
+            <div className="order-0 min-w-0">
+              <p className="text-xs font-bold uppercase tracking-widest text-cyan-300">SYNAPSE Studeis</p>
+              <h1 className="mt-1 text-2xl font-extrabold text-white">Estações</h1>
+              <p className="mt-1 text-sm text-slate-400">Catálogo, prévia PC MG e suas estações numa página só.</p>
+            </div>
           )}
+          {/* Painel com a cara do cartaz (protótipo visual): saudação,
+              anel e barras com progresso real; Continuar segue aqui. */}
+          <div className={page === 'home' ? 'order-1 w-full min-w-0' : 'hidden'}>
+            <PosterDashboardHero
+              courses={visibleCourses}
+              continueCourse={continueCourse}
+              isGuest={isGuest}
+              onOpenCourse={onOpenCourse}
+              onOpenPreview={() => onLoadUnifiedModel && onLoadUnifiedModel('pcmg-teste')}
+            />
+          </div>
+
+          {/* Revisão do Dia: fila curta real no Início (28/12/2026). */}
+          <div className={page === 'home' ? 'order-2 mx-auto w-full min-w-0 max-w-7xl px-4 pt-6 sm:px-6 lg:px-8 xl:px-10' : 'hidden'}>
+            <RevisaoDoDia
+              courses={visibleCourses}
+              continueCourse={continueCourse}
+              isGuest={isGuest}
+              onOpenCourseTab={(id, tab) => (onOpenCourseTab ? onOpenCourseTab(id, tab) : onOpenCourse(id))}
+              onOpenPreviewTab={(tab) =>
+                onOpenPreviewTab
+                  ? onOpenPreviewTab(tab)
+                  : onLoadUnifiedModel && onLoadUnifiedModel('pcmg-teste')
+              }
+            />
+          </div>
 
           {/* Questão do Dia: treino diário leve logo no Painel Geral (22/12/2026). */}
-          <div className="order-2">
+          <div className={page === 'home' ? 'order-3 mx-auto w-full min-w-0 max-w-7xl px-4 pt-6 sm:px-6 lg:px-8 xl:px-10' : 'hidden'} id="questao-do-dia">
             <QuestaoDoDia
               isGuest={isGuest}
               comentadaLabel="Abrir comentário na estação prévia"
@@ -395,10 +424,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           {/* Catálogo depois do Painel Geral, também para o visitante (12/12/2026).
               Visitante: agenda de hoje, estação prévia aberta e Minhas Estações vêm antes. */}
-          {catalogSlot && <div className={isGuest ? 'order-5' : 'order-4'}>{catalogSlot}</div>}
+          {catalogSlot && <div className={page === 'stations' ? 'order-4' : 'hidden'}>{catalogSlot}</div>}
 
           {/* Welcome & Stats Banner (Radar) */}
-      <div className="order-6 relative overflow-hidden rounded-3xl bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 md:p-6 space-y-4">
+      <div className={`${'hidden'} relative overflow-hidden rounded-3xl bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 md:p-6 space-y-4`}>
         <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="max-w-2xl">
             <h1 className="text-xl md:text-2xl font-extrabold text-white tracking-tight font-display mb-1">
@@ -465,7 +494,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       {/* Estação prévia PC MG: aberta ao visitante logo após a agenda;
           base no edital anterior 04/2024 até o novo edital sair. */}
-      <div className={isGuest ? 'order-2' : 'order-5'}>
+      <div className={page === 'stations' ? 'order-5' : 'hidden'}>
         <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
@@ -511,7 +540,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
 
       {/* Ferramentas: um caminho por ação (Radar fica só no banner acima) */}
-      <div className="order-7 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+      <div className={page === 'tools' ? 'order-7 grid grid-cols-1 md:grid-cols-2 gap-3.5' : 'hidden'}>
         {/* Tutor IA Gemini */}
         <div className="bg-slate-50/90 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between space-y-3">
           <div className="flex items-start gap-3">
@@ -562,7 +591,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </div>
 
       {/* Study Agenda Compact Widget */}
-      <div className={isGuest ? 'order-1' : 'order-2'}>
+      <div className={page === 'home' ? 'order-4 mx-auto w-full min-w-0 max-w-7xl px-4 pb-6 pt-6 sm:px-6 lg:px-8 xl:px-10' : 'hidden'}>
         <StudyAgendaCompactWidget
           onOpenFullCalendar={() => window.dispatchEvent(new CustomEvent('open-floating-calendar'))}
           planTitle={continueCourse ? continueCourse.title : undefined}
@@ -588,7 +617,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </div>
 
       {/* Minhas Estações */}
-      <section className="order-3">
+      <section className={page === 'stations' ? 'order-3' : 'hidden'}>
       <div className="mb-6 flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
@@ -639,7 +668,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             return (
               <div
                 key={course.id}
-                className="group relative flex min-w-0 max-w-full flex-col justify-between overflow-hidden rounded-3xl border border-slate-200 bg-slate-100 p-4 transition-all duration-300 hover:border-indigo-500/50 hover:shadow-xl hover:shadow-indigo-500/10 dark:border-slate-800 dark:bg-slate-900/90 sm:p-6"
+                className="group relative flex min-w-0 max-w-full flex-col justify-between overflow-hidden rounded-3xl border border-indigo-500/25 bg-slate-950 p-4 text-slate-100 transition-all duration-300 hover:border-cyan-400/50 hover:shadow-xl hover:shadow-indigo-500/20 sm:p-6"
               >
                 <div>
                   {/* Top Badges: selo da banca horizontal em largura total */}
@@ -731,7 +760,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       </section>
 
-      {isSuperAdmin && (
+      {isSuperAdmin && page === 'stations' && (
         <section className="order-7 rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/60 p-4 md:p-5 space-y-3 min-w-0">
           <h3 className="font-bold text-slate-800 dark:text-white">Fila de solicitações de estação (super admin)</h3>
           {queueFeedback && <p className="text-xs text-slate-600 dark:text-slate-400">{queueFeedback}</p>}
@@ -761,7 +790,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </section>
       )}
 
-      <div className="order-8 space-y-3.5 min-w-0">
+      <div className={page === 'stations' ? 'order-8 space-y-3.5 min-w-0' : 'hidden'}>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/60 p-4 md:p-5">
           <p className="min-w-0 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
             Quer usar uma estação, criar a sua ou montar seu plano de estudos?

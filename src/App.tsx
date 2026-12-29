@@ -34,6 +34,8 @@ import {
   submitStationForApproval,
 } from './utils/stations';
 import { CourseView } from './components/CourseView';
+import type { StationCreationTab, StudyCreationContext, StudyCreationKind } from './components/StationCreationSystem';
+import { CreationOriginNote } from './components/StationCreationSystem';
 import { GeminiAssistantModal } from './components/GeminiAssistantModal';
 import { GoogleWorkspaceModal } from './components/GoogleWorkspaceModal';
 import { Sidebar } from './components/Sidebar';
@@ -44,8 +46,9 @@ import { FloatingStudyCalendar } from './components/FloatingStudyCalendar';
 import { NotebookLMSynapseBridge } from './components/NotebookLMSynapseBridge';
 import { ConnectionsModal } from './components/ConnectionsModal';
 import { ServiceLoginModal } from './components/ServiceLoginModal';
-import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, Info, X, Home, Layers, NotebookPen, Sparkles, Wrench, Headphones, CalendarDays, Bot, Timer, Radar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ModalShell, btnPrimary, btnGhost } from './components/ui';
+import { lerMemoriaQuestaoDoDia, QUESTAO_EVENT } from './utils/questaoDoDiaMemory';
 
 export async function fileToBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -62,6 +65,8 @@ interface ToastMessage {
   text: string;
   type: 'success' | 'warning' | 'info';
 }
+
+type MainPage = 'home' | 'stations' | 'preview' | 'radar' | 'tools' | 'plans';
 
 export default function App() {
   const { user, isSuperAdmin, role, loginWithGoogle } = useAuth();
@@ -91,7 +96,17 @@ export default function App() {
 
   // Media Panel & In-App Web Browser
   const [activeMediaItem, setActiveMediaItem] = useState<MaterialItem | null>(null);
+  const [creationRequest, setCreationRequest] = useState<{
+    kind: StudyCreationKind;
+    context: StudyCreationContext;
+    nonce: number;
+  } | null>(null);
   const [inAppWebItem, setInAppWebItem] = useState<{ url: string; title?: string } | null>(null);
+  // Revisão do Dia: abrir a estação já na aba certa (flashcards/resumo/grade).
+  const [stationTabRequest, setStationTabRequest] = useState<{
+    tab: StationCreationTab;
+    nonce: number;
+  } | null>(null);
 
   // Modals & Floating Pomodoro
   const [showNewCourseModal, setShowNewCourseModal] = useState(false);
@@ -105,6 +120,45 @@ export default function App() {
   const [showServiceLoginModal, setShowServiceLoginModal] = useState(false);
   const [serviceLoginInitialTab, setServiceLoginInitialTab] = useState<'music' | 'gemini' | 'llamafile'>('music');
   const [geminiInitialMessage, setGeminiInitialMessage] = useState('');
+  const [toolPanel, setToolPanel] = useState<'music' | 'calendar' | 'ai' | 'pomodoro' | null>(null);
+  // Player e assistente flutuantes (29/12/2026): montados uma vez só,
+  // recolhíveis e acima da barra inferior, sem duplicar estado/iframe.
+  const [floatingTool, setFloatingTool] = useState<'music' | 'ai' | null>(null);
+  const [floatingDockCollapsed, setFloatingDockCollapsed] = useState<boolean>(() => {
+    try { return localStorage.getItem('synapse_floating_tools_collapsed') === 'true'; } catch { return false; }
+  });
+  const toggleFloatingTool = useCallback((tool: 'music' | 'ai') => {
+    setFloatingDockCollapsed(false);
+    try { localStorage.setItem('synapse_floating_tools_collapsed', 'false'); } catch {}
+    setFloatingTool((prev) => (prev === tool ? null : tool));
+  }, []);
+  const setFloatingDock = useCallback((collapsed: boolean) => {
+    setFloatingDockCollapsed(collapsed);
+    try { localStorage.setItem('synapse_floating_tools_collapsed', String(collapsed)); } catch {}
+    if (collapsed) setFloatingTool(null);
+  }, []);
+  useEffect(() => {
+    if (!floatingTool) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFloatingTool(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [floatingTool]);
+  // Assistente guarda a Questão do Dia: selo discreto no dock quando
+  // pendente, sem pop-up e sem notificação fora do app.
+  const [questaoDiaPendente, setQuestaoDiaPendente] = useState<boolean>(() => {
+    try { return lerMemoriaQuestaoDoDia().pendenteHoje; } catch { return false; }
+  });
+  useEffect(() => {
+    const refresh = () => {
+      try { setQuestaoDiaPendente(lerMemoriaQuestaoDoDia().pendenteHoje); } catch {}
+    };
+    window.addEventListener(QUESTAO_EVENT, refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener(QUESTAO_EVENT, refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
   const [showPomodoroModal, setShowPomodoroModal] = useState(false);
   const [isPomodoroMinimized, setIsPomodoroMinimized] = useState(false);
   const [pomodoroState, setPomodoroState] = useState<{
@@ -170,10 +224,12 @@ export default function App() {
   // Valores num lugar só (28/12/2026): tela Planos, aberta por interesse
   // (estação, criar/solicitar estação, plano de estudos) ou botão discreto.
   const [showPlans, setShowPlans] = useState(false);
+  const [mainPage, setMainPage] = useState<MainPage>('home');
   const [plansNotice, setPlansNotice] = useState('');
   const openPlans = useCallback((notice = '') => {
     enterPlatform();
     setPlansNotice(notice);
+    setMainPage('plans');
     setShowPlans(true);
   }, [enterPlatform]);
 
@@ -187,6 +243,15 @@ export default function App() {
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const savedScrollRef = useRef<{ main: number; window: number } | null>(null);
 
+  // Cada item da barra abre a própria página no topo (28/12/2026):
+  // trocar de página não mantém a rolagem da anterior.
+  useEffect(() => {
+    requestAnimationFrame(() => {
+      if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    });
+  }, [mainPage, showPlans, activeCourseId]);
+
   const captureMainScroll = useCallback(() => {
     savedScrollRef.current = {
       main: mainScrollRef.current?.scrollTop ?? 0,
@@ -198,6 +263,21 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     });
   }, []);
+
+  // Do material aberto para a aba de criação, com contexto da matéria.
+  const handleCreateFromMedia = useCallback(
+    (kind: StudyCreationKind, context: StudyCreationContext) => {
+      setActiveMediaItem(null);
+      setInAppWebItem(null);
+      savedScrollRef.current = null;
+      setCreationRequest({ kind, context, nonce: Date.now() });
+      requestAnimationFrame(() => {
+        if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      });
+    },
+    []
+  );
 
   const handleBackFromSource = useCallback(() => {
     setActiveMediaItem(null);
@@ -263,12 +343,15 @@ export default function App() {
     window.addEventListener('open-connections-modal', handleOpenConnections);
     window.addEventListener('open-service-login', handleOpenServiceLogin);
     window.addEventListener('open-inapp-web', handleOpenInAppWeb);
+    const handleOpenToolsCalendar = () => { setShowPlans(false); setMainPage('tools'); setToolPanel('calendar'); };
+    window.addEventListener('open-floating-calendar', handleOpenToolsCalendar);
 
     return () => {
       window.removeEventListener('open-gemini-chat', handleOpenGemini);
       window.removeEventListener('open-connections-modal', handleOpenConnections);
       window.removeEventListener('open-service-login', handleOpenServiceLogin);
       window.removeEventListener('open-inapp-web', handleOpenInAppWeb);
+      window.removeEventListener('open-floating-calendar', handleOpenToolsCalendar);
     };
   }, [captureMainScroll]);
 
@@ -384,12 +467,15 @@ export default function App() {
     setInAppWebItem(null);
     // Trocar de estação pela barra lateral não é "voltar": sem restaurar rolagem.
     savedScrollRef.current = null;
+    setShowPlans(false);
+    setMainPage(isDemoCourse(getCourse(id)) ? 'preview' : 'stations');
     setActiveCourseId(id);
     setActiveCourseIdState(id);
   }, [user]);
 
   // Close Station handler (closeCourse)
   const handleCloseCourse = useCallback(() => {
+    setMainPage((prev) => (prev === 'preview' ? 'stations' : prev));
     setActiveCourseId(null);
     setActiveCourseIdState(null);
     setActiveCourse(null);
@@ -397,6 +483,15 @@ export default function App() {
     setInAppWebItem(null);
     savedScrollRef.current = null;
   }, []);
+
+  const navigateMainPage = useCallback((page: MainPage) => {
+    enterPlatform();
+    if (page === 'plans') { openPlans(); return; }
+    setShowPlans(false);
+    if (page === 'home' || page === 'stations' || page === 'radar') handleCloseCourse();
+    setMainPage(page);
+    setIsMobileSidebarOpen(false);
+  }, [enterPlatform, openPlans, handleCloseCourse]);
 
   // Delete Station handler (deleteCourse)
   const handleDeleteCourse = useCallback(
@@ -637,6 +732,16 @@ export default function App() {
     );
   };
 
+  const handleOpenCourseTab = (courseId: string, tab: StationCreationTab) => {
+    setStationTabRequest({ tab, nonce: Date.now() });
+    handleSelectCourse(courseId);
+  };
+
+  const handleOpenPreviewTab = (tab: StationCreationTab) => {
+    setStationTabRequest({ tab, nonce: Date.now() });
+    handleLoadUnifiedModel('pcmg-teste');
+  };
+
   const handleSubmitGlobalNewCourse = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCourseTitle.trim()) return;
@@ -646,6 +751,30 @@ export default function App() {
     setNewCourseVagas('');
     setShowNewCourseModal(false);
   };
+
+
+  const mainNavItems = [
+    { page: 'home' as MainPage, label: 'Início', aria: 'Início', icon: Home, action: () => navigateMainPage('home'), active: !showPlans && mainPage === 'home' && !activeCourseId },
+    { page: 'stations' as MainPage, label: 'Estações', aria: 'Estações', icon: Layers, action: () => navigateMainPage('stations'), active: !showPlans && ((mainPage === 'stations' && !activeCourseId) || Boolean(activeCourse && activeCourse.demoType !== 'pcmg-teste')) },
+    { page: 'preview' as MainPage, label: 'Prévia', aria: 'Prévia PC MG', icon: NotebookPen, action: () => { setShowPlans(false); handleLoadUnifiedModel('pcmg-teste'); }, active: !showPlans && mainPage === 'preview' && Boolean(activeCourse?.demoType === 'pcmg-teste') },
+    { page: 'radar' as MainPage, label: 'Radar', aria: 'Radar de Concursos', icon: Radar, action: () => navigateMainPage('radar'), active: !showPlans && mainPage === 'radar' },
+    { page: 'tools' as MainPage, label: 'Ferramentas', aria: 'Ferramentas', icon: Wrench, action: () => navigateMainPage('tools'), active: !showPlans && mainPage === 'tools' },
+    { page: 'plans' as MainPage, label: 'Planos', aria: 'Planos', icon: Sparkles, action: () => openPlans(), active: showPlans || mainPage === 'plans' },
+  ];
+  const renderBottomNav = () => (
+    <nav aria-label="Navegação principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-indigo-500/25 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <div className="mx-auto grid max-w-xl grid-cols-6">
+        {mainNavItems.map(({ page, label, aria, icon: Icon, action, active }) => (
+          <button key={page} type="button" aria-label={aria} aria-current={active ? 'page' : undefined} onClick={action}
+            className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[10px] font-bold ${active ? 'text-cyan-300' : 'text-slate-400'}`}>
+            {active && <span className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-cyan-300" />}
+            <Icon className="h-5 w-5 shrink-0" />
+            <span className="max-w-full truncate">{label}</span>
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
 
   const showPresentation =
     isGuest && authWaitDone && !enteredPlatform && !activeCourseId;
@@ -667,10 +796,10 @@ export default function App() {
 
   if (showPlans) {
     return (
-      <div className="min-h-dvh w-full min-w-0 max-w-full overflow-x-hidden bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100">
-        <main className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-16 pt-8 sm:px-6">
-          <button onClick={() => setShowPlans(false)} className={`${btnGhost} mb-4`}>← Voltar</button>
-          <p className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">SYNAPSE · Produção inicial</p>
+      <div className="min-h-dvh w-full min-w-0 max-w-full overflow-x-hidden bg-slate-950 text-slate-100">
+        <main className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-28 pt-8 sm:px-6 lg:pb-16">
+          <button onClick={() => navigateMainPage('home')} className={`${btnGhost} mb-4`}>← Voltar ao Início</button>
+          <p className="text-xs font-bold uppercase tracking-widest text-cyan-300">SYNAPSE Studeis · Produção inicial</p>
           <h1 className="mt-2 break-words text-3xl font-extrabold leading-tight">Planos</h1>
           <p className="mt-3 break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             Acesso autorizado para apresentação e uso dos fundadores. A prévia PC MG continua
@@ -694,18 +823,19 @@ export default function App() {
             <PlansPixSupport mode="plans" isSuperAdmin={isSuperAdmin} isGuest={isGuest} currentUserId={user?.uid} currentUserEmail={user?.email || undefined} />
           </div>
         </main>
+        {renderBottomNav()}
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans flex flex-col antialiased selection:bg-indigo-500 selection:text-slate-800 dark:text-white">
+    <div className="min-h-dvh bg-slate-950 text-slate-100 font-sans flex flex-col antialiased">
       {/* Toast Notification Container */}
-      <div className="fixed top-4 right-4 z-50 space-y-2 pointer-events-none max-w-sm w-full">
+      <div className="mx-auto w-full max-w-7xl space-y-2 px-4 pt-3 sm:px-6 lg:px-8" aria-live="polite">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto p-4 rounded-2xl border shadow-xl flex items-center justify-between gap-3 text-xs font-bold animate-in slide-in-from-top-2 duration-200 ${
+            className={`p-4 rounded-2xl border shadow-xl flex items-center justify-between gap-3 text-xs font-bold animate-in slide-in-from-top-2 duration-200 ${
               t.type === 'success'
                 ? 'bg-slate-100 dark:bg-slate-900 border-emerald-500/60 text-emerald-200'
                 : t.type === 'warning'
@@ -729,9 +859,6 @@ export default function App() {
         ))}
       </div>
 
-      {/* Floating Music Widget (Top Left) */}
-      <MusicWidget planLabel={activeCourse ? `Foco do plano: ${activeCourse.title}` : undefined} />
-
       {/* Main Header Bar */}
       <Header
         courses={courses}
@@ -745,6 +872,9 @@ export default function App() {
         isMobileSidebarOpen={isMobileSidebarOpen}
         onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
         onOpenPomodoro={() => {
+          setShowPlans(false);
+          setMainPage('tools');
+          setToolPanel('pomodoro');
           setShowPomodoroModal(true);
           setIsPomodoroMinimized(false);
         }}
@@ -765,7 +895,7 @@ export default function App() {
           activeCourse={activeCourse}
           onSelectCourse={(id) => {
             if (id === null) {
-              handleCloseCourse();
+              navigateMainPage('home');
             } else {
               handleSelectCourse(id);
             }
@@ -779,8 +909,57 @@ export default function App() {
         />
 
         {/* Main Body */}
-        <main ref={mainScrollRef} className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 xl:px-10 pt-4 pb-24">
-          <div className="max-w-7xl mx-auto w-full">
+        <main ref={mainScrollRef} className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden pb-28 lg:pb-10 ${mainPage === 'home' && !activeCourseId && !activeMediaItem && !inAppWebItem ? 'px-0 pt-0' : 'px-4 sm:px-6 lg:px-8 xl:px-10 pt-4'}`}>
+          <div className={mainPage === 'home' && !activeCourseId ? 'w-full min-w-0 max-w-none' : 'max-w-7xl mx-auto w-full'}>
+            {/* Mesmas páginas no desktop, em fluxo; no celular quem manda é a barra inferior. */}
+            <nav aria-label="Páginas principais" className={`mb-5 hidden min-w-0 flex-wrap gap-2 lg:flex ${mainPage === 'home' && !activeCourseId ? 'mx-auto max-w-7xl px-8 pt-4 xl:px-10' : ''}`}>
+              {mainNavItems.map(({ page, label, aria, icon: Icon, action, active }) => (
+                <button key={page} type="button" aria-label={aria} aria-current={active ? 'page' : undefined} onClick={action}
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-2xl border px-4 py-2 text-xs font-bold ${active ? 'border-cyan-400/60 bg-indigo-600 text-white' : 'border-indigo-500/30 bg-slate-950/70 text-slate-300 hover:bg-indigo-950'}`}>
+                  <Icon className="h-4 w-4" /> {aria}
+                </button>
+              ))}
+            </nav>
+            {mainPage === 'tools' && !activeMediaItem && !inAppWebItem && (
+              <div className="mb-5 min-w-0">
+                <p className="text-xs font-bold uppercase tracking-widest text-cyan-300">SYNAPSE Studeis</p>
+                <h1 className="mt-1 text-2xl font-extrabold">Ferramentas</h1>
+                <p className="mt-1 text-sm text-slate-400">Player e assistente ficam flutuantes e recolhíveis; agenda e Pomodoro seguem nesta página.</p>
+              </div>
+            )}
+            {/* Ferramentas em página própria. Player/assistente são abertos
+                na camada flutuante global; agenda/Pomodoro ficam aqui. */}
+            <section aria-label="Ferramentas de estudo" className={mainPage === 'tools' ? 'syn-tool-panel mb-5 min-w-0 overflow-hidden p-3 sm:p-4' : 'hidden'}>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="mr-1 text-[11px] font-extrabold uppercase tracking-widest text-cyan-300">Ferramentas</span>
+                {[
+                  { id: 'music' as const, label: 'Música & Foco', icon: Headphones },
+                  { id: 'calendar' as const, label: 'Agenda', icon: CalendarDays },
+                  { id: 'ai' as const, label: 'Assistente IA', icon: Bot },
+                  { id: 'pomodoro' as const, label: 'Pomodoro', icon: Timer },
+                ].map(({ id, label, icon: Icon }) => {
+                  const isFloating = id === 'music' || id === 'ai';
+                  const expanded = isFloating ? floatingTool === id : toolPanel === id;
+                  return (
+                  <button key={id} type="button" aria-expanded={expanded}
+                    onClick={() => {
+                      if (id === 'music' || id === 'ai') { toggleFloatingTool(id); return; }
+                      setToolPanel(toolPanel === id ? null : id);
+                      if (id === 'pomodoro') { setShowPomodoroModal(toolPanel !== id); setIsPomodoroMinimized(false); }
+                    }}
+                    className={`inline-flex min-h-11 min-w-0 items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-bold ${expanded ? 'border-cyan-400/60 bg-indigo-600 text-white' : 'border-indigo-500/30 bg-slate-950/70 text-slate-200 hover:bg-indigo-950'}`}>
+                    <Icon className="h-4 w-4 shrink-0" /><span className="truncate">{label}</span>
+                  </button>
+                  );
+                })}
+                {toolPanel && <button type="button" onClick={() => { setToolPanel(null); setShowPomodoroModal(false); }} className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-xs font-bold text-slate-300 hover:bg-indigo-950"><X className="h-4 w-4" /> Fechar</button>}
+              </div>
+              <div className={toolPanel === 'calendar' ? 'mt-4 min-w-0' : 'hidden'}><FloatingStudyCalendar embedded /></div>
+              <p className="mt-4 text-xs leading-relaxed text-slate-400">Toque em Música &amp; Foco ou Assistente IA para abrir a janela flutuante. Ela recolhe pelo botão lateral e não cobre a barra inferior.</p>
+              <div className={toolPanel === 'pomodoro' && showPomodoroModal ? 'mt-4 min-w-0' : 'hidden'}>
+                <PomodoroTimer isMinimized={isPomodoroMinimized} onDailyTimeUpdated={handleDailyTimeUpdated} onClose={() => { setShowPomodoroModal(false); setToolPanel(null); }} onToggleMinimize={() => setIsPomodoroMinimized(!isPomodoroMinimized)} onTimerStateChange={handleTimerStateChange} />
+              </div>
+            </section>
             {(activeMediaItem || inAppWebItem) && (
               <ExternalSourceWindow
                 key={activeMediaItem ? `media-${activeMediaItem.id}` : `web-${inAppWebItem!.url}`}
@@ -790,6 +969,7 @@ export default function App() {
                 notesText={notesText}
                 onSaveNotes={handleSaveCourseNotes}
                 onBack={handleBackFromSource}
+                onCreateFromStudy={activeMediaItem ? handleCreateFromMedia : undefined}
               />
             )}
             {/* Origem montada e oculta atrás da janela interna: ao voltar
@@ -800,7 +980,7 @@ export default function App() {
               aria-hidden={Boolean(activeMediaItem || inAppWebItem)}
             >
             <AnimatePresence mode="wait">
-              {activeCourseId && activeCourse && (!isGuest || isDemoCourse(activeCourse)) ? (
+              {mainPage !== 'tools' && activeCourseId && activeCourse && (!isGuest || isDemoCourse(activeCourse)) ? (
                 <motion.div
                   key={`course-${activeCourseId}`}
                   initial={{ opacity: 0, y: 12, scale: 0.995 }}
@@ -825,17 +1005,20 @@ export default function App() {
                     isGuest={isGuest}
                     isSuperAdmin={isSuperAdmin}
                     currentUserId={user?.uid}
+                    creationRequest={creationRequest}
+                    tabRequest={stationTabRequest}
                   />
                 </motion.div>
               ) : (
                 <motion.div
-                  key="dashboard"
+                  key={`dashboard-${mainPage}`}
                   initial={{ opacity: 0, y: 12, scale: 0.995 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -12, scale: 0.995 }}
                   transition={{ duration: 0.22, ease: [0.25, 1, 0.5, 1] }}
                 >
                   <Dashboard
+                    page={mainPage === 'stations' ? 'stations' : mainPage === 'radar' ? 'radar' : mainPage === 'tools' ? 'tools' : 'home'}
                     isGuest={isGuest}
                     catalogSlot={
                       <StationCatalog
@@ -867,6 +1050,9 @@ export default function App() {
                     }}
                     onLoadUnifiedModel={handleLoadUnifiedModel}
                     onOpenPlans={() => openPlans()}
+                    onCloseRadar={() => navigateMainPage('stations')}
+                    onOpenCourseTab={handleOpenCourseTab}
+                    onOpenPreviewTab={handleOpenPreviewTab}
                   />
                 </motion.div>
               )}
@@ -876,6 +1062,82 @@ export default function App() {
         </main>
       </div>
 
+
+      {/* Player + assistente flutuantes: uma instância só de cada,
+          montadas mesmo recolhidas para música/conversa não reiniciarem. */}
+      <div
+        aria-label="Player e assistente flutuantes"
+        className="syn-floating-tools pointer-events-none fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3 z-50 flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 lg:bottom-5 lg:right-5"
+      >
+        <div
+          className={`${floatingTool ? 'block' : 'hidden'} pointer-events-auto max-h-[calc(100dvh-11rem)] w-[min(400px,calc(100vw-1.5rem))] min-w-0 overflow-y-auto overscroll-contain rounded-[1.75rem] border border-indigo-400/35 bg-slate-950/95 shadow-[0_24px_70px_rgba(0,0,0,.58),0_0_34px_rgba(79,70,229,.24)] backdrop-blur-xl lg:max-h-[calc(100dvh-7.5rem)]`}
+        >
+          <div className={floatingTool === 'music' ? 'min-w-0' : 'hidden'}>
+            <MusicWidget embedded onRequestClose={() => setFloatingTool(null)} planLabel={activeCourse ? `Foco do plano: ${activeCourse.title}` : undefined} />
+          </div>
+          <div className={floatingTool === 'ai' ? 'min-w-0' : 'hidden'}>
+            <FloatingAIAssistant embedded onRequestClose={() => setFloatingTool(null)} courses={courses} flashcards={flashcards} simulados={simulados} isGuest={isGuest} onOpenQuestaoDoDia={() => { setFloatingTool(null); navigateMainPage('home'); }} />
+          </div>
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-indigo-400/35 bg-slate-950/88 p-1 shadow-[0_16px_42px_rgba(0,0,0,.5),0_0_24px_rgba(34,211,238,.14)] backdrop-blur-xl">
+          {floatingDockCollapsed ? (
+            <button
+              type="button"
+              onClick={() => setFloatingDock(false)}
+              aria-label="Mostrar player e assistente flutuantes"
+              aria-expanded={false}
+              title="Player e assistente"
+              className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-cyan-200 transition-colors hover:bg-indigo-950 focus-visible:outline-2 focus-visible:outline-cyan-300"
+            >
+              <ChevronLeft className="h-5 w-5" />
+              {questaoDiaPendente && (
+                <span aria-hidden="true" className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-amber-400" />
+              )}
+              <span className="sr-only">Mostrar player e assistente</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => toggleFloatingTool('music')}
+                aria-label={floatingTool === 'music' ? 'Recolher player de foco' : 'Abrir player de foco'}
+                aria-expanded={floatingTool === 'music'}
+                title="Música & Foco"
+                className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 ${floatingTool === 'music' ? 'bg-indigo-600 text-white shadow-[0_0_20px_rgba(99,102,241,.55)]' : 'text-cyan-200 hover:bg-indigo-950'}`}
+              >
+                <Headphones className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleFloatingTool('ai')}
+                aria-label={floatingTool === 'ai' ? 'Recolher assistente IA' : questaoDiaPendente ? 'Abrir assistente IA, Questão do Dia pendente' : 'Abrir assistente IA'}
+                aria-expanded={floatingTool === 'ai'}
+                title={questaoDiaPendente ? 'Assistente IA · Questão do Dia pendente' : 'Assistente IA'}
+                className={`relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 ${floatingTool === 'ai' ? 'bg-indigo-600 text-white shadow-[0_0_20px_rgba(99,102,241,.55)]' : 'text-cyan-200 hover:bg-indigo-950'}`}
+              >
+                <Bot className="h-5 w-5" />
+                {questaoDiaPendente && floatingTool !== 'ai' && (
+                  <span aria-hidden="true" className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-amber-400" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFloatingDock(true)}
+                aria-label="Recolher player e assistente"
+                aria-expanded={true}
+                title="Recolher"
+                className="inline-flex min-h-11 min-w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-indigo-950 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-300"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {renderBottomNav()}
+
       {/* Modal global de criação de estação — sempre acessível via Header/Sidebar/Dashboard,
           inclusive para a segunda estação em diante. */}
       {showNewCourseModal && (
@@ -883,8 +1145,9 @@ export default function App() {
           <div className="p-6 md:p-8">
             <h3 className="text-xl font-bold text-slate-800 dark:text-white mb-2">Criar Nova Estação</h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 mb-6">
-              Crie a estação e depois importe o edital (PDF) ou cadastre os materiais dentro dela.
+              Crie a estação e depois importe o edital (PDF) ou cadastre os materiais dentro dela. Cada elemento criado nasce dessa base conferida.
             </p>
+            <div className="mb-5"><CreationOriginNote compact /></div>
             <form onSubmit={handleSubmitGlobalNewCourse} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-800 dark:text-slate-300 mb-1">
@@ -974,28 +1237,6 @@ export default function App() {
         />
       )}
 
-      {/* Pomodoro Floating / Modal Timer (Persistent) */}
-      <div className={
-        !showPomodoroModal 
-          ? "hidden"
-          : isPomodoroMinimized 
-            ? "fixed bottom-6 left-6 z-[100] animate-in slide-in-from-bottom-4"
-            : "fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-50 dark:bg-slate-950/80 backdrop-blur-sm animate-in fade-in"
-      }>
-        <PomodoroTimer
-          isMinimized={isPomodoroMinimized}
-          onDailyTimeUpdated={handleDailyTimeUpdated}
-          onClose={() => setShowPomodoroModal(false)}
-          onToggleMinimize={() => setIsPomodoroMinimized(!isPomodoroMinimized)}
-          onTimerStateChange={handleTimerStateChange}
-        />
-      </div>
-
-      {/* floating-layer - Dedicated overlay for floating widgets with pointer-events-none to prevent overlapping layout conflicts */}
-      <div id="floating-layer" className="floating-layer fixed inset-0 z-40 pointer-events-none overflow-hidden print:hidden">
-        <FloatingStudyCalendar />
-        <FloatingAIAssistant courses={courses} flashcards={flashcards} simulados={simulados} isGuest={isGuest} />
-      </div>
 
       {/* SYNAPSE-Branded NotebookLM Ecosystem Bridge */}
       <NotebookLMSynapseBridge />

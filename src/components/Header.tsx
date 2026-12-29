@@ -23,6 +23,7 @@ import { useTheme } from './ThemeProvider';
 import { ThemeSelector } from './ThemeSelector';
 import { CourseData } from '../types';
 import { isSuperAdminEmail } from '../lib/firebase';
+import { SynapseShield } from './SynapseShield';
 
 interface HeaderProps {
   courses: CourseData[];
@@ -160,7 +161,7 @@ export const Header: React.FC<HeaderProps> = ({
         ? 'bg-[#05080e]/95 border-cyan-500/30 text-slate-200'
         : isPink
         ? 'bg-[#0d0612]/95 border-rose-500/30 text-rose-100'
-        : 'bg-white/90 dark:bg-slate-900/90 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+        : 'bg-slate-950/92 border-indigo-500/25 text-slate-200'
     }`}>
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
         {/* Brand & Active Station Selector */}
@@ -183,28 +184,14 @@ export const Header: React.FC<HeaderProps> = ({
             }}
             className="flex items-center gap-2 cursor-pointer group"
           >
-            <div className={`w-9 h-9 rounded-xl p-0.5 shadow-md transition-transform group-hover:scale-105 ${
-              isSwat
-                ? 'bg-gradient-to-tr from-cyan-500 to-cyan-300 shadow-cyan-500/20'
-                : isPink
-                ? 'bg-gradient-to-tr from-rose-500 to-pink-500 shadow-rose-500/20'
-                : 'bg-gradient-to-tr from-indigo-600 via-indigo-500 to-cyan-400 shadow-indigo-500/20'
-            }`}>
-              <div className={`w-full h-full rounded-[9px] flex items-center justify-center ${
-                isSwat ? 'bg-[#0a111a]' : isPink ? 'bg-[#170a20]' : 'bg-white dark:bg-slate-950'
-              }`}>
-                <Brain className={`w-4.5 h-4.5 ${
-                  isSwat ? 'text-cyan-400' : isPink ? 'text-rose-400' : 'text-indigo-600 dark:text-cyan-400'
-                }`} />
-              </div>
-            </div>
+            <SynapseShield className="h-11 w-11 shrink-0 drop-shadow-[0_0_14px_rgba(56,189,248,0.55)]" />
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-extrabold text-base tracking-tight text-slate-900 dark:text-white">
                   SYNAPSE
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-0.5 font-medium">Estação de Estudos</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-0.5 font-medium">Studeis · estações pelo edital</p>
             </div>
           </div>
         </div>
@@ -475,7 +462,7 @@ export const Header: React.FC<HeaderProps> = ({
                   window.dispatchEvent(new CustomEvent('open-connections-modal'));
                 }
               }}
-              className={`flex items-center gap-2 pl-1 pr-2.5 py-1 border rounded-xl max-w-[160px] truncate cursor-pointer transition-colors ${
+              className={`flex items-center gap-2 px-2.5 py-1 border rounded-xl max-w-[104px] sm:max-w-[160px] truncate cursor-pointer transition-colors ${
                 isSwat
                   ? 'bg-cyan-950/40 hover:bg-cyan-950/70 border-cyan-500/30 text-cyan-200'
                   : isPink
@@ -484,23 +471,11 @@ export const Header: React.FC<HeaderProps> = ({
               }`} 
               title="Gerenciar Conexões & Autorizações"
             >
-              {user.photoURL ? (
-                <img 
-                  src={user.photoURL} 
-                  alt={user.displayName || 'Avatar'} 
-                  className="w-6.5 h-6.5 rounded-lg object-cover ring-1 ring-indigo-500/40 shrink-0"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <div className="w-6.5 h-6.5 rounded-lg bg-indigo-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">
-                  {(user.displayName || user.email || 'U').charAt(0).toUpperCase()}
-                </div>
-              )}
               <div className="flex flex-col text-left truncate min-w-0">
                 <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate leading-tight">
                   {user.displayName?.split(' ')[0] || 'Estudante'}
                 </span>
-                <span className="text-[9px] text-slate-400 dark:text-slate-500 truncate leading-tight">
+                <span className="hidden min-[430px]:block text-[9px] text-slate-400 dark:text-slate-500 truncate leading-tight">
                   {(user as any).isGuest ? 'Modo Local' : 'Google Conectado'}
                 </span>
               </div>

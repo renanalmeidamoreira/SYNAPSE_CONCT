@@ -120,7 +120,7 @@ export function StationCatalog({ courses, onOpenStation, onSubmitStation, onToas
         : course.status;
 
   return (
-    <section id="station-catalog" className="scroll-mt-24 min-w-0 max-w-full overflow-hidden rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-4 sm:p-5 md:p-6">
+    <section id="station-catalog" className="scroll-mt-24 min-w-0 max-w-full overflow-hidden syn-card p-4 sm:p-5 md:p-6">
       <div className="flex items-center gap-2 mb-1">
         <LibraryBig className="w-5 h-5 text-indigo-500" />
         <h2 className="text-lg font-bold text-slate-800 dark:text-white">

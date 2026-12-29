@@ -19,9 +19,9 @@ export interface ThemeMeta {
 export const AVAILABLE_THEMES: ThemeMeta[] = [
   {
     id: 'dark',
-    name: 'Escuro (Synapse)',
+    name: 'Cartaz SYNAPSE Studeis',
     badge: 'Padrão',
-    description: 'Paleta original de alta concentração em tons de ardósia e índigo.',
+    description: 'Identidade do cartaz: slate profundo, escudo de sinapses, índigo e ciano.',
     accentColor: '#6366f1',
     badgeBg: 'bg-indigo-500/20',
     badgeText: 'text-indigo-400',
@@ -83,7 +83,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
     const loadTheme = async () => {
       const localTheme = localStorage.getItem('synapse_theme') as Theme;
       if (localTheme && ['dark', 'light', 'swat', 'pink'].includes(localTheme)) {
-        setThemeState(localTheme);
+        setThemeState(localTheme === 'light' ? 'dark' : localTheme);
       }
 
       if (user && user.uid !== 'guest_synapse_user' && !(user as any).isGuest) {
@@ -93,7 +93,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
           if (snap.exists() && snap.data()?.theme) {
             const savedTheme = snap.data().theme as Theme;
             if (['dark', 'light', 'swat', 'pink'].includes(savedTheme)) {
-              setThemeState(savedTheme);
+              setThemeState(savedTheme === 'light' ? 'dark' : savedTheme);
             }
           }
         } catch (e) {
@@ -134,7 +134,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const toggleTheme = async () => {
-    const order: Theme[] = ['dark', 'swat', 'pink', 'light'];
+    const order: Theme[] = ['dark', 'swat', 'pink'];
     const currentIndex = order.indexOf(theme);
     const nextTheme = order[(currentIndex + 1) % order.length];
     await setTheme(nextTheme);

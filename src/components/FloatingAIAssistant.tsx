@@ -18,6 +18,11 @@ import { CourseData, Flashcard, SimuladoItem } from '../types';
 import { useTheme } from './ThemeProvider';
 import { callGeminiStream, ChatMessageItem } from '../utils/gemini';
 import { MarkdownText } from './MarkdownText';
+import { lerMemoriaQuestaoDoDia, QUESTAO_EVENT, type QuestaoDiaMemoria } from '../utils/questaoDoDiaMemory';
+import { buildSimuladoFgv2024 } from '../utils/simuladoFgv2024';
+import { newFlashcardFsrs } from '../utils/flashcardFsrs';
+import { getMeta, saveMeta } from '../utils/storage';
+import { CalendarCheck2, Flame, Layers } from 'lucide-react';
 
 interface FloatingAIAssistantProps {
   courses?: CourseData[];
@@ -26,6 +31,9 @@ interface FloatingAIAssistantProps {
   /** IA leve para visitante, completa só cadastrado (Fase 2). O limite
    *  real é aplicado no servidor; aqui é só o aviso honesto. */
   isGuest?: boolean;
+  embedded?: boolean;
+  onRequestClose?: () => void;
+  onOpenQuestaoDoDia?: () => void;
 }
 
 const STORAGE_KEY = 'synapse_chat_history';
@@ -49,18 +57,60 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
   flashcards = [],
   simulados = [],
   isGuest = false,
+  embedded = false,
+  onRequestClose,
+  onOpenQuestaoDoDia,
 }) => {
   const { theme } = useTheme();
   const isSwat = theme === 'swat';
   const isPink = theme === 'pink';
 
   const [isEnabled, setIsEnabled] = useState(true);
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(embedded);
   const [inputPrompt, setInputPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isPulsing, setIsPulsing] = useState(false);
+  // Memória da Questão do Dia neste aparelho (sem pop-up, sem push).
+  const [questaoMemoria, setQuestaoMemoria] = useState<QuestaoDiaMemoria | null>(() => {
+    try { return lerMemoriaQuestaoDoDia(); } catch { return null; }
+  });
+  const [flashcardErroCriado, setFlashcardErroCriado] = useState(false);
+  useEffect(() => {
+    const refresh = () => {
+      try { setQuestaoMemoria(lerMemoriaQuestaoDoDia()); } catch {}
+    };
+    window.addEventListener(QUESTAO_EVENT, refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener(QUESTAO_EVENT, refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
+
+  const virarUltimoErroFlashcard = () => {
+    if (isGuest || flashcardErroCriado || !questaoMemoria?.ultimoErro) return;
+    const q = buildSimuladoFgv2024().questoes.find(
+      (item) => item.id === questaoMemoria.ultimoErro!.qid
+    );
+    if (!q || q.respostaCorreta === null) return;
+    const letras = ['A', 'B', 'C', 'D', 'E'];
+    const frente = `Questão do Dia · FGV 2024 Q${questaoMemoria.ultimoErro.numero} (${q.materia || 'PC MG'}): ${q.enunciado}`;
+    const card: Flashcard = {
+      id: `questao-do-dia-${q.id}-${Date.now()}`,
+      frente,
+      verso: `Gabarito oficial: alternativa ${letras[q.respostaCorreta]} — ${q.opcoes[q.respostaCorreta]}`,
+      materia: q.materia,
+      createdAt: Date.now(),
+      fsrs: newFlashcardFsrs(),
+    };
+    const meta = getMeta<{ list: Flashcard[] }>('estacao-pcmg-teste-042024', 'flashcards', { list: [] });
+    if (!meta.list.some((c) => c.frente === frente)) {
+      saveMeta('estacao-pcmg-teste-042024', 'flashcards', { list: [...meta.list, card] });
+    }
+    setFlashcardErroCriado(true);
+  };
 
   // Chat history state persisted in localStorage (works even if user is not logged in)
   const [messages, setMessages] = useState<ChatMessageItem[]>(() => {
@@ -87,10 +137,13 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen) {
+    // Na camada flutuante o componente segue montado recolhido: não
+    // roubar foco nem rolar a página enquanto estiver oculto.
+    if (isOpen && inputRef.current?.offsetParent !== null) {
       scrollToBottom();
-      // Focus input
-      setTimeout(() => inputRef.current?.focus(), 150);
+      setTimeout(() => {
+        if (inputRef.current?.offsetParent !== null) inputRef.current?.focus();
+      }, 150);
     }
   }, [isOpen, messages, loading, isStreaming]);
 
@@ -275,12 +328,12 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
   if (!isEnabled) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end print:hidden font-sans pointer-events-auto">
+    <div className="relative w-full min-w-0 print:hidden font-sans">
       {/* Inline Chatbot Widget */}
       {isOpen && (
         <div
           id="synapse-chatbot-widget"
-          className={`mb-3 w-[min(400px,calc(100vw-2rem))] h-[520px] max-h-[calc(100dvh-7rem)] flex flex-col rounded-3xl border shadow-2xl backdrop-blur-xl animate-in zoom-in-95 origin-bottom-right overflow-hidden transition-all duration-300 ${
+          className={`${embedded ? "w-full max-w-full" : "mb-3 w-[min(400px,calc(100vw-2rem))]"} h-[min(520px,calc(100dvh-12rem))] min-h-[320px] flex flex-col rounded-3xl border shadow-2xl backdrop-blur-xl origin-bottom-right overflow-hidden ${
             isSwat
               ? 'bg-[#060b13]/95 border-cyan-500/30 text-slate-100 shadow-cyan-500/15'
               : isPink
@@ -313,7 +366,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
               <div>
                 <h3 className="text-xs font-black tracking-tight text-white flex items-center gap-1.5">
                   Assistente SYNAPSE
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" title="Online" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" title="Online" />
                 </h3>
                 <p className="text-[10px] text-slate-400">
                   {isGuest
@@ -344,14 +397,72 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
 
               {/* Minimize / Close */}
               <button
-                onClick={() => setIsOpen(false)}
+                onClick={() => { if (onRequestClose) onRequestClose(); else setIsOpen(false); }}
+                aria-label="Recolher assistente"
                 className="p-1.5 hover:text-white hover:bg-slate-800/60 rounded-lg transition-colors cursor-pointer"
-                title="Minimizar Assistente"
+                title="Recolher Assistente"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
+
+          {/* Memória da Questão do Dia: aviso discreto, sem pop-up */}
+          {questaoMemoria && (
+            <div className="border-b border-slate-800/70 bg-indigo-950/40 px-3.5 py-3 text-xs leading-relaxed">
+              <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-black text-white">
+                <CalendarCheck2 className="h-4 w-4 shrink-0 text-cyan-300" />
+                <span className="min-w-0 break-words">
+                  {questaoMemoria.pendenteHoje
+                    ? `Questão do Dia pendente · Q${questaoMemoria.hoje?.numero} · ${questaoMemoria.hoje?.materia}`
+                    : `Questão do Dia feita · ${questaoMemoria.hoje?.acertou ? 'acertou' : 'revisar'} · Q${questaoMemoria.hoje?.numero} · ${questaoMemoria.hoje?.materia}`}
+                </span>
+                {questaoMemoria.pendenteHoje && (
+                  <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-200">não esquecer</span>
+                )}
+              </p>
+              <p className="mt-1 min-w-0 break-words text-slate-300">
+                {questaoMemoria.total > 0
+                  ? `Neste aparelho: ${questaoMemoria.acertos} acertos e ${questaoMemoria.erros} erros em ${questaoMemoria.total} ${questaoMemoria.total === 1 ? 'dia' : 'dias'}${questaoMemoria.sequencia > 0 ? ` · sequência de ${questaoMemoria.sequencia} ${questaoMemoria.sequencia === 1 ? 'dia' : 'dias'}` : ''}.`
+                  : 'Ainda sem histórico neste aparelho. A primeira resposta começa sua sequência.'}
+                {questaoMemoria.materiaRevisar
+                  ? ` Para revisar: ${questaoMemoria.materiaRevisar.materia} (${questaoMemoria.materiaRevisar.erros} ${questaoMemoria.materiaRevisar.erros === 1 ? 'erro' : 'erros'}).`
+                  : ''}
+              </p>
+              <div className="mt-2 flex min-w-0 flex-wrap gap-2">
+                {questaoMemoria.pendenteHoje && onOpenQuestaoDoDia && (
+                  <button
+                    type="button"
+                    onClick={onOpenQuestaoDoDia}
+                    className="inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-2xl bg-indigo-600 px-3 py-2 text-xs font-black text-white transition-colors hover:bg-indigo-500"
+                  >
+                    <CalendarCheck2 className="h-4 w-4 shrink-0" />
+                    Responder no Início
+                  </button>
+                )}
+                {!isGuest && questaoMemoria.ultimoErro && !flashcardErroCriado && (
+                  <button
+                    type="button"
+                    onClick={virarUltimoErroFlashcard}
+                    className="inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-2xl border border-cyan-400/40 bg-cyan-500/10 px-3 py-2 text-xs font-black text-cyan-100 transition-colors hover:bg-cyan-500/20"
+                  >
+                    <Layers className="h-4 w-4 shrink-0" />
+                    <span className="min-w-0 break-words">Flashcard do erro Q{questaoMemoria.ultimoErro.numero}</span>
+                  </button>
+                )}
+                {flashcardErroCriado && (
+                  <span className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-bold text-emerald-300">
+                    <Layers className="h-4 w-4 shrink-0" /> Flashcard na fila FSRS
+                  </span>
+                )}
+                {questaoMemoria.sequencia > 0 && (
+                  <span className="inline-flex min-h-[44px] items-center gap-1 text-xs font-bold text-amber-300">
+                    <Flame className="h-4 w-4 shrink-0" /> {questaoMemoria.sequencia} {questaoMemoria.sequencia === 1 ? 'dia' : 'dias'} seguidos
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Messages Scroll Area */}
           <div className="flex-1 p-3.5 overflow-y-auto space-y-3 custom-scrollbar text-xs leading-relaxed">
@@ -491,7 +602,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
       )}
 
       {/* Floating Toggle Button */}
-      <button
+      {!embedded && (<button
         onClick={() => {
           setIsOpen(!isOpen);
           setIsPulsing(false);
@@ -527,7 +638,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
             }`}
           />
         )}
-      </button>
+      </button>)}
     </div>
   );
 };

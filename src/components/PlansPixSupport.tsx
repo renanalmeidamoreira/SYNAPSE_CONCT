@@ -19,6 +19,8 @@ import {
   saveLibraryEntry,
   deleteLibraryEntry,
   PIX_RECEBEDOR,
+  FOUNDER_QUOTA_LIMIT,
+  founderQuotaState,
   checkReceipt,
   type PixConfig,
   type LibraryEntry,
@@ -70,9 +72,22 @@ export const PlansPixSupport: React.FC<{
   );
   const [lib, setLib] = useState({ titulo: '', disciplina: '', nivel: '', urlExterna: '', origemLicenca: '' });
 
-  const selectedPlan = SYNAPSE_PLANS.find((p) => p.id === planId) || null;
+  const [serverFounderQuota, setServerFounderQuota] = useState<{ occupied: number; closed: boolean } | null>(null);
+  useEffect(() => {
+    fetch('/api/founder-quota').then((r) => r.ok ? r.json() : null).then((data) => {
+      if (data) setServerFounderQuota({ occupied: Number(data.occupied) || 0, closed: Boolean(data.closed) });
+    }).catch(() => undefined);
+  }, []);
+  const selectedPlan = SYNAPSE_PLANS.find((p) => p.id === planId && !(p.id === 'fundador' && (founderQuotaState(cfg).closed || serverFounderQuota?.closed || (serverFounderQuota?.occupied || 0) >= FOUNDER_QUOTA_LIMIT))) || null;
   const plan = selectedPlan || SYNAPSE_PLANS[0];
   const configured = pixConfigured(cfg);
+  const localFounderQuota = founderQuotaState(cfg);
+  const founderQuota = {
+    occupied: Math.max(localFounderQuota.occupied, serverFounderQuota?.occupied || 0),
+    remaining: FOUNDER_QUOTA_LIMIT - Math.max(localFounderQuota.occupied, serverFounderQuota?.occupied || 0),
+    closed: localFounderQuota.closed || Boolean(serverFounderQuota?.closed),
+  };
+  const founderClosed = founderQuota.closed;
   const generatedPayload = buildPixPayload(cfg, plan);
   const copiaECola = cfg.copiaECola || generatedPayload || undefined;
 
@@ -153,11 +168,24 @@ export const PlansPixSupport: React.FC<{
           {SYNAPSE_PLANS.map((p) => (
             <button
               key={p.id}
-              onClick={() => setPlanId(p.id)}
-              className={`min-w-0 rounded-2xl border p-3 text-left ${p.id === planId ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40' : 'border-slate-300 dark:border-slate-700'}`}
+              disabled={p.id === 'fundador' && founderClosed}
+              aria-disabled={p.id === 'fundador' && founderClosed}
+              onClick={() => { if (!(p.id === 'fundador' && founderClosed)) setPlanId(p.id); }}
+              className={`min-w-0 rounded-2xl border p-3 text-left ${p.id === 'fundador' && founderClosed ? 'cursor-not-allowed opacity-60 border-slate-300 dark:border-slate-700' : p.id === planId ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40' : 'border-slate-300 dark:border-slate-700'}`}
             >
               <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">{p.nome}</span>
+              {p.id === 'fundador' && founderClosed && (
+                <span className="mt-1 inline-block rounded-full border border-rose-400/50 bg-rose-400/10 px-2 py-0.5 text-[10px] font-black tracking-wide text-rose-500">
+                  COTA DE FUNDADORES ENCERRADA
+                </span>
+              )}
+              {p.id === 'fundador' && (
+                <span className="mt-1 inline-block rounded-full border border-cyan-400/50 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-black tracking-wide text-cyan-300">
+                  LIMITE DE 5 PESSOAS
+                </span>
+              )}
               <span className="block text-lg font-black text-slate-900 dark:text-white">{p.valor}</span>
+              <span className="block text-[11px] leading-snug text-slate-500 dark:text-slate-400">{p.detalhe}</span>
               {planMonthlyEquivalent(p) && (
                 <span className="block text-[11px] text-slate-500 dark:text-slate-400">{planMonthlyEquivalent(p)}</span>
               )}
@@ -190,9 +218,9 @@ export const PlansPixSupport: React.FC<{
         )}
 
         {selectedPlan && plan.pixLink ? (
-          <div className="rounded-2xl border-2 border-indigo-500/60 bg-white p-4 text-center space-y-2 min-w-0">
+          <div className="rounded-2xl border-2 border-indigo-500/60 syn-qr p-4 text-center space-y-2 min-w-0">
             <p className="text-xs font-black tracking-wide text-indigo-700">SYNAPSE · {plan.nome} · {plan.valor}</p>
-            <div className="mx-auto w-[200px] max-w-full bg-white p-2">
+            <div className="mx-auto w-[200px] max-w-full syn-qr p-2">
               <QRCode value={plan.pixLink} size={184} style={{ width: '100%', height: 'auto' }} />
             </div>
             <p className="text-xs text-slate-700">Recebedor: <strong>{PIX_RECEBEDOR}</strong> · {plan.valor}</p>
@@ -288,6 +316,18 @@ export const PlansPixSupport: React.FC<{
 
         {isSuperAdmin && (
           <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
+            <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Super admin: cota de fundadores</p>
+            <p className="text-[11px] text-slate-500">
+              Marque só fundadores confirmados manualmente por você. Ao chegar a {FOUNDER_QUOTA_LIMIT}, o card Fundador bloqueia e some o QR/Pix. Controle salvo neste aparelho até existir documento público de configuração no Firestore.
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              <button className={btnSecondary} onClick={() => setCfg((c) => savePixConfig({ ...c, founderQuota: { ...c.founderQuota, occupied: Math.max(0, founderQuota.occupied - 1) } }))}>− vaga</button>
+              <p className="self-center text-center text-sm font-black text-slate-800 dark:text-white">{founderQuota.occupied}/{FOUNDER_QUOTA_LIMIT}</p>
+              <button className={btnSecondary} onClick={() => setCfg((c) => savePixConfig({ ...c, founderQuota: { ...c.founderQuota, occupied: Math.min(FOUNDER_QUOTA_LIMIT, founderQuota.occupied + 1) } }))}>+ vaga</button>
+            </div>
+            <button className={`${btnSecondary} w-full`} onClick={() => setCfg((c) => savePixConfig({ ...c, founderQuota: { ...c.founderQuota, closed: !founderQuota.closed || founderQuota.occupied >= FOUNDER_QUOTA_LIMIT ? !c.founderQuota?.closed : true } }))}>
+              {cfg.founderQuota?.closed ? 'Reabrir cota de fundadores' : 'Encerrar cota de fundadores agora'}
+            </button>
             <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Super admin: configurar Pix (só neste aparelho)</p>
             {plan.pixLink ? (
               <p className="text-[11px] text-slate-500">

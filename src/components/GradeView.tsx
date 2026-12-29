@@ -29,6 +29,7 @@ import {
   Palette,
   Folder,
 } from 'lucide-react';
+import { CreationOriginNote, StudyCreationActions, type StudyCreationContext, type StudyCreationKind } from './StationCreationSystem';
 
 interface GradeViewProps {
   canEditContent?: boolean;
@@ -37,6 +38,8 @@ interface GradeViewProps {
   onOpenMedia: (item: MaterialItem) => void;
   globalSearchQuery?: string;
   onClearGlobalSearch?: () => void;
+  /** Criar mapa/flashcards a partir da matéria/material em estudo. */
+  onCreateFromStudy?: (kind: StudyCreationKind, context: StudyCreationContext) => void;
 }
 
 const COLOR_OPTIONS = [
@@ -62,6 +65,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
   onOpenMedia,
   globalSearchQuery,
   onClearGlobalSearch,
+  onCreateFromStudy,
 }) => {
   const [filterType, setFilterType] = useState<string>('all');
   // Filtro por disciplina: 'all' ou o nome da disciplina (category).
@@ -101,6 +105,14 @@ export const GradeView: React.FC<GradeViewProps> = ({
   const [deletingDisc, setDeletingDisc] = useState<DisciplineItem | null>(null);
 
   const materials = course.materials || [];
+
+  const studyContext = (discipline: string, item?: MaterialItem): StudyCreationContext => ({
+    discipline,
+    materialId: item?.id,
+    materialTitle: item?.title,
+    materialExcerpt:
+      item?.type === 'text' && item.data?.trim() ? item.data.trim().slice(0, 4000) : undefined,
+  });
 
   // Consolidate list of disciplines for this station
   const getDisciplinesList = (): DisciplineItem[] => {
@@ -487,7 +499,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Search, Filter & Block Action Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-3xl shadow-xl">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 syn-card p-4 shadow-xl">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 max-w-full flex-1 sm:flex-none">
             <Search className="w-4 h-4 text-slate-500 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -612,14 +624,15 @@ export const GradeView: React.FC<GradeViewProps> = ({
 
       {/* Content Display */}
       {filteredMaterials.length === 0 ? (
-        <div className="text-center py-16 bg-slate-100 dark:bg-slate-900/50 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8">
+        <div className="syn-empty text-center px-6 py-10 sm:p-8">
           <BookOpen className="w-12 h-12 text-slate-500 mx-auto mb-3" />
           <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-1">Nenhum material encontrado</h4>
           <p className="text-xs text-slate-600 dark:text-slate-400 max-w-sm mx-auto mb-4">
             {hasActiveFilters
               ? 'Nenhum material bate com a disciplina, o tipo e a busca atuais. Limpe os filtros para ver a Grade inteira.'
-              : 'Cadastre videoaulas do Focus LMS, links do YouTube ou resumos para estruturar os blocos desta estação.'}
+              : 'Cadastre somente mídia real vinculada à disciplina do edital: Focus, YouTube, Drive ou resumo conferido. Sem fonte, o cartão pede correção em vez de fingir conteúdo.'}
           </p>
+          {!hasActiveFilters && <div className="mx-auto mb-4 max-w-md text-left"><CreationOriginNote compact /></div>}
           {hasActiveFilters ? (
             <button
               onClick={clearFilters}
@@ -683,13 +696,20 @@ export const GradeView: React.FC<GradeViewProps> = ({
                   </div>
                 </div>
 
+                {onCreateFromStudy && (
+                  <StudyCreationActions
+                    context={studyContext(blockName)}
+                    onCreate={onCreateFromStudy}
+                  />
+                )}
+
                 {/* Items in this Block */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {blockItems.map((item) => (
                     <div
                       key={item.id}
                       onClick={() => handleOpenMaterial(item)}
-                      className={`group relative bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800/80 border ${
+                      className={`syn-media-card group relative bg-slate-50 dark:bg-slate-950 hover:bg-slate-200 dark:hover:bg-slate-800/80 border ${
                         item.completed ? 'border-emerald-900/40 opacity-80' : 'border-slate-200 dark:border-slate-800/80'
                       } rounded-2xl p-4 transition-all duration-200 cursor-pointer flex flex-col justify-between`}
                     >
@@ -772,6 +792,15 @@ export const GradeView: React.FC<GradeViewProps> = ({
                           <Play className="w-3 h-3 fill-current" />
                         </span>
                       </div>
+                      {onCreateFromStudy && (
+                        <div className="mt-3">
+                          <StudyCreationActions
+                            compact
+                            context={studyContext(blockName, item)}
+                            onCreate={onCreateFromStudy}
+                          />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -792,7 +821,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
               <div
                 key={item.id}
                 onClick={() => handleOpenMaterial(item)}
-                className={`group relative bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800/80 border ${
+                className={`syn-media-card group relative bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800/80 border ${
                   item.completed ? 'border-emerald-900/40 opacity-80' : 'border-slate-200 dark:border-slate-800'
                 } rounded-2xl p-4 transition-all duration-200 cursor-pointer flex flex-col justify-between`}
               >
@@ -851,6 +880,15 @@ export const GradeView: React.FC<GradeViewProps> = ({
                     <Play className="w-3 h-3 fill-current" />
                   </span>
                 </div>
+                {onCreateFromStudy && (
+                  <div className="mt-3">
+                    <StudyCreationActions
+                      compact
+                      context={studyContext(item.category?.trim() || 'Sem disciplina', item)}
+                      onCreate={onCreateFromStudy}
+                    />
+                  </div>
+                )}
               </div>
             );
           })}

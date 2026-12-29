@@ -7,11 +7,11 @@ import { X } from 'lucide-react';
  * Alvo mínimo confortável no celular (44px) e texto legível (14px).
  */
 export const btnPrimary =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-indigo-500 disabled:opacity-50 cursor-pointer';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-600/30 transition hover:brightness-110 disabled:opacity-50 cursor-pointer';
 export const btnSecondary =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-indigo-500/35 bg-slate-900/80 px-4 py-2.5 text-sm font-semibold text-slate-100 transition hover:bg-indigo-950 disabled:opacity-50 cursor-pointer';
 export const btnGhost =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white disabled:opacity-50 cursor-pointer';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-semibold text-slate-300 transition hover:bg-indigo-950 hover:text-white disabled:opacity-50 cursor-pointer';
 
 interface ModalShellProps {
   onClose: () => void;
@@ -57,7 +57,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       aria-label={label}
     >
       <div
-        className={`relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-slate-100 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-200 dark:bg-slate-900 sm:rounded-3xl ${SIZE_CLASS[size]}`}
+        className={`relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl border border-indigo-500/30 bg-slate-950 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-200 dark:bg-slate-900 sm:rounded-3xl ${SIZE_CLASS[size]}`}
         onClick={(e) => e.stopPropagation()}
       >
         <button

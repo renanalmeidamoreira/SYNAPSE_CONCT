@@ -9,6 +9,7 @@ import {
 import { callGeminiAPI } from '../utils/gemini';
 import { extractTextFromPDF } from '../utils/pdfParser';
 import { MarkdownText } from './MarkdownText';
+import { StudyCreationActions, type StudyCreationContext, type StudyCreationKind } from './StationCreationSystem';
 import {
   FileText,
   Calculator,
@@ -30,9 +31,10 @@ interface EditalViewProps {
   course: CourseData;
   simulados?: SimuladoItem[];
   onUpdateCourse: (updated: CourseData) => void;
+  onCreateFromStudy?: (kind: StudyCreationKind, context: StudyCreationContext) => void;
 }
 
-export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], onUpdateCourse }) => {
+export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], onUpdateCourse, onCreateFromStudy }) => {
   const [showAiModal, setShowAiModal] = useState(false);
   const [rawText, setRawText] = useState('');
   const [pdfFile, setPdfFile] = useState<File | null>(null);
@@ -200,7 +202,7 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], 
 
   if (!hasEditalData && !showAiModal) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 px-4 text-center animate-in fade-in duration-300">
+      <div className="syn-empty flex flex-col items-center justify-center px-4 py-16 text-center animate-in fade-in duration-300 sm:py-20">
         <div className="w-16 h-16 bg-slate-100 dark:bg-slate-900 rounded-full flex items-center justify-center mb-4">
           <FileText className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
         </div>
@@ -220,7 +222,7 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], 
   }
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
+    <div className="min-w-0 space-y-6 animate-in fade-in duration-300 sm:space-y-8">
       
       {/* Resumo IA */}
       {course.resumoIA && (
@@ -469,7 +471,18 @@ export const EditalView: React.FC<EditalViewProps> = ({ course, simulados = [], 
 
                 return (
                   <tr key={item.id} className="hover:bg-slate-200 dark:bg-slate-800/40 transition-colors">
-                    <td className="py-3.5 px-4 font-bold text-slate-800 dark:text-white">{item.materia}</td>
+                    <td className="min-w-[180px] py-3.5 px-4 font-bold text-slate-800 dark:text-white">
+                      <span className="block">{item.materia}</span>
+                      {onCreateFromStudy && (
+                        <span className="mt-2 block max-w-[260px]">
+                          <StudyCreationActions
+                            compact
+                            context={{ discipline: item.materia }}
+                            onCreate={onCreateFromStudy}
+                          />
+                        </span>
+                      )}
+                    </td>
                     <td className="py-3.5 px-4 text-center font-mono text-slate-800 dark:text-slate-300">
                       {item.questoes}
                     </td>

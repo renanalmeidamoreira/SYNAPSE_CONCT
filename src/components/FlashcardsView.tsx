@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Flashcard } from '../types';
+import React, { useEffect, useRef, useState } from 'react';
+import { Flashcard, MaterialItem } from '../types';
 import { callGeminiAPI } from '../utils/gemini';
 import {
   countDueFlashcards,
@@ -28,18 +28,27 @@ import {
   Grid,
   Maximize2,
 } from 'lucide-react';
+import { CreationFallback, CreationOriginNote, StudyContextBanner, hasStudyBase, publicStudySearchUrl, type StudyCreationContext } from './StationCreationSystem';
 
 interface FlashcardsViewProps {
   flashcards: Flashcard[];
   onUpdateFlashcards: (cards: Flashcard[]) => void;
   /** IA completa só para cadastrado (Fase 2); visitante cria manual e revisa. */
   isGuest?: boolean;
+  creationContext?: StudyCreationContext | null;
+  creationNonce?: number;
+  onClearCreationContext?: () => void;
+  onOpenMedia?: (item: MaterialItem) => void;
 }
 
 export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   flashcards,
   onUpdateFlashcards,
   isGuest = false,
+  creationContext = null,
+  creationNonce = 0,
+  onClearCreationContext,
+  onOpenMedia,
 }) => {
   // View mode: 'multi-grid' or 'slideshow'
   const [viewMode, setViewMode] = useState<'multi-grid' | 'slideshow'>('multi-grid');
@@ -67,6 +76,11 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   const [aiNumCards, setAiNumCards] = useState(5);
   const [loadingAi, setLoadingAi] = useState(false);
   const [aiError, setAiError] = useState('');
+  // Prévia antes de salvar: cartão gerado só entra com o sim do aluno.
+  const [aiPreview, setAiPreview] = useState<{ frente: string; verso: string }[] | null>(null);
+  const [savedNotice, setSavedNotice] = useState('');
+  const [fallbackReason, setFallbackReason] = useState('');
+  const autoCreatedNonce = useRef(0);
 
   // Extract unique subjects
   const materias = Array.from(
@@ -74,6 +88,25 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   );
 
   const dueCount = countDueFlashcards(flashcards);
+
+  // Veio da matéria/material em estudo: filtro, manual e IA já no contexto.
+  useEffect(() => {
+    if (!creationContext || creationNonce === 0) return;
+    setSelectedMateria(
+      materias.includes(creationContext.discipline) ? creationContext.discipline : 'all'
+    );
+    setMateria(creationContext.discipline);
+    setAiTopic(
+      creationContext.materialTitle
+        ? `${creationContext.discipline} — ${creationContext.materialTitle}`
+        : creationContext.discipline
+    );
+    setAiPreview(null);
+    setSavedNotice('');
+    setFallbackReason('');
+    setAiError('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creationNonce]);
 
   // Filtered Cards (fila FSRS: vencidos primeiro)
   const filteredCards = sortFlashcardsForReview(flashcards).filter((card) => {
@@ -154,6 +187,9 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
     };
 
     onUpdateFlashcards([newCard, ...flashcards]);
+    setSelectedMateria(newCard.materia || 'Geral');
+    setSavedNotice(`Flashcard de ${newCard.materia || 'Geral'} criado, salvo e alocado nesta aba para acompanhar.`);
+    setFallbackReason('');
     setFrente('');
     setVerso('');
     setMateria('');
@@ -177,12 +213,32 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
     }
   };
 
-  const handleGenerateAiCards = async () => {
+  const handleGenerateAiCards = async (topicOverride?: string) => {
     setLoadingAi(true);
     setAiError('');
+    setFallbackReason('');
 
     try {
-      const prompt = `Gere ${aiNumCards} flashcards de memorização em formato de pergunta (frente) e resposta explicativa objetiva (verso) sobre o tema: "${aiTopic}" para concursos públicos.
+      const contextLines = creationContext
+        ? [
+            `Disciplina da estação: "${creationContext.discipline}".`,
+            creationContext.materialTitle
+              ? `Material em estudo: "${creationContext.materialTitle}". Você NÃO leu o conteúdo interno dele; trabalhe só com o que o título e a disciplina dizem, sem inventar artigo, inciso, número ou detalhe que o título não sustente.`
+              : '',
+            creationContext.materialExcerpt
+              ? `Trecho real do material em texto:\n${creationContext.materialExcerpt}`
+              : '',
+            creationContext.sourceMaterials?.length
+              ? `Materiais reais da estação nesta matéria (títulos e trechos cadastrados):\n${creationContext.sourceMaterials
+                  .slice(0, 20)
+                  .map((m) => `- ${m.title}${m.excerpt ? `\n  Trecho: ${m.excerpt.slice(0, 1200)}` : ''}`)
+                  .join('\n')}`
+              : '',
+          ].filter(Boolean).join('\n')
+        : '';
+      const prompt = `Gere ${aiNumCards} flashcards de memorização em formato de pergunta (frente) e resposta explicativa objetiva (verso) sobre o tema: "${topicOverride || aiTopic}" para concursos públicos.
+${contextLines}
+Não invente fundamento que a origem não sustente; se o tema for amplo, faça perguntas de conceito nomeado no tema e respostas curtas para conferir no material.
 
 Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
 [
@@ -201,35 +257,186 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
         const parsed = JSON.parse(jsonString);
 
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const newCards: Flashcard[] = parsed.map((item: any, idx: number) => ({
-            id: `ai-fc-${Date.now()}-${idx}`,
-            frente: String(item.frente || 'Pergunta'),
-            verso: String(item.verso || 'Resposta'),
-            materia: aiTopic,
-            createdAt: Date.now(),
-            fsrs: newFlashcardFsrs(),
-          }));
-
-          onUpdateFlashcards([...newCards, ...flashcards]);
-          setShowAiModal(false);
-          setCurrentIndex(0);
+          // Prévia alocada na aba antes de salvar: nada entra na fila sem conferir.
+          const previewCards = parsed
+            .map((item: any) => ({
+              frente: String(item.frente || '').trim(),
+              verso: String(item.verso || '').trim(),
+            }))
+            .filter((c) => c.frente && c.verso);
+          if (!previewCards.length) throw new Error('A IA não retornou cartões conferíveis.');
+          setAiPreview(previewCards);
+        } else {
+          throw new Error('A IA não retornou cartões conferíveis.');
         }
       } else {
         throw new Error('Não foi possível processar o retorno dos flashcards.');
       }
     } catch (err: any) {
-      setAiError(err.message || 'Erro ao gerar flashcards com IA.');
+      const message = err.message || 'Erro ao gerar flashcards com IA.';
+      setAiError(message);
+      if (creationContext?.autoCreate) {
+        setFallbackReason(
+          `A geração automática não concluiu nesta prévia (${message}). Na prévia, a IA pode estar limitada pelas chaves não copiadas da produção.`
+        );
+      }
     } finally {
       setLoadingAi(false);
     }
   };
 
+  const saveAiPreview = () => {
+    if (!aiPreview || aiPreview.length === 0) return;
+    const materiaLabel = creationContext?.discipline || aiTopic;
+    const newCards: Flashcard[] = aiPreview.map((item, idx) => ({
+      id: `ai-fc-${Date.now()}-${idx}`,
+      frente: item.frente,
+      verso: item.verso,
+      materia: materiaLabel,
+      createdAt: Date.now(),
+      fsrs: newFlashcardFsrs(),
+    }));
+    onUpdateFlashcards([...newCards, ...flashcards]);
+    setSelectedMateria(materiaLabel);
+    setAiPreview(null);
+    setShowAiModal(false);
+    setCurrentIndex(0);
+    setSavedNotice(
+      `${newCards.length} flashcard(s) de ${materiaLabel} salvos e já na fila de revisão.`
+    );
+  };
+
+  const openPublicSearch = () => {
+    if (!creationContext) return;
+    onOpenMedia?.({
+      id: `busca-publica-${Date.now()}`,
+      title: `Buscar arquivo público · ${creationContext.materialTitle || creationContext.discipline}`,
+      type: 'link',
+      provider: 'link',
+      category: creationContext.discipline,
+      url: publicStudySearchUrl(creationContext),
+    });
+  };
+
+  const openGuidedManual = () => {
+    if (creationContext) setMateria(creationContext.discipline);
+    setShowAddModal(true);
+  };
+
+  // Um toque na matéria/material já cria: prévia alocada nesta aba.
+  useEffect(() => {
+    if (!creationContext?.autoCreate || creationNonce === 0) return;
+    if (autoCreatedNonce.current === creationNonce) return;
+    autoCreatedNonce.current = creationNonce;
+    if (!hasStudyBase(creationContext)) {
+      setFallbackReason(
+        'Esta matéria/material ainda não tem base real cadastrada na estação para gerar cartões sem inventar conteúdo.'
+      );
+      return;
+    }
+    if (isGuest) {
+      setFallbackReason(
+        'Gerar flashcards com IA é da IA completa, só para cadastrado. Como visitante, você pode buscar uma fonte pública da matéria ou criar manualmente agora.'
+      );
+      return;
+    }
+    const topic = creationContext.materialTitle
+      ? `${creationContext.discipline} — ${creationContext.materialTitle}`
+      : creationContext.discipline;
+    void handleGenerateAiCards(topic);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creationNonce]);
+
   const currentSlideshowCard = filteredCards[currentIndex] || filteredCards[0];
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300 max-w-7xl mx-auto">
+      {creationContext && (
+        <div className="space-y-3">
+          <StudyContextBanner context={creationContext} kind="flashcards" onClear={onClearCreationContext} />
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (isGuest) {
+                  setAiError('Gerar flashcards com IA é da IA completa, só para cadastrado. Criar manual desta matéria segue aberto.');
+                }
+                setShowAiModal(true);
+              }}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-500 px-3 py-2.5 text-xs font-extrabold text-white"
+            >
+              <Sparkles className="h-4 w-4 shrink-0" />
+              Gerar desta matéria
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddModal(true)}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-indigo-400/40 bg-indigo-500/10 px-3 py-2.5 text-xs font-extrabold text-indigo-200"
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              Criar manual
+            </button>
+          </div>
+        </div>
+      )}
+      {creationContext?.autoCreate && loadingAi && (
+        <p className="flex items-center gap-2 rounded-2xl border border-cyan-400/35 bg-cyan-500/10 px-4 py-3 text-xs font-bold text-cyan-100" role="status">
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+          Criando flashcards de {creationContext.materialTitle || creationContext.discipline} e alocando a prévia nesta aba…
+        </p>
+      )}
+      {creationContext && aiPreview && aiPreview.length > 0 && (
+        <section aria-label="Flashcards criados para conferir" className="min-w-0 rounded-3xl border border-cyan-400/35 bg-cyan-500/10 p-4 sm:p-5">
+          <p className="text-sm font-extrabold text-white">
+            Flashcards criados e alocados aqui ({aiPreview.length})
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-300">
+            Confira cada cartão. Ao salvar, eles entram na fila FSRS desta matéria para você acompanhar a revisão nesta aba.
+          </p>
+          <div className="mt-3 grid min-w-0 gap-2 md:grid-cols-2">
+            {aiPreview.map((card, idx) => (
+              <article key={idx} className="min-w-0 rounded-2xl border border-indigo-500/30 bg-slate-950/70 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0 break-words text-xs font-bold text-white">{card.frente}</p>
+                  <button
+                    type="button"
+                    aria-label={`Descartar cartão ${idx + 1} da prévia`}
+                    onClick={() => setAiPreview(aiPreview.filter((_, i) => i !== idx))}
+                    className="shrink-0 rounded-lg p-1 text-slate-400 hover:text-rose-300"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <p className="mt-1 break-words text-xs leading-relaxed text-slate-300">{card.verso}</p>
+              </article>
+            ))}
+          </div>
+          <div className="mt-3 grid min-w-0 gap-2 sm:grid-cols-2">
+            <button type="button" onClick={saveAiPreview} className="min-h-11 rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-500 px-4 py-2.5 text-xs font-extrabold text-white">
+              Salvar {aiPreview.length} e acompanhar aqui
+            </button>
+            <button type="button" onClick={() => setAiPreview(null)} className="min-h-11 rounded-2xl border border-slate-600 px-4 py-2.5 text-xs font-extrabold text-slate-200">
+              Descartar prévia
+            </button>
+          </div>
+        </section>
+      )}
+      {creationContext && fallbackReason && !loadingAi && !aiPreview?.length && (
+        <CreationFallback
+          context={creationContext}
+          kind="flashcards"
+          reason={fallbackReason}
+          onSearchPublic={openPublicSearch}
+          onManual={openGuidedManual}
+        />
+      )}
+      {savedNotice && (
+        <p className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs font-bold text-emerald-200" role="status">
+          {savedNotice}
+        </p>
+      )}
       {/* Header Bar & Filter Bar */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-3xl shadow-xl">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 syn-card p-5 sm:p-6 shadow-xl">
         <div>
           <h3 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
             <Layers className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
@@ -347,7 +554,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
 
       {/* Content Rendering */}
       {filteredCards.length === 0 ? (
-        <div className="text-center py-20 bg-slate-100 dark:bg-slate-900/50 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8">
+        <div className="syn-empty text-center px-6 py-14 sm:p-8">
           <Layers className="w-16 h-16 text-slate-400 dark:text-slate-600 mx-auto mb-4" />
           <h4 className="text-lg font-bold text-slate-800 dark:text-slate-800 dark:text-white mb-2">Nenhum card cadastrado</h4>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-sm mx-auto mb-6">
@@ -539,7 +746,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-50 dark:bg-slate-950/80 backdrop-blur-sm">
           <div className="bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-md w-full shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Criar Novo Flashcard</h3>
+            <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-3">Criar Novo Flashcard</h3>{creationContext && <p className="mb-3 rounded-2xl border border-cyan-400/30 bg-cyan-500/10 p-3 text-xs leading-relaxed text-cyan-100">Guiado pela matéria em estudo: <strong>{creationContext.materialTitle || creationContext.discipline}</strong>. Escreva uma pergunta conferível no material e a resposta com suas palavras; ao salvar, o cartão fica alocado nesta aba.</p>}<div className="mb-4"><CreationOriginNote compact /></div>
             <form onSubmit={handleAddCard} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-800 dark:text-slate-300 mb-1">Disciplina</label>
@@ -633,9 +840,45 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                 />
               </div>
 
+              {aiPreview && aiPreview.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-extrabold text-white">
+                    Prévia — confira antes de salvar ({aiPreview.length})
+                  </p>
+                  <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                    {aiPreview.map((card, idx) => (
+                      <div key={idx} className="rounded-2xl border border-indigo-500/30 bg-slate-950/70 p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="min-w-0 text-xs font-bold text-white">{card.frente}</p>
+                          <button
+                            type="button"
+                            aria-label={`Descartar cartão ${idx + 1} da prévia`}
+                            onClick={() => setAiPreview(aiPreview.filter((_, i) => i !== idx))}
+                            className="shrink-0 rounded-lg p-1 text-slate-400 hover:text-rose-300"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-300">{card.verso}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={saveAiPreview}
+                    className="w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-500 px-4 py-3 text-xs font-extrabold text-white"
+                  >
+                    Salvar {aiPreview.length} na fila de revisão
+                  </button>
+                </div>
+              )}
+
               {aiError && (
                 <div className="p-3 bg-rose-950/80 border border-rose-800 text-rose-300 text-xs rounded-xl">
                   {aiError}
+                  <span className="mt-1 block font-bold">
+                    Sem ficar no meio do caminho: crie manual desta matéria ou tente a IA de novo.
+                  </span>
                 </div>
               )}
 

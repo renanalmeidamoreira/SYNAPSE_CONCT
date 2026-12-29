@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, BookOpen, Download, ExternalLink, Globe, RefreshCw, Save, Check } from 'lucide-react';
+import { StudyCreationActions, type StudyCreationContext, type StudyCreationKind } from './StationCreationSystem';
 import { MaterialItem } from '../types';
 import {
   buildKalturaEmbedUrl,
@@ -34,6 +35,8 @@ interface ExternalSourceWindowProps {
   notesText?: string;
   onSaveNotes?: (text: string) => void;
   onBack: () => void;
+  /** Criar mapa/flashcards deste material, voltando para a aba da estação. */
+  onCreateFromStudy?: (kind: StudyCreationKind, context: StudyCreationContext) => void;
 }
 
 /**
@@ -52,6 +55,7 @@ export const ExternalSourceWindow: React.FC<ExternalSourceWindowProps> = ({
   notesText = '',
   onSaveNotes,
   onBack,
+  onCreateFromStudy,
 }) => {
   const initialUrl = (material?.url && (isHttpUrl(material.url) || isLocalPdfPath(material.url)) ? material.url.trim() : url || '').trim();
   const [currentUrl, setCurrentUrl] = useState(initialUrl);
@@ -212,6 +216,26 @@ export const ExternalSourceWindow: React.FC<ExternalSourceWindowProps> = ({
           </button>
         )}
       </div>
+
+      {material && onCreateFromStudy && (
+        <div className="shrink-0 border-b border-indigo-500/25 bg-slate-950/80 px-3 py-2.5">
+          <p className="mb-2 truncate text-[11px] font-bold text-slate-300">
+            Estudando {material.category?.trim() || 'esta matéria'} · transforme em revisão
+          </p>
+          <StudyCreationActions
+            context={{
+              discipline: material.category?.trim() || 'Sem disciplina',
+              materialId: material.id,
+              materialTitle: material.title,
+              materialExcerpt:
+                material.type === 'text' && material.data?.trim()
+                  ? material.data.trim().slice(0, 4000)
+                  : undefined,
+            }}
+            onCreate={onCreateFromStudy}
+          />
+        </div>
+      )}
 
       <div className="flex-1 flex overflow-hidden">
         <div className="flex-1 min-w-0 flex flex-col bg-white dark:bg-slate-950 relative">
