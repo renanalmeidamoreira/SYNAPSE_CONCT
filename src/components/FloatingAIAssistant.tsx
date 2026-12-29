@@ -18,6 +18,11 @@ import { CourseData, Flashcard, SimuladoItem } from '../types';
 import { useTheme } from './ThemeProvider';
 import { callGeminiStream, ChatMessageItem } from '../utils/gemini';
 import { MarkdownText } from './MarkdownText';
+import { lerMemoriaQuestaoDoDia, QUESTAO_EVENT, type QuestaoDiaMemoria } from '../utils/questaoDoDiaMemory';
+import { buildSimuladoFgv2024 } from '../utils/simuladoFgv2024';
+import { newFlashcardFsrs } from '../utils/flashcardFsrs';
+import { getMeta, saveMeta } from '../utils/storage';
+import { CalendarCheck2, Flame, Layers } from 'lucide-react';
 
 interface FloatingAIAssistantProps {
   courses?: CourseData[];
@@ -28,6 +33,7 @@ interface FloatingAIAssistantProps {
   isGuest?: boolean;
   embedded?: boolean;
   onRequestClose?: () => void;
+  onOpenQuestaoDoDia?: () => void;
 }
 
 const STORAGE_KEY = 'synapse_chat_history';
@@ -53,6 +59,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
   isGuest = false,
   embedded = false,
   onRequestClose,
+  onOpenQuestaoDoDia,
 }) => {
   const { theme } = useTheme();
   const isSwat = theme === 'swat';
@@ -65,6 +72,45 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
   const [isStreaming, setIsStreaming] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isPulsing, setIsPulsing] = useState(false);
+  // Memória da Questão do Dia neste aparelho (sem pop-up, sem push).
+  const [questaoMemoria, setQuestaoMemoria] = useState<QuestaoDiaMemoria | null>(() => {
+    try { return lerMemoriaQuestaoDoDia(); } catch { return null; }
+  });
+  const [flashcardErroCriado, setFlashcardErroCriado] = useState(false);
+  useEffect(() => {
+    const refresh = () => {
+      try { setQuestaoMemoria(lerMemoriaQuestaoDoDia()); } catch {}
+    };
+    window.addEventListener(QUESTAO_EVENT, refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener(QUESTAO_EVENT, refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
+
+  const virarUltimoErroFlashcard = () => {
+    if (isGuest || flashcardErroCriado || !questaoMemoria?.ultimoErro) return;
+    const q = buildSimuladoFgv2024().questoes.find(
+      (item) => item.id === questaoMemoria.ultimoErro!.qid
+    );
+    if (!q || q.respostaCorreta === null) return;
+    const letras = ['A', 'B', 'C', 'D', 'E'];
+    const frente = `Questão do Dia · FGV 2024 Q${questaoMemoria.ultimoErro.numero} (${q.materia || 'PC MG'}): ${q.enunciado}`;
+    const card: Flashcard = {
+      id: `questao-do-dia-${q.id}-${Date.now()}`,
+      frente,
+      verso: `Gabarito oficial: alternativa ${letras[q.respostaCorreta]} — ${q.opcoes[q.respostaCorreta]}`,
+      materia: q.materia,
+      createdAt: Date.now(),
+      fsrs: newFlashcardFsrs(),
+    };
+    const meta = getMeta<{ list: Flashcard[] }>('estacao-pcmg-teste-042024', 'flashcards', { list: [] });
+    if (!meta.list.some((c) => c.frente === frente)) {
+      saveMeta('estacao-pcmg-teste-042024', 'flashcards', { list: [...meta.list, card] });
+    }
+    setFlashcardErroCriado(true);
+  };
 
   // Chat history state persisted in localStorage (works even if user is not logged in)
   const [messages, setMessages] = useState<ChatMessageItem[]>(() => {
@@ -360,6 +406,63 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Memória da Questão do Dia: aviso discreto, sem pop-up */}
+          {questaoMemoria && (
+            <div className="border-b border-slate-800/70 bg-indigo-950/40 px-3.5 py-3 text-xs leading-relaxed">
+              <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-black text-white">
+                <CalendarCheck2 className="h-4 w-4 shrink-0 text-cyan-300" />
+                <span className="min-w-0 break-words">
+                  {questaoMemoria.pendenteHoje
+                    ? `Questão do Dia pendente · Q${questaoMemoria.hoje?.numero} · ${questaoMemoria.hoje?.materia}`
+                    : `Questão do Dia feita · ${questaoMemoria.hoje?.acertou ? 'acertou' : 'revisar'} · Q${questaoMemoria.hoje?.numero} · ${questaoMemoria.hoje?.materia}`}
+                </span>
+                {questaoMemoria.pendenteHoje && (
+                  <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-200">não esquecer</span>
+                )}
+              </p>
+              <p className="mt-1 min-w-0 break-words text-slate-300">
+                {questaoMemoria.total > 0
+                  ? `Neste aparelho: ${questaoMemoria.acertos} acertos e ${questaoMemoria.erros} erros em ${questaoMemoria.total} ${questaoMemoria.total === 1 ? 'dia' : 'dias'}${questaoMemoria.sequencia > 0 ? ` · sequência de ${questaoMemoria.sequencia} ${questaoMemoria.sequencia === 1 ? 'dia' : 'dias'}` : ''}.`
+                  : 'Ainda sem histórico neste aparelho. A primeira resposta começa sua sequência.'}
+                {questaoMemoria.materiaRevisar
+                  ? ` Para revisar: ${questaoMemoria.materiaRevisar.materia} (${questaoMemoria.materiaRevisar.erros} ${questaoMemoria.materiaRevisar.erros === 1 ? 'erro' : 'erros'}).`
+                  : ''}
+              </p>
+              <div className="mt-2 flex min-w-0 flex-wrap gap-2">
+                {questaoMemoria.pendenteHoje && onOpenQuestaoDoDia && (
+                  <button
+                    type="button"
+                    onClick={onOpenQuestaoDoDia}
+                    className="inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-2xl bg-indigo-600 px-3 py-2 text-xs font-black text-white transition-colors hover:bg-indigo-500"
+                  >
+                    <CalendarCheck2 className="h-4 w-4 shrink-0" />
+                    Responder no Início
+                  </button>
+                )}
+                {!isGuest && questaoMemoria.ultimoErro && !flashcardErroCriado && (
+                  <button
+                    type="button"
+                    onClick={virarUltimoErroFlashcard}
+                    className="inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-2xl border border-cyan-400/40 bg-cyan-500/10 px-3 py-2 text-xs font-black text-cyan-100 transition-colors hover:bg-cyan-500/20"
+                  >
+                    <Layers className="h-4 w-4 shrink-0" />
+                    <span className="min-w-0 break-words">Flashcard do erro Q{questaoMemoria.ultimoErro.numero}</span>
+                  </button>
+                )}
+                {flashcardErroCriado && (
+                  <span className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-bold text-emerald-300">
+                    <Layers className="h-4 w-4 shrink-0" /> Flashcard na fila FSRS
+                  </span>
+                )}
+                {questaoMemoria.sequencia > 0 && (
+                  <span className="inline-flex min-h-[44px] items-center gap-1 text-xs font-bold text-amber-300">
+                    <Flame className="h-4 w-4 shrink-0" /> {questaoMemoria.sequencia} {questaoMemoria.sequencia === 1 ? 'dia' : 'dias'} seguidos
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Messages Scroll Area */}
           <div className="flex-1 p-3.5 overflow-y-auto space-y-3 custom-scrollbar text-xs leading-relaxed">

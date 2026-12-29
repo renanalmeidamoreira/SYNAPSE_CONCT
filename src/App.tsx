@@ -48,6 +48,7 @@ import { ConnectionsModal } from './components/ConnectionsModal';
 import { ServiceLoginModal } from './components/ServiceLoginModal';
 import { CheckCircle2, AlertTriangle, Info, X, Home, Layers, NotebookPen, Sparkles, Wrench, Headphones, CalendarDays, Bot, Timer, Radar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ModalShell, btnPrimary, btnGhost } from './components/ui';
+import { lerMemoriaQuestaoDoDia, QUESTAO_EVENT } from './utils/questaoDoDiaMemory';
 
 export async function fileToBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -142,6 +143,22 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [floatingTool]);
+  // Assistente guarda a Questão do Dia: selo discreto no dock quando
+  // pendente, sem pop-up e sem notificação fora do app.
+  const [questaoDiaPendente, setQuestaoDiaPendente] = useState<boolean>(() => {
+    try { return lerMemoriaQuestaoDoDia().pendenteHoje; } catch { return false; }
+  });
+  useEffect(() => {
+    const refresh = () => {
+      try { setQuestaoDiaPendente(lerMemoriaQuestaoDoDia().pendenteHoje); } catch {}
+    };
+    window.addEventListener(QUESTAO_EVENT, refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener(QUESTAO_EVENT, refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
   const [showPomodoroModal, setShowPomodoroModal] = useState(false);
   const [isPomodoroMinimized, setIsPomodoroMinimized] = useState(false);
   const [pomodoroState, setPomodoroState] = useState<{
@@ -1059,7 +1076,7 @@ export default function App() {
             <MusicWidget embedded onRequestClose={() => setFloatingTool(null)} planLabel={activeCourse ? `Foco do plano: ${activeCourse.title}` : undefined} />
           </div>
           <div className={floatingTool === 'ai' ? 'min-w-0' : 'hidden'}>
-            <FloatingAIAssistant embedded onRequestClose={() => setFloatingTool(null)} courses={courses} flashcards={flashcards} simulados={simulados} isGuest={isGuest} />
+            <FloatingAIAssistant embedded onRequestClose={() => setFloatingTool(null)} courses={courses} flashcards={flashcards} simulados={simulados} isGuest={isGuest} onOpenQuestaoDoDia={() => { setFloatingTool(null); navigateMainPage('home'); }} />
           </div>
         </div>
 
@@ -1071,9 +1088,12 @@ export default function App() {
               aria-label="Mostrar player e assistente flutuantes"
               aria-expanded={false}
               title="Player e assistente"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-cyan-200 transition-colors hover:bg-indigo-950 focus-visible:outline-2 focus-visible:outline-cyan-300"
+              className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-cyan-200 transition-colors hover:bg-indigo-950 focus-visible:outline-2 focus-visible:outline-cyan-300"
             >
               <ChevronLeft className="h-5 w-5" />
+              {questaoDiaPendente && (
+                <span aria-hidden="true" className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-amber-400" />
+              )}
               <span className="sr-only">Mostrar player e assistente</span>
             </button>
           ) : (
@@ -1091,12 +1111,15 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => toggleFloatingTool('ai')}
-                aria-label={floatingTool === 'ai' ? 'Recolher assistente IA' : 'Abrir assistente IA'}
+                aria-label={floatingTool === 'ai' ? 'Recolher assistente IA' : questaoDiaPendente ? 'Abrir assistente IA, Questão do Dia pendente' : 'Abrir assistente IA'}
                 aria-expanded={floatingTool === 'ai'}
-                title="Assistente IA"
-                className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 ${floatingTool === 'ai' ? 'bg-indigo-600 text-white shadow-[0_0_20px_rgba(99,102,241,.55)]' : 'text-cyan-200 hover:bg-indigo-950'}`}
+                title={questaoDiaPendente ? 'Assistente IA · Questão do Dia pendente' : 'Assistente IA'}
+                className={`relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 ${floatingTool === 'ai' ? 'bg-indigo-600 text-white shadow-[0_0_20px_rgba(99,102,241,.55)]' : 'text-cyan-200 hover:bg-indigo-950'}`}
               >
                 <Bot className="h-5 w-5" />
+                {questaoDiaPendente && floatingTool !== 'ai' && (
+                  <span aria-hidden="true" className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-amber-400" />
+                )}
               </button>
               <button
                 type="button"
