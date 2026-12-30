@@ -176,7 +176,7 @@ export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview
             <p className="mt-2 max-w-2xl break-words text-sm leading-relaxed text-slate-300 sm:text-base">
               Estação prévia com base no Edital 04/2024, para começar antes do novo edital
               {previewMaterials > 0 ? ` — ${previewMaterials} materiais organizados por disciplina` : ''},
-              simulado da prova anterior e prova comentada em produção.
+              simulado da prova anterior e prova comentada completa (70 de 70).
             </p>
             <button
               onClick={onOpenPreview}

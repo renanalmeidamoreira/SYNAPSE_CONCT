@@ -169,7 +169,7 @@ export const QuestaoDoDia: React.FC<QuestaoDoDiaProps> = ({
     setFlashcardCriado(true);
   };
 
-  const temComentario = numero >= 1 && numero <= 60;
+  const temComentario = numero >= 1 && numero <= 70;
   const expandido = expandidoManual ?? !registroHoje;
 
   if (registroHoje && !expandido) {
@@ -371,9 +371,7 @@ export const QuestaoDoDia: React.FC<QuestaoDoDiaProps> = ({
               </button>
             ) : (
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                {temComentario
-                  ? 'Comentário completo na aba Prova Comentada da estação.'
-                  : 'Comentário em produção.'}
+                Comentário completo na aba Prova Comentada da estação.
               </span>
             )}
           </div>
