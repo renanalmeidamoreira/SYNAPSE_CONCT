@@ -23,7 +23,13 @@ import { newFlashcardFsrs } from '../utils/flashcardFsrs';
  * "em produção", sem inventar conteúdo.
  */
 
-type ResumoId = 'direito-penal' | 'lei-organica' | 'medicina-legal';
+type ResumoId =
+  | 'direito-penal'
+  | 'lei-organica'
+  | 'medicina-legal'
+  | 'lingua-portuguesa'
+  | 'informatica-basica'
+  | 'raciocinio-logico-matematico';
 
 interface QuestaoCE {
   afirmacao: string;
@@ -83,12 +89,57 @@ const RESUMOS: Record<
       { afirmacao: 'Impressões digitais mudam ao longo da vida e não servem à identificação.', certo: false, correcao: 'São perenes e imutáveis, base da datiloscopia.' },
     ],
   },
+  'lingua-portuguesa': {
+    disciplina: 'Língua Portuguesa',
+    detalhe: 'Leitura e inferência, tipos de texto, sentido das palavras e coesão, com pegadinhas reais Q1–Q10',
+    paginas: 4,
+    download: 'resumo-relampago-lingua-portuguesa-pc-mg.pdf',
+    revisao: [
+      { afirmacao: 'Inferência válida pode acrescentar fato provável que o texto não menciona.', certo: false, correcao: 'Sem ponte lógica com o texto, é extrapolação (Q6).' },
+      { afirmacao: 'Verbo no imperativo é pista típica de texto injuntivo.', certo: true, correcao: 'Injuntivo manda/aconselha; imperativo denuncia (Q3).' },
+      { afirmacao: 'No discurso indireto, a fala vem com travessão, exatamente como foi dita.', certo: false, correcao: 'Indireto relata com palavras do narrador, sem travessão (Q4).' },
+      { afirmacao: 'Linguagem figurada é a palavra usada fora do sentido literal.', certo: true, correcao: 'Figurado é sentido não literal (Q2).' },
+      { afirmacao: 'Trocar "cansado" por sinônimo de mesmo nível já é intensificação.', certo: false, correcao: 'Intensificar exige aumentar a força, não só trocar (Q8).' },
+      { afirmacao: 'Em "mesa arranhada", o adjetivo expressa estado resultante.', certo: true, correcao: 'Particípio como adjetivo indica estado (Q5).' },
+      { afirmacao: 'Quem expõe um cartaz é sempre quem produziu a mensagem dele.', certo: false, correcao: 'Expositor e produtor podem ser pessoas diferentes (Q7).' },
+      { afirmacao: 'Reduzir oração a substantivo deve preservar o sentido original.', certo: true, correcao: 'Redução adequada encurta sem mudar o sentido (Q10).' },
+    ],
+  },
+  'informatica-basica': {
+    disciplina: 'Informática Básica',
+    detalhe: 'Redes, Word/Writer, Excel/Calc, segurança e licenças, com pegadinhas reais Q17–Q24',
+    paginas: 4,
+    download: 'resumo-relampago-informatica-basica-pc-mg.pdf',
+    revisao: [
+      { afirmacao: 'O IPv6 foi criado porque os endereços IPv4 ficaram insuficientes.', certo: true, correcao: 'Escassez do IPv4 (32 bits); IPv6 tem 128 bits (Q17).' },
+      { afirmacao: 'Wi-Fi é melhor que rede cabeada em todos os critérios.', certo: false, correcao: 'Wi-Fi ganha em mobilidade; cabo, em estabilidade (Q18).' },
+      { afirmacao: 'Em questão "à exceção de uma", quatro alternativas são verdadeiras.', certo: true, correcao: 'Procure a única falsa (Q19).' },
+      { afirmacao: 'Excel e Calc usam a mesma linguagem de macro.', certo: false, correcao: 'Excel usa VBA; Calc usa Basic (Q20).' },
+      { afirmacao: 'Worm se espalha sozinho pela rede, sem precisar de hospedeiro.', certo: true, correcao: 'É o que diferencia o worm do vírus (Q21).' },
+      { afirmacao: 'E-mail urgente com link para página idêntica pedindo senha é phishing.', certo: true, correcao: 'Urgência + página idêntica + senha = phishing (Q22).' },
+      { afirmacao: 'Para sigilo, cifra-se a mensagem com a chave privada de quem recebe.', certo: false, correcao: 'Sigilo usa a pública de quem recebe (Q23).' },
+      { afirmacao: 'Na licença BSD, o derivado pode ser redistribuído com código fechado.', certo: true, correcao: 'BSD é permissiva; GPL exige reciprocidade (Q24).' },
+    ],
+  },
+  'raciocinio-logico-matematico': {
+    disciplina: 'Raciocínio Lógico-Matemático',
+    detalhe: 'Porcentagem, probabilidade, proporção, sequências e mediana, com pegadinhas reais Q11–Q16',
+    paginas: 4,
+    download: 'resumo-relampago-raciocinio-logico-matematico-pc-mg.pdf',
+    revisao: [
+      { afirmacao: '55% de 600 é igual a 330.', certo: true, correcao: '0,55 × 600 = 330 (base da Q11).' },
+      { afirmacao: 'Percentual de percentual pode ser somado direto.', certo: false, correcao: 'Multiplica-se etapa por etapa, sobre a base nova (Q11).' },
+      { afirmacao: '"Sabendo-se que é procedente" reduz o denominador da probabilidade.', certo: true, correcao: 'O universo passa a ser só o grupo da condição (Q12).' },
+      { afirmacao: 'Em grandezas inversamente proporcionais, o produto é constante.', certo: true, correcao: 'Policiais × tempo = total fixo de trabalho (Q14).' },
+      { afirmacao: 'Mais policiais para a mesma investigação significa mais tempo.', certo: false, correcao: 'É inversa: mais policiais, menos tempo (Q14).' },
+      { afirmacao: 'Mediana de quantidade par é a média dos dois valores centrais.', certo: true, correcao: 'Ordene e tire a média dos dois centrais (Q16).' },
+      { afirmacao: 'Um valor extremo puxa a mediana tanto quanto puxa a média.', certo: false, correcao: 'A média é puxada; a mediana resiste (Q16).' },
+      { afirmacao: 'A negação de "todos" é "nenhum".', certo: false, correcao: 'Negação de "todos" é "algum não".' },
+    ],
+  },
 };
 
 const EM_PRODUCAO = [
-  'Língua Portuguesa',
-  'Raciocínio Lógico-Matemático',
-  'Informática Básica',
   'Direito Administrativo',
   'Direito Constitucional',
   'Direito Processual Penal',
@@ -175,12 +226,21 @@ const ResumoReader: React.FC<{ resumo: ResumoId; onClose: () => void }> = ({ res
         const pdfjs: any = await import('pdfjs-dist');
         const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
         pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-        const mod =
-          resumo === 'direito-penal'
-            ? await import('../assets/resumo-relampago/direito-penal-pc-mg.pdf.b64.txt?raw')
-            : resumo === 'lei-organica'
-              ? await import('../assets/resumo-relampago/lei-organica-pcmg.pdf.b64.txt?raw')
-              : await import('../assets/resumo-relampago/medicina-legal-pc-mg.pdf.b64.txt?raw');
+        const loaders: Record<ResumoId, () => Promise<{ default: string }>> = {
+          'direito-penal': () =>
+            import('../assets/resumo-relampago/direito-penal-pc-mg.pdf.b64.txt?raw'),
+          'lei-organica': () =>
+            import('../assets/resumo-relampago/lei-organica-pcmg.pdf.b64.txt?raw'),
+          'medicina-legal': () =>
+            import('../assets/resumo-relampago/medicina-legal-pc-mg.pdf.b64.txt?raw'),
+          'lingua-portuguesa': () =>
+            import('../assets/resumo-relampago/lingua-portuguesa-pc-mg.pdf.b64.txt?raw'),
+          'informatica-basica': () =>
+            import('../assets/resumo-relampago/informatica-basica-pc-mg.pdf.b64.txt?raw'),
+          'raciocinio-logico-matematico': () =>
+            import('../assets/resumo-relampago/raciocinio-logico-matematico-pc-mg.pdf.b64.txt?raw'),
+        };
+        const mod = await loaders[resumo]();
         const b64 = (mod.default as string).replace(/\s/g, '');
         const bin = atob(b64);
         const bytes = new Uint8Array(bin.length);
@@ -342,7 +402,7 @@ export const ResumoRelampagoView: React.FC<ResumoRelampagoViewProps> = ({
         </p>
         {isPcMgPreview && (
           <p className="mt-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-            3 de 12 disciplinas prontas · 9 em produção
+            6 de 12 disciplinas prontas · 6 em produção
           </p>
         )}
       </div>
@@ -463,7 +523,7 @@ export const ResumoRelampagoView: React.FC<ResumoRelampagoViewProps> = ({
 
           <article className="syn-empty min-w-0 p-4 sm:p-6">
             <h4 className="text-sm font-bold text-slate-800 dark:text-white">
-              Em produção (9 disciplinas)
+              Em produção (6 disciplinas)
             </h4>
             <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
               {EM_PRODUCAO.join(' · ')}. Entram em lotes conferidos, no mesmo padrão, sem cartão de

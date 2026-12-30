@@ -41,13 +41,16 @@ export function buildLibrarySeed(): LibraryEntry[] {
       createdAt: 0,
     });
   }
-  // Resumo Relâmpago, primeiro lote das lacunas (20/12/2026): resumos
-  // originais nossos, assets do próprio app, reaproveitáveis nas
-  // próximas estações.
+  // Resumo Relâmpago, primeiro lote das lacunas (20/12/2026) e segundo
+  // lote (30/12/2026: Português, Informática, RLM): resumos originais
+  // nossos, assets do próprio app, reaproveitáveis nas próximas estações.
   for (const [slug, disciplina] of [
     ['direito-penal', 'Direito Penal'],
     ['lei-organica', 'Lei Orgânica da PCMG'],
     ['medicina-legal', 'Medicina Legal'],
+    ['lingua-portuguesa', 'Língua Portuguesa'],
+    ['informatica-basica', 'Informática Básica'],
+    ['raciocinio-logico-matematico', 'Raciocínio Lógico-Matemático'],
   ] as const) {
     entries.push({
       id: `biblioteca-seed-resumo-relampago-${slug}`,

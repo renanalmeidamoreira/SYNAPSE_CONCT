@@ -1412,6 +1412,34 @@ Retorne APENAS um array JSON de objetos com as vagas encontradas nas fontes. Nã
     return next(err);
   });
 
+  // Resumo Relâmpago (biblioteca): PDF original do app servido dos assets
+  // base64 do repositório, só slugs conhecidos — link da biblioteca não
+  // pode cair no HTML do SPA.
+  const RESUMO_RELAMPAGO_ASSETS: Record<string, string> = {
+    'direito-penal': 'direito-penal-pc-mg.pdf.b64.txt',
+    'lei-organica': 'lei-organica-pcmg.pdf.b64.txt',
+    'medicina-legal': 'medicina-legal-pc-mg.pdf.b64.txt',
+    'lingua-portuguesa': 'lingua-portuguesa-pc-mg.pdf.b64.txt',
+    'informatica-basica': 'informatica-basica-pc-mg.pdf.b64.txt',
+    'raciocinio-logico-matematico': 'raciocinio-logico-matematico-pc-mg.pdf.b64.txt',
+  };
+  app.get('/resumo-relampago/:slug.pdf', (req, res) => {
+    const asset = RESUMO_RELAMPAGO_ASSETS[req.params.slug];
+    if (!asset) return res.status(404).json({ error: 'Resumo não encontrado.' });
+    const candidates = [
+      path.join(process.cwd(), 'src', 'assets', 'resumo-relampago', asset),
+      ...(typeof __dirname !== 'undefined'
+        ? [path.join(__dirname, '..', 'src', 'assets', 'resumo-relampago', asset)]
+        : []),
+    ];
+    const file = candidates.find((candidate) => fs.existsSync(candidate));
+    if (!file) return res.status(404).json({ error: 'Resumo não encontrado.' });
+    const bytes = Buffer.from(fs.readFileSync(file, 'utf8').replace(/\s/g, ''), 'base64');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="resumo-relampago-${req.params.slug}.pdf"`);
+    return res.send(bytes);
+  });
+
   // Rota de API desconhecida/removida: 404 JSON, nunca o HTML do SPA.
   app.use('/api', (_req, res) => {
     return sendApiError(res, new ApiError(404, 'NOT_FOUND', 'Rota de API não encontrada.'));
