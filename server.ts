@@ -7,6 +7,7 @@ import { GoogleGenAI, GenerateVideosOperation } from '@google/genai';
 import dotenv from 'dotenv';
 import { handleAIChat } from './api/ai/chat';
 import { handleYouTubeProxy } from './api/youtube-proxy';
+import { PIX_PLAN_CHARGES, PIX_RECEBEDOR_ESPERADO, fetchPixPayload } from './api/_lib/pixPayload';
 import {
   ApiError,
   GEMINI_MODELS,
@@ -101,6 +102,38 @@ async function startServer() {
     const occupied = Math.min(5, Math.max(0, Number.isFinite(occupiedRaw) ? Math.floor(occupiedRaw) : 0));
     const closed = process.env.FOUNDER_QUOTA_CLOSED === 'true' || occupied >= 5;
     res.json({ limit: 5, occupied, remaining: 5 - occupied, closed });
+  });
+
+  // Pix copia e cola de cada plano, para pagar no mesmo telefone sem
+  // precisar de outro aparelho para escanear o QR. O payload vem do link
+  // de cobrança Nubank configurado (allowlist fechada em pixPayload.ts),
+  // validado por CRC16, valor e recebedor antes de sair daqui. Se a
+  // página do banco mudar, responde 502 honesto e a tela mantém o link
+  // de pagamento; nenhum código é inventado. Liberação segue manual.
+  app.get('/api/pix-payload', async (req, res) => {
+    try {
+      enforceRateLimit(req, res, 'pix-payload', null, RATE_LIMITS.cheapText);
+      const charge = PIX_PLAN_CHARGES.find((c) => c.id === req.query.plan);
+      if (!charge) {
+        return sendApiError(res, new ApiError(400, 'INVALID_PARAM', 'Plano inválido.'));
+      }
+      const copiaECola = await fetchPixPayload(charge);
+      if (!copiaECola) {
+        return sendApiError(
+          res,
+          new ApiError(502, 'PIX_PAYLOAD_UNAVAILABLE', 'Não consegui obter o código Pix deste plano agora. Use o link de pagamento ou tente de novo.')
+        );
+      }
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.json({
+        planId: charge.id,
+        valorNumerico: charge.valorNumerico,
+        recebedor: PIX_RECEBEDOR_ESPERADO,
+        copiaECola,
+      });
+    } catch (err) {
+      return sendApiError(res, err);
+    }
   });
 
   app.get('/api/health', (req, res) => {

@@ -273,6 +273,43 @@ export function buildPixPayload(cfg: PixConfig, plan: SynapsePlan): string | nul
   return body + crc16Ccitt(body);
 }
 
+/** Lê campos TLV do EMV/BR Code; null se a estrutura quebrar. */
+function parseEmv(payload: string): Map<string, string> | null {
+  const fields = new Map<string, string>();
+  let i = 0;
+  while (i < payload.length) {
+    if (i + 4 > payload.length) return null;
+    const id = payload.slice(i, i + 2);
+    const len = Number(payload.slice(i + 2, i + 4));
+    if (!/^\d{2}$/.test(id) || !Number.isInteger(len) || len < 0) return null;
+    const value = payload.slice(i + 4, i + 4 + len);
+    if (value.length !== len) return null;
+    fields.set(id, value);
+    i += 4 + len;
+  }
+  return i === payload.length ? fields : null;
+}
+
+/**
+ * Confere se um copia e cola pertence mesmo a este plano: CRC16, valor
+ * exato e recebedor esperado. Evita mostrar código de outro valor quando
+ * o aluno troca de plano. Não libera acesso; liberação é manual.
+ */
+export function pixPayloadMatchesPlan(payload: string, plan: SynapsePlan): boolean {
+  const code = payload.trim();
+  if (!code.startsWith('000201') || code.length < 80 || code.length > 512) return false;
+  const crc = code.slice(-4).toUpperCase();
+  if (!/^[0-9A-F]{4}$/.test(crc) || crc16Ccitt(code.slice(0, -4)) !== crc) return false;
+  const fields = parseEmv(code);
+  if (!fields || fields.get('00') !== '01' || fields.get('53') !== '986' || fields.get('58') !== 'BR') return false;
+  const merchant = fields.get('26') ? parseEmv(fields.get('26')!) : null;
+  if (!merchant || norm(merchant.get('00') || '') !== 'br.gov.bcb.pix' || !merchant.get('01')) return false;
+  const valor = Number(fields.get('54'));
+  if (!Number.isFinite(valor) || Math.abs(valor - plan.valorNumerico) > 0.005) return false;
+  const recebedor = norm(fields.get('59') || '');
+  return Boolean(recebedor) && norm(PIX_RECEBEDOR).startsWith(recebedor);
+}
+
 export const loadPaymentIntents = (): PaymentIntent[] => load<PaymentIntent[]>(PAY_KEY, []);
 export function savePaymentIntent(
   input: Omit<PaymentIntent, 'id' | 'status' | 'createdAt'>

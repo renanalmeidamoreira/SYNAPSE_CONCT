@@ -13,6 +13,7 @@ import {
   savePixConfig,
   pixConfigured,
   buildPixPayload,
+  pixPayloadMatchesPlan,
   savePaymentIntent,
   saveSupportRequest,
   loadLibraryCatalog,
@@ -88,8 +89,44 @@ export const PlansPixSupport: React.FC<{
     closed: localFounderQuota.closed || Boolean(serverFounderQuota?.closed),
   };
   const founderClosed = founderQuota.closed;
+  // Copia e cola do plano selecionado, obtido no servidor a partir do
+  // link de cobrança Nubank configurado e validado (CRC/valor/recebedor)
+  // dos dois lados. Serve para pagar neste mesmo telefone, sem outro
+  // aparelho para escanear o QR. Vale para todos os planos/valores.
+  const [serverPix, setServerPix] = useState<{ planId: string; code: string } | null>(null);
+  const [pixLoadingPlan, setPixLoadingPlan] = useState<string | null>(null);
+  const [pixErrorPlan, setPixErrorPlan] = useState<string | null>(null);
+  const selectedPlanId = selectedPlan?.id;
+  useEffect(() => {
+    if (!selectedPlanId) return;
+    let cancelled = false;
+    setPixLoadingPlan(selectedPlanId);
+    setPixErrorPlan(null);
+    fetch(`/api/pix-payload?plan=${encodeURIComponent(selectedPlanId)}`)
+      .then(async (r) => {
+        const data = await r.json().catch(() => null);
+        if (!r.ok || !data?.copiaECola) throw new Error('pix indisponivel');
+        return data.copiaECola as string;
+      })
+      .then((code) => {
+        if (!cancelled) setServerPix({ planId: selectedPlanId, code });
+      })
+      .catch(() => {
+        if (!cancelled) setPixErrorPlan(selectedPlanId);
+      })
+      .finally(() => {
+        if (!cancelled) setPixLoadingPlan((current) => (current === selectedPlanId ? null : current));
+      });
+    return () => { cancelled = true; };
+  }, [selectedPlanId]);
   const generatedPayload = buildPixPayload(cfg, plan);
-  const copiaECola = cfg.copiaECola || generatedPayload || undefined;
+  const serverCopiaECola =
+    serverPix?.planId === plan.id && pixPayloadMatchesPlan(serverPix.code, plan) ? serverPix.code : undefined;
+  const manualCopiaECola =
+    cfg.copiaECola && pixPayloadMatchesPlan(cfg.copiaECola, plan) ? cfg.copiaECola : undefined;
+  const copiaECola = serverCopiaECola || generatedPayload || manualCopiaECola || undefined;
+  const pixLoading = pixLoadingPlan === plan.id && !copiaECola;
+  const pixUnavailable = pixErrorPlan === plan.id && !copiaECola;
 
   const copy = async (text: string, done: (m: string) => void) => {
     try {
@@ -221,9 +258,42 @@ export const PlansPixSupport: React.FC<{
           <div className="rounded-2xl border-2 border-indigo-500/60 syn-qr p-4 text-center space-y-2 min-w-0">
             <p className="text-xs font-black tracking-wide text-indigo-700">SYNAPSE · {plan.nome} · {plan.valor}</p>
             <div className="mx-auto w-[200px] max-w-full syn-qr p-2">
-              <QRCode value={plan.pixLink} size={184} style={{ width: '100%', height: 'auto' }} />
+              <QRCode value={copiaECola || plan.pixLink} size={184} style={{ width: '100%', height: 'auto' }} />
             </div>
             <p className="text-xs text-slate-700">Recebedor: <strong>{PIX_RECEBEDOR}</strong> · {plan.valor}</p>
+            {/* Copia e cola abaixo do QR: pagar neste mesmo telefone,
+                sem precisar de outro aparelho para escanear. */}
+            <div className="space-y-2 text-left">
+              <p className="text-xs font-black tracking-wide text-indigo-700">
+                PIX COPIA E COLA · PAGUE NESTE MESMO TELEFONE
+              </p>
+              {copiaECola ? (
+                <>
+                  <textarea
+                    readOnly
+                    rows={3}
+                    value={copiaECola}
+                    aria-label={`Código Pix copia e cola do plano ${plan.nome}, ${plan.valor}`}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className="w-full min-w-0 resize-none break-all rounded-xl border border-indigo-200 bg-white p-2 font-mono text-[11px] leading-relaxed text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button className={`${btnPrimary} w-full`} onClick={() => copy(copiaECola, setPayMsg)}>
+                    <Copy className="w-4 h-4" /> Copiar código Pix
+                  </button>
+                  <p className="text-[11px] text-slate-500">
+                    Cole no Pix copia e cola do seu banco e confira recebedor e valor antes de confirmar.
+                  </p>
+                </>
+              ) : pixLoading ? (
+                <p className="rounded-xl border border-indigo-200 bg-white p-3 text-xs text-slate-600">
+                  Buscando o código Pix deste plano…
+                </p>
+              ) : pixUnavailable ? (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  Não consegui obter o copia e cola deste plano agora. Use “Abrir pagamento” abaixo ou tente de novo em instantes.
+                </p>
+              ) : null}
+            </div>
             <p className="text-[11px] text-slate-500 break-all">{plan.pixLink}</p>
             <div className="grid grid-cols-2 gap-2">
               <button className={btnSecondary} onClick={() => copy(plan.pixLink!, setPayMsg)}>
@@ -236,11 +306,6 @@ export const PlansPixSupport: React.FC<{
                 Abertura oficial da venda é com o domínio próprio do SYNAPSE. Se pagar agora, guarde o
                 comprovante: o acesso só é liberado após a confirmação manual do Renan.
               </p>
-            )}
-            {copiaECola && SYNAPSE_SALES_OPEN && (
-              <button className={`${btnSecondary} w-full`} onClick={() => copy(copiaECola, setPayMsg)}>
-                <Copy className="w-4 h-4" /> Copiar código Pix
-              </button>
             )}
           </div>
         ) : selectedPlan ? (
