@@ -232,6 +232,52 @@ export const CourseView: React.FC<CourseViewProps> = ({
   const totalMaterials = course.materials?.length || 0;
   const progressPercent = totalMaterials > 0 ? Math.round((completedMaterials / totalMaterials) * 100) : 0;
 
+  // Navegação da estação em grade agrupada (30/12/2026): todas as
+  // páginas visíveis de uma vez, sem rolagem horizontal escondendo aba.
+  // Vale para toda estação atual ou futura, pois nasce deste componente.
+  const stationNavGroups: {
+    label: string;
+    items: { tab: StationCreationTab; icon: React.ReactNode; detail?: string; badge?: number }[];
+  }[] = [
+    {
+      label: 'Base',
+      items: [
+        { tab: 'grade', icon: <PlaySquare className="h-5 w-5" />, detail: `${totalMaterials} materiais` },
+        { tab: 'edital', icon: <FileText className="h-5 w-5" />, detail: 'conteúdo do edital' },
+      ],
+    },
+    {
+      label: 'Treino',
+      items: [
+        { tab: 'provas', icon: <FileCheck2 className="h-5 w-5" />, detail: `${simulados.length} simulado(s)` },
+        { tab: 'prova-comentada', icon: <BookOpenCheck className="h-5 w-5" />, detail: 'questão a questão' },
+      ],
+    },
+    {
+      label: 'Criação',
+      items: [
+        { tab: 'resumo-relampago', icon: <Zap className="h-5 w-5" />, detail: 'revisão rápida' },
+        { tab: 'redacao', icon: <PenLine className="h-5 w-5" />, detail: 'elaborar e corrigir' },
+        { tab: 'mapa', icon: <Network className="h-5 w-5" />, detail: 'mapa por matéria' },
+        { tab: 'flashcards', icon: <Layers className="h-5 w-5" />, detail: `${flashcards.length} cartões` },
+        { tab: 'caderno', icon: <BookOpen className="h-5 w-5" />, detail: 'suas anotações' },
+      ],
+    },
+    {
+      label: 'Corpo e foco',
+      items: [
+        { tab: 'taf', icon: <Activity className="h-5 w-5" />, detail: 'marcas e metas' },
+        { tab: 'pomodoro', icon: <Timer className="h-5 w-5" />, detail: 'foco cronometrado' },
+      ],
+    },
+    {
+      label: 'Comunidade',
+      items: [
+        { tab: 'comunidade', icon: <MessagesSquare className="h-5 w-5" />, detail: 'alunos da estação', badge: chatUnread },
+      ],
+    },
+  ];
+
   return (
     <div id="course-view" className="w-full min-w-0 space-y-6 pb-6">
       {/* Top Navigation & Station Header */}
@@ -312,162 +358,44 @@ export const CourseView: React.FC<CourseViewProps> = ({
             />
           </div>
         </div>
-        {/* Trilha de abas: Base -> Treino -> Criação -> Corpo e foco */}
-        <div className="syn-tabbar flex max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 scrollbar-none" role="tablist" aria-label="Abas da estação">
-          <span className="syn-tab-group-label shrink-0 self-center">Base</span>
-          <button
-            onClick={() => selectTab('grade')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeTab === 'grade'
-                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <PlaySquare className="w-4 h-4" />
-            <span>Grade & Mídias ({totalMaterials})</span>
-          </button>
-
-          <button
-            onClick={() => selectTab('edital')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeTab === 'edital'
-                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <FileText className="w-4 h-4" />
-            <span>Edital Verticalizado</span>
-          </button>
-
-          <span className="syn-tab-group-label shrink-0 self-center">Treino</span>
-          <button
-            onClick={() => selectTab('provas')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeTab === 'provas'
-                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <FileCheck2 className="w-4 h-4" />
-            <span>Provas & Simulados ({simulados.length})</span>
-          </button>
-
-          <button
-            onClick={() => selectTab('prova-comentada')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeTab === 'prova-comentada'
-                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <BookOpenCheck className="w-4 h-4" />
-            <span>Prova Comentada</span>
-          </button>
-
-          <span className="syn-tab-group-label shrink-0 self-center">Criação</span>
-          <button
-            onClick={() => selectTab('resumo-relampago')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeTab === 'resumo-relampago'
-                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <Zap className="w-4 h-4" />
-            <span>Resumo Relâmpago</span>
-          </button>
-
-          <button
-            onClick={() => selectTab('redacao')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeTab === 'redacao'
-                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <PenLine className="w-4 h-4" />
-            <span>Redação</span>
-          </button>
-
-          <button
-            onClick={() => selectTab('mapa')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeTab === 'mapa'
-                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <Network className="w-4 h-4" />
-            <span>Mapa Mental</span>
-          </button>
-
-          <button
-            onClick={() => selectTab('flashcards')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeTab === 'flashcards'
-                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            <span>Flashcards ({flashcards.length})</span>
-          </button>
-
-          <button
-            onClick={() => selectTab('caderno')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeTab === 'caderno'
-                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <BookOpen className="w-4 h-4" />
-            <span>Caderno de Notas</span>
-          </button>
-
-          <span className="syn-tab-group-label shrink-0 self-center">Corpo e foco</span>
-          <button
-            onClick={() => selectTab('taf')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeTab === 'taf'
-                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <Activity className="w-4 h-4" />
-            <span>Calculadora TAF</span>
-          </button>
-
-          <button
-            onClick={() => selectTab('pomodoro')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeTab === 'pomodoro'
-                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <Timer className="w-4 h-4" />
-            <span>Pomodoro</span>
-          </button>
-
-          <span className="syn-tab-group-label shrink-0 self-center">Comunidade</span>
-          <button
-            onClick={() => { setChatUnread(0); selectTab('comunidade'); }}
-            className={`relative flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeTab === 'comunidade'
-                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <MessagesSquare className="w-4 h-4" />
-            <span>Comunidade</span>
-            {chatUnread > 0 && (
-              <span aria-label={`${chatUnread} mensagens não lidas`} className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950">
-                {chatUnread > 9 ? '9+' : chatUnread}
-              </span>
-            )}
-          </button>
-        </div>
+        {/* Grade agrupada de páginas: toque abre a página própria abaixo,
+            tudo visível sem rolagem horizontal. */}
+        <nav className="syn-station-nav" aria-label="Páginas da estação">
+          {stationNavGroups.map((group) => (
+            <section key={group.label} className="syn-station-nav-group" aria-label={group.label}>
+              <h3 className="syn-station-nav-label">{group.label}</h3>
+              <div className="syn-station-nav-grid">
+                {group.items.map((item) => {
+                  const active = activeTab === item.tab;
+                  return (
+                    <button
+                      key={item.tab}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        if (item.tab === 'comunidade') setChatUnread(0);
+                        selectTab(item.tab);
+                      }}
+                      className={`syn-station-nav-card${active ? ' syn-station-nav-card-active' : ''}`}
+                    >
+                      <span className="syn-station-nav-icon" aria-hidden>{item.icon}</span>
+                      <span className="min-w-0 flex-1 text-left">
+                        <span className="block text-[13px] font-extrabold leading-tight">{TAB_LABELS[item.tab]}</span>
+                        {item.detail && <span className="mt-0.5 block text-[11px] font-semibold leading-tight opacity-70">{item.detail}</span>}
+                      </span>
+                      {Boolean(item.badge) && (
+                        <span aria-label={`${item.badge} mensagens não lidas`} className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950">
+                          {(item.badge || 0) > 9 ? '9+' : item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </nav>
       </div>
 
       <div className="space-y-6 px-4 sm:px-6 lg:px-8">
