@@ -16,6 +16,20 @@ import { StationTitle, StationBadge, BancaBadge, StationCounters } from './Stati
 import { StationCreationTrail, type StationCreationTab, type StudyCreationContext, type StudyCreationKind } from './StationCreationSystem';
 import { SynapseShield } from './SynapseShield';
 import { countDueFlashcards } from '../utils/flashcardFsrs';
+import { goToDestination } from '../utils/navigationFeedback';
+
+const TAB_LABELS: Record<StationCreationTab, string> = {
+  grade: 'Grade & Mídias',
+  edital: 'Edital Verticalizado',
+  provas: 'Provas & Simulados',
+  'prova-comentada': 'Prova Comentada',
+  'resumo-relampago': 'Resumo Relâmpago',
+  mapa: 'Mapa Mental',
+  flashcards: 'Flashcards',
+  caderno: 'Caderno de Notas',
+  taf: 'Calculadora TAF',
+  pomodoro: 'Pomodoro',
+};
 import {
   ArrowLeft,
   FileText,
@@ -105,6 +119,14 @@ export const CourseView: React.FC<CourseViewProps> = ({
   const lastRequestNonce = useRef(0);
   const lastTabNonce = useRef(0);
 
+  // Feedback de navegação (30/12/2026): a Questão do Dia fica acima do
+  // conteúdo da aba, então trocar de aba sem rolar escondia a ação.
+  // Agora o toque rola suave até o conteúdo da aba e acende o destino.
+  const selectTab = (tab: StationCreationTab, label = TAB_LABELS[tab]) => {
+    setActiveTab(tab);
+    goToDestination('station-tab-content', label);
+  };
+
   const openCreation = (kind: StudyCreationKind, context: StudyCreationContext) => {
     const normalize = (value: string) =>
       value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -133,9 +155,9 @@ export const CourseView: React.FC<CourseViewProps> = ({
       sourceMaterials,
     });
     setCreationNonce((n) => n + 1);
-    setActiveTab(kind);
-    requestAnimationFrame(() =>
-      document.getElementById('course-view')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    selectTab(
+      kind,
+      `${TAB_LABELS[kind]} · ${context.discipline}`
     );
   };
 
@@ -150,14 +172,17 @@ export const CourseView: React.FC<CourseViewProps> = ({
   useEffect(() => {
     if (tabRequest && tabRequest.nonce !== lastTabNonce.current) {
       lastTabNonce.current = tabRequest.nonce;
-      setActiveTab(tabRequest.tab);
       if (tabRequest.tab === 'grade' && tabRequest.discipline) {
         setGradeDisciplineRequest({ discipline: tabRequest.discipline, nonce: tabRequest.nonce });
-        requestAnimationFrame(() =>
-          document.getElementById('course-view')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        );
       }
+      selectTab(
+        tabRequest.tab,
+        tabRequest.discipline
+          ? `${TAB_LABELS[tabRequest.tab]} · ${tabRequest.discipline}`
+          : TAB_LABELS[tabRequest.tab]
+      );
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabRequest]);
 
   const handleBack = () => {
@@ -228,7 +253,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
         dueFlashcards={countDueFlashcards(flashcards)}
         hasTaf={Boolean(course.taf?.hasTaf && course.taf.tests.length > 0)}
         isPreview={course.demoType === 'pcmg-teste' || /pr[ée]via/i.test(course.title)}
-        onSelect={setActiveTab}
+        onSelect={(tab) => selectTab(tab)}
       />
 
       <div className="px-4 sm:px-6 lg:px-8">
@@ -254,7 +279,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
         <div className="syn-tabbar flex max-w-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 scrollbar-none" role="tablist" aria-label="Abas da estação">
           <span className="syn-tab-group-label shrink-0 self-center">Base</span>
           <button
-            onClick={() => setActiveTab('grade')}
+            onClick={() => selectTab('grade')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'grade'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
@@ -266,7 +291,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </button>
 
           <button
-            onClick={() => setActiveTab('edital')}
+            onClick={() => selectTab('edital')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'edital'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
@@ -279,7 +304,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
 
           <span className="syn-tab-group-label shrink-0 self-center">Treino</span>
           <button
-            onClick={() => setActiveTab('provas')}
+            onClick={() => selectTab('provas')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'provas'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
@@ -291,7 +316,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </button>
 
           <button
-            onClick={() => setActiveTab('prova-comentada')}
+            onClick={() => selectTab('prova-comentada')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'prova-comentada'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
@@ -304,7 +329,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
 
           <span className="syn-tab-group-label shrink-0 self-center">Criação</span>
           <button
-            onClick={() => setActiveTab('resumo-relampago')}
+            onClick={() => selectTab('resumo-relampago')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'resumo-relampago'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
@@ -316,7 +341,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </button>
 
           <button
-            onClick={() => setActiveTab('mapa')}
+            onClick={() => selectTab('mapa')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'mapa'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
@@ -328,7 +353,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </button>
 
           <button
-            onClick={() => setActiveTab('flashcards')}
+            onClick={() => selectTab('flashcards')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'flashcards'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
@@ -340,7 +365,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </button>
 
           <button
-            onClick={() => setActiveTab('caderno')}
+            onClick={() => selectTab('caderno')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'caderno'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
@@ -353,7 +378,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
 
           <span className="syn-tab-group-label shrink-0 self-center">Corpo e foco</span>
           <button
-            onClick={() => setActiveTab('taf')}
+            onClick={() => selectTab('taf')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'taf'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
@@ -365,7 +390,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </button>
 
           <button
-            onClick={() => setActiveTab('pomodoro')}
+            onClick={() => selectTab('pomodoro')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'pomodoro'
                 ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
@@ -385,11 +410,18 @@ export const CourseView: React.FC<CourseViewProps> = ({
           isGuest={isGuest}
           flashcards={flashcards}
           onUpdateFlashcards={onUpdateFlashcards}
-          onOpenComentada={() => setActiveTab('prova-comentada')}
+          onOpenComentada={() => selectTab('prova-comentada')}
         />
       )}
 
-      {/* Tab Content Display */}
+      {/* Conteúdo da aba: destino do feedback de navegação. A Questão do
+          Dia fica acima; ao trocar de aba a tela rola até aqui e acende. */}
+      <div
+        key={activeTab}
+        id="station-tab-content"
+        aria-label={TAB_LABELS[activeTab]}
+        className="syn-page-enter syn-nav-destination min-w-0"
+      >
       {activeTab === 'grade' && (
         <GradeView
           canEditContent={canEditContent}
@@ -412,7 +444,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
           course={course}
           simulados={simulados}
           onUpdateSimulados={onUpdateSimulados}
-          onOpenProvaComentada={() => setActiveTab('prova-comentada')}
+          onOpenProvaComentada={() => selectTab('prova-comentada')}
         />
       )}
 
@@ -439,7 +471,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
           onClearCreationContext={() => setCreationContext(null)}
           flashcards={flashcards}
           onUpdateFlashcards={onUpdateFlashcards}
-          onOpenProvaComentada={() => setActiveTab('prova-comentada')}
+          onOpenProvaComentada={() => selectTab('prova-comentada')}
         />
       )}
 
@@ -471,6 +503,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
       {activeTab === 'pomodoro' && (
         <div className="syn-pomodoro min-w-0"><PomodoroTimer onDailyTimeUpdated={onDailyTimeUpdated} /></div>
       )}
+      </div>
       </div>
     </div>
   );

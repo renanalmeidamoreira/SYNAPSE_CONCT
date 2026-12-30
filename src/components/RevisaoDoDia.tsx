@@ -13,6 +13,7 @@ import { getMeta } from '../utils/storage';
 import { isFlashcardDue, sortFlashcardsForReview } from '../utils/flashcardFsrs';
 import { buildSimuladoFgv2024 } from '../utils/simuladoFgv2024';
 import type { StationCreationTab } from './StationCreationSystem';
+import { goToDestination } from '../utils/navigationFeedback';
 
 /**
  * Revisão do Dia (28/12/2026): fila curta e real no Início.
@@ -197,9 +198,7 @@ export const RevisaoDoDia: React.FC<Props> = ({
   };
 
   const scrollQuestao = () => {
-    document
-      .getElementById('questao-do-dia')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    goToDestination('questao-do-dia', 'Questão do Dia');
   };
 
   const rowClass =

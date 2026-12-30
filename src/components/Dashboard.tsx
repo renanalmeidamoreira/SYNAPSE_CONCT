@@ -413,14 +413,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
 
           {/* Questão do Dia: treino diário leve logo no Painel Geral (22/12/2026). */}
-          <div className={page === 'home' ? 'order-3 mx-auto w-full min-w-0 max-w-7xl px-4 pt-6 sm:px-6 lg:px-8 xl:px-10' : 'hidden'} id="questao-do-dia">
+          <div className={page === 'home' ? 'syn-nav-destination order-3 mx-auto w-full min-w-0 max-w-7xl px-4 pt-6 sm:px-6 lg:px-8 xl:px-10' : 'hidden'} id="questao-do-dia">
             <QuestaoDoDia
               isGuest={isGuest}
               comentadaLabel="Abrir comentário na estação prévia"
               onOpenComentada={() => {
-                const preview = visibleCourses.find((c) => c.demoType === 'pcmg-teste');
-                if (preview) onOpenCourse(preview.id);
-                else if (onLoadUnifiedModel) onLoadUnifiedModel('pcmg-teste');
+                if (onOpenPreviewTab) onOpenPreviewTab('prova-comentada');
+                else {
+                  const preview = visibleCourses.find((c) => c.demoType === 'pcmg-teste');
+                  if (preview) onOpenCourse(preview.id);
+                  else if (onLoadUnifiedModel) onLoadUnifiedModel('pcmg-teste');
+                }
               }}
             />
           </div>
