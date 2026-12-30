@@ -200,9 +200,8 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
           {/* Daily Goal Counter (Minimalist) */}
           <div
-            onClick={onOpenPomodoro}
-            title="Meta diária de estudos - Clique para abrir o Pomodoro"
-            className={`flex items-center gap-2 border px-2.5 py-1.5 rounded-xl cursor-pointer transition-all ${
+            title="Meta diária de estudos"
+            className={`flex items-center gap-2 border px-2.5 py-1.5 rounded-xl transition-all ${
               isSwat
                 ? 'bg-cyan-950/40 hover:bg-cyan-950/70 border-cyan-500/30 text-cyan-200'
                 : isPink
@@ -311,17 +310,6 @@ export const Header: React.FC<HeaderProps> = ({
                   Ferramentas & Integrações
                 </div>
 
-                {/* Google NotebookLM (Separate Tab) */}
-                <button
-                  onClick={handleOpenNotebookLM}
-                  className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-xl transition-colors text-left group cursor-pointer"
-                >
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
-                    <span>Google NotebookLM</span>
-                  </div>
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-500 transition-colors" />
-                </button>
 
                 {/* Google Workspace Modal */}
                 {onOpenWorkspaceModal && (

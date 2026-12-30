@@ -1002,7 +1002,6 @@ export default function App() {
                 na camada flutuante global; agenda/Pomodoro ficam aqui. */}
             <section id="syn-tools-panel" aria-label="Ferramentas de estudo" className={mainPage === 'tools' ? 'syn-tool-panel syn-tools syn-nav-destination mb-5 min-w-0 overflow-hidden p-3 sm:p-4' : 'hidden'}>
               <div className="syn-tool-actions flex min-w-0 flex-wrap items-center gap-2">
-                <span className="syn-tool-actions-label mr-1 text-[11px] font-extrabold uppercase tracking-widest text-cyan-300">Ferramentas</span>
                 {[
                   { id: 'music' as const, label: 'Música & Foco', icon: Headphones },
                   { id: 'calendar' as const, label: 'Agenda', icon: CalendarDays },
@@ -1032,7 +1031,6 @@ export default function App() {
                 {toolPanel && <button type="button" onClick={() => { setToolPanel(null); setShowPomodoroModal(false); }} className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-xs font-bold text-slate-300 hover:bg-indigo-950"><X className="h-4 w-4" /> Fechar</button>}
               </div>
               <div className={toolPanel === 'calendar' ? 'syn-agenda-wrap mt-4 min-w-0' : 'hidden'}><FloatingStudyCalendar embedded /></div>
-              <p className="mt-4 text-xs leading-relaxed text-slate-400">Toque em Música &amp; Foco ou Assistente IA para abrir a janela flutuante. Ela recolhe pelo botão lateral e não cobre a barra inferior.</p>
               <div className={toolPanel === 'pomodoro' && showPomodoroModal ? 'syn-pomodoro mt-4 min-w-0' : 'hidden'}>
                 <PomodoroTimer isMinimized={isPomodoroMinimized} onDailyTimeUpdated={handleDailyTimeUpdated} onClose={() => { setShowPomodoroModal(false); setToolPanel(null); }} onToggleMinimize={() => setIsPomodoroMinimized(!isPomodoroMinimized)} onTimerStateChange={handleTimerStateChange} />
               </div>

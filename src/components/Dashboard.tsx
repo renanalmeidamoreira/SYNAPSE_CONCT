@@ -182,12 +182,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [searchInitialBanca, setSearchInitialBanca] = useState<string>('Todas');
   const [searchInitialEstado, setSearchInitialEstado] = useState<string>('TODOS');
 
-  const openRadarWithFilter = (status = 'todos', banca = 'Todas', estado = 'TODOS') => {
-    setSearchInitialStatus(status);
-    setSearchInitialBanca(banca);
-    setSearchInitialEstado(estado);
-    setShowConcursos(true);
-  };
 
   const resetModal = () => {
     setShowNewModal(false);
@@ -432,145 +426,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
               Visitante: agenda de hoje, estação prévia aberta e Minhas Estações vêm antes. */}
           {catalogSlot && <div className={page === 'stations' ? 'order-4' : 'hidden'}>{catalogSlot}</div>}
 
-          {/* Welcome & Stats Banner (Radar) */}
-      <div className={`${'hidden'} relative overflow-hidden rounded-3xl bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 md:p-6 space-y-4`}>
-        <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="max-w-2xl">
-            <h1 className="text-xl md:text-2xl font-extrabold text-white tracking-tight font-display mb-1">
-              Radar de Concursos
-            </h1>
-            <p className="text-xs md:text-sm text-slate-300 flex items-center gap-1.5">
-              <span>Acompanhe editais e concursos quando quiser planejar a próxima estação.</span>
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => openRadarWithFilter('todos')}
-              className={`${btnSecondary} group`}
-            >
-              <Search className="w-4 h-4 text-cyan-300 group-hover:scale-110 transition-transform" />
-              <span>Radar de Concursos</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Dynamic Quick Filters Bar on Dashboard */}
-        <div className="relative z-10 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-slate-400 font-semibold text-[11px] mr-1">Alertas Ativos:</span>
-            <button
-              onClick={() => openRadarWithFilter('todos', 'Todas', 'MG')}
-              className="bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
-            >
-              <span className="w-2 h-2 rounded-full bg-indigo-400 animate-pulse" />
-              <span>🔺 Minas Gerais (MG)</span>
-            </button>
-            <button
-              onClick={() => openRadarWithFilter('todos', 'Todas', 'BR')}
-              className="bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              <span>🇧🇷 Federais (BR)</span>
-            </button>
-            <button
-              onClick={() => openRadarWithFilter('aberto')}
-              className="bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-slate-300 px-2.5 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer"
-            >
-              Inscrições Abertas
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => openRadarWithFilter('todos', 'FGV')}
-              className="bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-slate-300 px-2.5 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer"
-            >
-              FGV
-            </button>
-            <button
-              onClick={() => openRadarWithFilter('todos', 'Cebraspe')}
-              className="bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-slate-300 px-2.5 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer"
-            >
-              Cebraspe
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Estação prévia PC MG: aberta ao visitante logo após a agenda;
-          base no edital anterior 04/2024 até o novo edital sair. */}
-      <div className={page === 'stations' ? 'order-5' : 'hidden'}>
-        <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
-              <Layers className="w-4 h-4 text-indigo-500" />
-              <span>Estação prévia para o próximo edital</span>
-            </h2>
-          </div>
-          <span className="text-sm text-slate-500 dark:text-slate-400">Base: edital anterior 04/2024</span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {/* Estação prévia PC MG — base no edital anterior 04/2024 */}
-          <div className="bg-white dark:bg-slate-900/80 border border-amber-300/70 dark:border-amber-800/70 hover:border-amber-500/50 rounded-2xl p-4 flex flex-col justify-between transition-all group shadow-xs">
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <StationBadge>Prévia · base 04/2024</StationBadge>
-              </div>
-              <StationTitle title="PC MG Investigador — Prévia para o próximo edital" size="md" className="mb-1.5" />
-              {(() => {
-                const preview = visibleCourses.find((c) => c.demoType === 'pcmg-teste');
-                return preview ? (
-                  <StationCounters
-                    materials={preview.materials?.length || 0}
-                    questions={stationQuestionCount(preview.questoes)}
-                    className="mb-2"
-                  />
-                ) : null;
-              })()}
-              <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-                Preparação para o edital que vai sair, com base no edital anterior 04/2024. Matérias serão incluídas ou excluídas quando o novo edital sair.
-              </p>
-            </div>
-            <button
-              onClick={() => onLoadUnifiedModel && onLoadUnifiedModel('pcmg-teste')}
-              className="w-full text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:hover:bg-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Abrir estação prévia PC MG e iniciar os estudos</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
 
       {/* Ferramentas: um caminho por ação (Radar fica só no banner acima) */}
       <div className={page === 'tools' ? 'order-7 grid grid-cols-1 md:grid-cols-2 gap-3.5' : 'hidden'}>
-        {/* Tutor IA Gemini */}
-        <div className="bg-slate-50/90 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between space-y-3">
-          <div className="flex items-start gap-3">
-            <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-500 shrink-0">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">Tutor IA Gemini</h4>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Tire dúvidas doutrinárias, esquematize jurisprudências e resolva questões comentadas.
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => window.dispatchEvent(new CustomEvent('open-gemini-chat', { detail: 'Como você pode me ajudar a montar um plano de estudos eficiente hoje?' }))}
-            className="w-full text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/50 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Consultar Tutor IA</span>
-          </button>
-        </div>
-
         {/* NotebookLM Bridge */}
         <div className="bg-slate-50/90 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between space-y-3">
           <div className="flex items-start gap-3">
@@ -797,12 +655,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
       )}
 
       <div className={page === 'stations' ? 'syn-support-library order-8 space-y-3.5 min-w-0' : 'hidden'}>
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/60 p-4 md:p-5">
-          <p className="min-w-0 break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-            Quer usar uma estação, criar a sua ou montar seu plano de estudos?
-          </p>
-          <button type="button" onClick={onOpenPlans} className={`${btnSecondary} shrink-0`}>Ver planos</button>
-        </div>
         <PlansPixSupport mode="support-library" isSuperAdmin={isSuperAdmin} isGuest={isGuest} currentUserId={currentUserId} currentUserEmail={currentUserEmail} />
       </div>
 

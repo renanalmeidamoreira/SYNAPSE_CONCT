@@ -7,7 +7,6 @@ import {
   ChevronDown,
   Layers,
   Lock,
-  Map as MapIcon,
   NotebookPen,
   Sparkles,
 } from 'lucide-react';
@@ -125,12 +124,6 @@ export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview
             >
               <NotebookPen className="h-5 w-5 shrink-0" /> Prévia PC MG
             </button>
-            <button
-              onClick={onOpenPlans}
-              className={`${btnSecondary} w-full min-w-0 max-w-full whitespace-normal px-6 py-3.5 text-base text-center sm:w-auto`}
-            >
-              <Sparkles className="h-5 w-5 shrink-0" /> Ver planos
-            </button>
           </div>
           <p className="mt-5 flex min-w-0 max-w-xl items-start justify-center gap-1.5 text-xs leading-relaxed text-slate-400">
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -201,9 +194,6 @@ export function PresentationPage({ previewMaterials, onEnterGuest, onOpenPreview
             <div className="mt-6 flex w-full min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap">
               <button onClick={onOpenPlans} className={`${btnPrimary} w-full min-w-0 max-w-full whitespace-normal px-6 py-3.5 text-base text-center sm:w-auto`}>
                 <Sparkles className="h-5 w-5 shrink-0" /> Ver planos
-              </button>
-              <button onClick={onEnterGuest} className={`${btnSecondary} w-full min-w-0 max-w-full whitespace-normal px-6 py-3.5 text-base text-center sm:w-auto`}>
-                <MapIcon className="h-5 w-5 shrink-0" /> Ver o Painel Geral sem cadastro
               </button>
             </div>
           </div>
