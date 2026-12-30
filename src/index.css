@@ -531,39 +531,23 @@ option{background:#0f172a;color:#f8fafc}
 .syn-support-library{min-width:0}
 @media (prefers-reduced-motion:reduce){.syn-library-item{transition:none}.syn-library-item:hover{transform:none}}
 
-/* ===== Feedback de navegação (30/12/2026) =====
-   Tocar em algo que leva a outro lugar mostra que a ação aconteceu:
-   botão responde ao toque, página entra deslizando, faixa de progresso
-   varre o topo, aviso diz o destino e o destino acende com um anel.
-   Nada cobre o conteúdo: aviso é pequeno, acima da barra inferior e
-   some sozinho. Movimento reduzido desliga animação e rolagem suave,
-   mantendo aviso e anel parado. */
-html{scroll-padding-top:5.5rem}
+/* ===== Feedback de navegação leve (correção 30/12/2026) =====
+   Só identifica a transição: faixa curta no topo e aviso de destino,
+   com fade rápido. Sem rolagem, sem destaque no destino, sem deslize
+   de página e sem pop de ícone/aba — a versão anterior fazia a tela
+   ir e voltar ao clicar. Movimento reduzido desliga até o fade. */
 button,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-button:not(:disabled):active,a:active{transform:scale(.98)}
-.syn-nav-destination{scroll-margin-top:5.5rem;border-radius:1.5rem}
-@keyframes syn-destination-flash{
- 0%{box-shadow:0 0 0 0 rgba(34,211,238,.0),0 0 0 2px rgba(34,211,238,.95),0 0 34px rgba(56,189,248,.45)}
- 55%{box-shadow:0 0 0 6px rgba(99,102,241,.22),0 0 0 2px rgba(34,211,238,.8),0 0 26px rgba(56,189,248,.32)}
- 100%{box-shadow:0 0 0 12px rgba(99,102,241,0),0 0 0 2px rgba(34,211,238,0),0 0 0 rgba(56,189,248,0)}
-}
-.syn-nav-flash{animation:syn-destination-flash 1.6s ease-out both}
-@keyframes syn-page-enter{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
-.syn-page-enter{animation:syn-page-enter .34s cubic-bezier(.25,1,.5,1) backwards}
-@keyframes syn-nav-progress{from{transform:scaleX(0);opacity:1}70%{opacity:1}to{transform:scaleX(1);opacity:0}}
-.syn-nav-progress{transform-origin:left;animation:syn-nav-progress .9s cubic-bezier(.25,1,.5,1) both;background:linear-gradient(90deg,#6366f1,#22d3ee)}
-@keyframes syn-nav-pill-in{from{opacity:0;transform:translate(-50%,10px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
-.syn-nav-pill{animation:syn-nav-pill-in .28s cubic-bezier(.25,1,.5,1) backwards}
-@keyframes syn-nav-icon-pop{0%{transform:scale(.8)}55%{transform:scale(1.18)}100%{transform:scale(1)}}
-.syn-nav-active-icon{animation:syn-nav-icon-pop .32s cubic-bezier(.25,1,.5,1) backwards;color:#67e8f9;filter:drop-shadow(0 0 8px rgba(34,211,238,.55))}
+@keyframes syn-page-enter{from{opacity:0}to{opacity:1}}
+.syn-page-enter{animation:syn-page-enter .15s ease-out backwards}
+@keyframes syn-nav-progress{from{transform:scaleX(0);opacity:1}to{transform:scaleX(1);opacity:0}}
+.syn-nav-progress{transform-origin:left;animation:syn-nav-progress .45s ease-out both;background:linear-gradient(90deg,#6366f1,#22d3ee)}
+@keyframes syn-nav-pill-in{from{opacity:0}to{opacity:1}}
+.syn-nav-pill{animation:syn-nav-pill-in .15s ease-out backwards}
+.syn-nav-active-icon{color:#67e8f9;filter:drop-shadow(0 0 8px rgba(34,211,238,.55))}
 .syn-nav-active-bar{box-shadow:0 0 12px rgba(34,211,238,.8)}
-@keyframes syn-tab-pop{0%{transform:scale(.96)}55%{transform:scale(1.04)}100%{transform:scale(1)}}
-.syn-tabbar>button.bg-indigo-600{animation:syn-tab-pop .3s cubic-bezier(.25,1,.5,1) backwards;box-shadow:0 10px 28px rgba(79,70,229,.4),0 0 0 1px rgba(34,211,238,.45)}
+.syn-tabbar>button.bg-indigo-600{box-shadow:0 10px 28px rgba(79,70,229,.4),0 0 0 1px rgba(34,211,238,.45)}
 @media (prefers-reduced-motion:reduce){
  html{scroll-behavior:auto!important}
- button:not(:disabled):active,a:active{transform:none}
- .syn-page-enter,.syn-nav-progress,.syn-nav-pill,.syn-nav-active-icon,.syn-tabbar>button.bg-indigo-600{animation:none!important}
+ .syn-page-enter,.syn-nav-progress,.syn-nav-pill{animation:none!important}
  .syn-nav-pill{transform:translate(-50%,0)}
- /* Sem animação, o destino ainda acende parado até o aviso sumir. */
- .syn-nav-flash{animation:none!important;box-shadow:0 0 0 2px rgba(34,211,238,.9),0 0 24px rgba(56,189,248,.35)}
 }

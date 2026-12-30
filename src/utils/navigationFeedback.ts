@@ -1,12 +1,9 @@
-// Feedback de navegação (30/12/2026, pedido do Renan): ao tocar em algo
-// que leva a outro lugar, a tela precisa mostrar que a ação aconteceu —
-// a Questão do Dia sempre aparente escondia a troca de aba/página.
-// Três sinais juntos, sem cobrir o conteúdo:
-// 1) aviso transitório "Você está em: <destino>" (App escuta o evento);
-// 2) rolagem suave até o destino quando ele fica fora da vista;
-// 3) destaque visual (anel índigo-ciano) no destino por ~1,6s.
-// Quem prefere movimento reduzido recebe rolagem instantânea e o anel
-// parado, sem animação.
+// Feedback de navegação leve (correção 30/12/2026, pedido do Renan):
+// a versão anterior rolava suave até o destino e destacava o elemento,
+// competindo com a volta ao topo ao trocar de página — a tela ia e
+// voltava. Agora só identifica a transição: aviso transitório
+// "Você está em: <destino>" + faixa curta no topo (App escuta o evento).
+// Sem rolagem, sem destaque, sem deslocamento de conteúdo.
 
 export const NAVIGATION_FEEDBACK_EVENT = 'synapse-navigation-feedback';
 
@@ -23,7 +20,7 @@ export function prefersReducedMotion(): boolean {
   }
 }
 
-/** Avisa o App para mostrar o destino e a faixa de progresso da troca. */
+/** Avisa o App para mostrar o destino e a faixa curta da troca. */
 export function announceNavigation(label: string): void {
   try {
     window.dispatchEvent(
@@ -36,43 +33,16 @@ export function announceNavigation(label: string): void {
   }
 }
 
-const flashTimers = new WeakMap<HTMLElement, number>();
-
-/** Destaca o elemento de destino com um anel temporário. */
-export function flashDestination(el: HTMLElement | null | undefined): void {
-  if (!el) return;
-  el.classList.remove('syn-nav-flash');
-  // Reinicia a animação mesmo em toques repetidos no mesmo destino.
-  void el.offsetWidth;
-  el.classList.add('syn-nav-flash');
-  const previous = flashTimers.get(el);
-  if (previous) window.clearTimeout(previous);
-  flashTimers.set(
-    el,
-    window.setTimeout(() => el.classList.remove('syn-nav-flash'), 1700)
-  );
-}
-
 /**
- * Rola até o destino (suave, ou instantâneo com movimento reduzido),
- * destaca o elemento e anuncia o nome do destino.
- * Espera dois frames para o destino já estar montado após a troca.
+ * Mantido para os chamadores existentes (aba da estação, ferramentas,
+ * Questão do Dia): apenas anuncia o destino. Não rola a página nem
+ * destaca elemento — quem troca de página já abre no topo pelo App, e
+ * dentro da estação a troca de aba acontece no lugar.
  */
 export function goToDestination(
-  targetId: string,
+  _targetId: string,
   label: string,
   options: { announce?: boolean } = {}
 ): void {
   if (options.announce !== false) announceNavigation(label);
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      const el = document.getElementById(targetId);
-      if (!el) return;
-      el.scrollIntoView({
-        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-        block: 'start',
-      });
-      flashDestination(el);
-    });
-  });
 }

@@ -179,7 +179,7 @@ export default function App() {
       if (!detail?.label) return;
       setNavFeedback(detail);
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => setNavFeedback(null), 2100);
+      timer = window.setTimeout(() => setNavFeedback(null), 1500);
     };
     window.addEventListener(NAVIGATION_FEEDBACK_EVENT, onNav);
     return () => {
@@ -547,18 +547,14 @@ export default function App() {
       tools: 'Ferramentas',
       plans: 'Planos',
     };
-    const alreadyThere = !showPlans && mainPage === page && !activeCourseId;
     setShowPlans(false);
     if (page === 'home' || page === 'stations' || page === 'radar') handleCloseCourse();
     setMainPage(page);
     setIsMobileSidebarOpen(false);
     announceNavigation(labels[page]);
-    // Tocar de novo na página atual também responde: volta ao topo suave.
-    if (alreadyThere) {
-      const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
-      mainScrollRef.current?.scrollTo({ top: 0, behavior });
-      window.scrollTo({ top: 0, behavior });
-    }
+    // Sem rolagem extra aqui: trocar de página já abre no topo (efeito
+    // acima) e tocar na página atual só mostra o aviso de destino.
+    // A rolagem suave anterior competia com isso e a tela ia e voltava.
   }, [enterPlatform, openPlans, handleCloseCourse, showPlans, mainPage, activeCourseId]);
 
   // Delete Station handler (deleteCourse)
@@ -1064,10 +1060,10 @@ export default function App() {
               {mainPage !== 'tools' && activeCourseId && activeCourse && (!isGuest || isDemoCourse(activeCourse)) ? (
                 <motion.div
                   key={`course-${activeCourseId}`}
-                  initial={{ opacity: 0, y: 20, scale: 0.99 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -14, scale: 0.99 }}
-                  transition={{ duration: prefersReducedMotion() ? 0 : 0.34, ease: [0.25, 1, 0.5, 1] }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: prefersReducedMotion() ? 0 : 0.12, ease: 'easeOut' }}
                 >
                   <CourseView
                     course={activeCourse}
@@ -1094,10 +1090,10 @@ export default function App() {
               ) : (
                 <motion.div
                   key={`dashboard-${mainPage}`}
-                  initial={{ opacity: 0, y: 20, scale: 0.99 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -14, scale: 0.99 }}
-                  transition={{ duration: prefersReducedMotion() ? 0 : 0.34, ease: [0.25, 1, 0.5, 1] }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: prefersReducedMotion() ? 0 : 0.12, ease: 'easeOut' }}
                 >
                   <Dashboard
                     page={mainPage === 'stations' ? 'stations' : mainPage === 'radar' ? 'radar' : mainPage === 'tools' ? 'tools' : 'home'}
