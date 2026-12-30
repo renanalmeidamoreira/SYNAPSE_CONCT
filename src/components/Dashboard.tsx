@@ -77,6 +77,7 @@ interface DashboardProps {
   onOpenPlans?: () => void;
   onCloseRadar?: () => void;
   onOpenCourseTab?: (courseId: string, tab: StationCreationTab) => void;
+  onOpenCourseDiscipline?: (courseId: string, discipline: string) => void;
   onOpenPreviewTab?: (tab: StationCreationTab) => void;
 }
 
@@ -96,6 +97,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onOpenPlans,
   onCloseRadar,
   onOpenCourseTab,
+  onOpenCourseDiscipline,
   onOpenPreviewTab,
 }) => {
 
@@ -390,6 +392,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               continueCourse={continueCourse}
               isGuest={isGuest}
               onOpenCourse={onOpenCourse}
+              onOpenDiscipline={onOpenCourseDiscipline}
               onOpenPreview={() => onLoadUnifiedModel && onLoadUnifiedModel('pcmg-teste')}
             />
           </div>

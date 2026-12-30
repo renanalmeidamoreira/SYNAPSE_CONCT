@@ -18,6 +18,7 @@ interface Props {
   continueCourse?: CourseData;
   isGuest?: boolean;
   onOpenCourse: (id: string) => void;
+  onOpenDiscipline?: (courseId: string, discipline: string) => void;
   onOpenPreview: () => void;
 }
 
@@ -28,6 +29,7 @@ export const PosterDashboardHero: React.FC<Props> = ({
   continueCourse,
   isGuest = false,
   onOpenCourse,
+  onOpenDiscipline,
   onOpenPreview,
 }) => {
   const { done, total, percent } = useMemo(() => {
@@ -41,18 +43,31 @@ export const PosterDashboardHero: React.FC<Props> = ({
   }, [courses]);
 
   const disciplines = useMemo(() => {
-    const map = new Map<string, { done: number; total: number }>();
-    for (const m of continueCourse?.materials || []) {
-      const name = m.category?.trim() || 'Sem disciplina';
-      const entry = map.get(name) || { done: 0, total: 0 };
+    // Todas as matérias com material cadastrado na estação atual.
+    // A ordem cadastrada da estação manda; matéria nova criada só pelo
+    // material entra automaticamente no fim, sem limite de exibição.
+    const normalize = (value: string) => value.trim().toLocaleLowerCase('pt-BR');
+    const map = new Map<string, { name: string; done: number; total: number; order: number }>();
+    (continueCourse?.disciplines || []).forEach((disc, index) => {
+      const name = disc.name?.trim();
+      if (name) map.set(normalize(name), { name, done: 0, total: 0, order: index });
+    });
+    (continueCourse?.materials || []).forEach((m, index) => {
+      const rawName = m.category?.trim() || 'Sem disciplina';
+      const key = normalize(rawName);
+      const entry = map.get(key) || {
+        name: rawName,
+        done: 0,
+        total: 0,
+        order: 10000 + index,
+      };
       entry.total += 1;
       if (m.completed) entry.done += 1;
-      map.set(name, entry);
-    }
-    return [...map.entries()]
-      .map(([name, v]) => ({ name, ...v }))
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 3);
+      map.set(key, entry);
+    });
+    return [...map.values()]
+      .filter((d) => d.total > 0)
+      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'pt-BR'));
   }, [continueCourse]);
 
   const flashcards = useMemo(() => {
@@ -145,22 +160,23 @@ export const PosterDashboardHero: React.FC<Props> = ({
         {/* disciplinas da estação, progresso real */}
         {disciplines.length > 0 && (
           <div className="mt-6">
-            <p className="mb-2 text-sm font-bold">Trilha das estações do edital</p>
-            <ul className="relative space-y-2 pl-5"><span aria-hidden className="syn-trail absolute bottom-3 left-[7px] top-3 w-0.5 opacity-70" />
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><p className="text-sm font-bold">Trilha das estações do edital</p><p className="text-[11px] font-semibold text-slate-400">{disciplines.length} {disciplines.length === 1 ? 'matéria com material' : 'matérias com materiais'} · toque para abrir</p></div>
+            <ul className="relative grid min-w-0 gap-2 pl-5 lg:grid-cols-2"><span aria-hidden className="syn-trail absolute bottom-3 left-[7px] top-3 w-0.5 opacity-70" />
               {disciplines.map((d, i) => {
                 const p = d.total > 0 ? Math.round((d.done / d.total) * 100) : 0;
                 const Icon = DISCIPLINE_ICONS[i % DISCIPLINE_ICONS.length];
                 return (
                   <li key={d.name} className="relative"><span aria-hidden className={`absolute -left-5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 ${p > 0 ? 'border-cyan-300 bg-cyan-400 shadow-[0_0_12px_rgba(34,211,238,.8)]' : 'border-indigo-500/60 bg-slate-950'}`} />
                     <button
-                      onClick={() => continueCourse && onOpenCourse(continueCourse.id)}
-                      className="syn-lift flex w-full min-w-0 items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 px-3.5 py-3 text-left hover:border-indigo-500/50"
+                      onClick={() => continueCourse && (onOpenDiscipline ? onOpenDiscipline(continueCourse.id, d.name) : onOpenCourse(continueCourse.id))}
+                      className="syn-lift flex min-h-16 w-full min-w-0 items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 px-3.5 py-3 text-left hover:border-indigo-500/50" aria-label={`Abrir materiais de ${d.name}`}
                     >
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-cyan-300">
                         <Icon className="h-5 w-5" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">{d.name}</span>
+                        <span className="block break-words text-sm font-semibold leading-snug">{d.name}</span>
+                        <span className="mt-0.5 block text-[11px] text-slate-400">{d.done} de {d.total} {d.total === 1 ? 'material concluído' : 'materiais concluídos'}</span>
                         <span className="mt-1.5 block h-1.5 w-full overflow-hidden rounded bg-slate-800">
                           <span
                             className="block h-full rounded bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-500"

@@ -50,7 +50,7 @@ interface CourseViewProps {
   /** Pedido vindo do material aberto: criar mapa/flashcards com contexto. */
   creationRequest?: { kind: StudyCreationKind; context: StudyCreationContext; nonce: number } | null;
   /** Pedido vindo do Início (Revisão do Dia): abrir direto na aba certa. */
-  tabRequest?: { tab: StationCreationTab; nonce: number } | null;
+  tabRequest?: { tab: StationCreationTab; discipline?: string; nonce: number } | null;
 }
 
 export const CourseView: React.FC<CourseViewProps> = ({
@@ -77,6 +77,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
   const [activeTab, setActiveTab] = useState<StationCreationTab>('edital');
   const [creationContext, setCreationContext] = useState<StudyCreationContext | null>(null);
   const [creationNonce, setCreationNonce] = useState(0);
+  const [gradeDisciplineRequest, setGradeDisciplineRequest] = useState<{ discipline: string; nonce: number } | null>(null);
   const lastRequestNonce = useRef(0);
   const lastTabNonce = useRef(0);
 
@@ -126,6 +127,12 @@ export const CourseView: React.FC<CourseViewProps> = ({
     if (tabRequest && tabRequest.nonce !== lastTabNonce.current) {
       lastTabNonce.current = tabRequest.nonce;
       setActiveTab(tabRequest.tab);
+      if (tabRequest.tab === 'grade' && tabRequest.discipline) {
+        setGradeDisciplineRequest({ discipline: tabRequest.discipline, nonce: tabRequest.nonce });
+        requestAnimationFrame(() =>
+          document.getElementById('course-view')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        );
+      }
     }
   }, [tabRequest]);
 
@@ -368,6 +375,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
           globalSearchQuery={globalSearch}
           onClearGlobalSearch={() => setGlobalSearch('')}
           onCreateFromStudy={openCreation}
+          disciplineRequest={gradeDisciplineRequest}
         />
       )}
 

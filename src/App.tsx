@@ -105,6 +105,7 @@ export default function App() {
   // Revisão do Dia: abrir a estação já na aba certa (flashcards/resumo/grade).
   const [stationTabRequest, setStationTabRequest] = useState<{
     tab: StationCreationTab;
+    discipline?: string;
     nonce: number;
   } | null>(null);
 
@@ -737,6 +738,11 @@ export default function App() {
     handleSelectCourse(courseId);
   };
 
+  const handleOpenCourseDiscipline = (courseId: string, discipline: string) => {
+    setStationTabRequest({ tab: 'grade', discipline, nonce: Date.now() });
+    handleSelectCourse(courseId);
+  };
+
   const handleOpenPreviewTab = (tab: StationCreationTab) => {
     setStationTabRequest({ tab, nonce: Date.now() });
     handleLoadUnifiedModel('pcmg-teste');
@@ -1052,6 +1058,7 @@ export default function App() {
                     onOpenPlans={() => openPlans()}
                     onCloseRadar={() => navigateMainPage('stations')}
                     onOpenCourseTab={handleOpenCourseTab}
+                    onOpenCourseDiscipline={handleOpenCourseDiscipline}
                     onOpenPreviewTab={handleOpenPreviewTab}
                   />
                 </motion.div>

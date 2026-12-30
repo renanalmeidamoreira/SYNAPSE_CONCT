@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CourseData, MaterialItem, MaterialType, DisciplineItem } from '../types';
 import {
   extractFocusEntryId,
@@ -40,6 +40,8 @@ interface GradeViewProps {
   onClearGlobalSearch?: () => void;
   /** Criar mapa/flashcards a partir da matéria/material em estudo. */
   onCreateFromStudy?: (kind: StudyCreationKind, context: StudyCreationContext) => void;
+  /** Pedido vindo da Trilha do Início: abrir já filtrado nesta matéria. */
+  disciplineRequest?: { discipline: string; nonce: number } | null;
 }
 
 const COLOR_OPTIONS = [
@@ -66,6 +68,7 @@ export const GradeView: React.FC<GradeViewProps> = ({
   globalSearchQuery,
   onClearGlobalSearch,
   onCreateFromStudy,
+  disciplineRequest = null,
 }) => {
   const [filterType, setFilterType] = useState<string>('all');
   // Filtro por disciplina: 'all' ou o nome da disciplina (category).
@@ -105,6 +108,18 @@ export const GradeView: React.FC<GradeViewProps> = ({
   const [deletingDisc, setDeletingDisc] = useState<DisciplineItem | null>(null);
 
   const materials = course.materials || [];
+  const lastDisciplineNonce = useRef(0);
+
+  useEffect(() => {
+    if (disciplineRequest && disciplineRequest.nonce !== lastDisciplineNonce.current) {
+      lastDisciplineNonce.current = disciplineRequest.nonce;
+      setFilterDiscipline(disciplineRequest.discipline);
+      setFilterType('all');
+      setSearchQuery('');
+      onClearGlobalSearch?.();
+      setViewMode('blocks');
+    }
+  }, [disciplineRequest, onClearGlobalSearch]);
 
   const studyContext = (discipline: string, item?: MaterialItem): StudyCreationContext => ({
     discipline,
