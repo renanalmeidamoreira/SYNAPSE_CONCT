@@ -169,7 +169,7 @@ export const QuestaoDoDia: React.FC<QuestaoDoDiaProps> = ({
     setFlashcardCriado(true);
   };
 
-  const temComentario = numero >= 1 && numero <= 30;
+  const temComentario = numero >= 1 && numero <= 40;
   const expandido = expandidoManual ?? !registroHoje;
 
   if (registroHoje && !expandido) {
