@@ -29,7 +29,13 @@ type ResumoId =
   | 'medicina-legal'
   | 'lingua-portuguesa'
   | 'informatica-basica'
-  | 'raciocinio-logico-matematico';
+  | 'raciocinio-logico-matematico'
+  | 'direito-administrativo'
+  | 'direito-constitucional'
+  | 'direito-processual-penal'
+  | 'legislacao-extravagante'
+  | 'direitos-humanos'
+  | 'criminologia';
 
 interface QuestaoCE {
   afirmacao: string;
@@ -137,16 +143,105 @@ const RESUMOS: Record<
       { afirmacao: 'A negação de "todos" é "nenhum".', certo: false, correcao: 'Negação de "todos" é "algum não".' },
     ],
   },
+  'direito-administrativo': {
+    disciplina: 'Direito Administrativo',
+    detalhe: 'Organização, responsabilidade do Estado, servidor, poderes e improbidade, com pegadinhas reais Q31–Q36',
+    paginas: 3,
+    download: 'resumo-relampago-direito-administrativo-pc-mg.pdf',
+    revisao: [
+      { afirmacao: 'Órgão da Administração direta tem personalidade jurídica própria.', certo: false, correcao: 'Órgão é desconcentração, sem personalidade própria (Q31).' },
+      { afirmacao: 'Responsabilidade objetiva do Estado dispensa dano e nexo causal.', certo: false, correcao: 'Dispensa culpa do agente, não dano e nexo (Q32).' },
+      { afirmacao: 'Cargo efetivo é provido, em regra, por concurso público.', certo: true, correcao: 'Cargo, emprego e função não são sinônimos (Q33).' },
+      { afirmacao: 'Improbidade administrativa pode ser punida por culpa genérica, sem dolo.', certo: false, correcao: 'Após a Lei 14.230/2021, improbidade exige dolo (Q34/Q36).' },
+      { afirmacao: 'Poder regulamentar pode criar obrigação contra a lei que ele executa.', certo: false, correcao: 'Regulamento executa a lei, não inova contra ela (Q35).' },
+      { afirmacao: 'Poder disciplinar sanciona quem tem vínculo especial com a Administração.', certo: true, correcao: 'Servidor e contratado são exemplos (Q35).' },
+      { afirmacao: 'Autarquia é entidade da Administração indireta com personalidade própria.', certo: true, correcao: 'Descentralização cria entidade, não órgão (Q31).' },
+      { afirmacao: 'O Estado pode buscar regresso contra agente que agiu com dolo ou culpa.', certo: true, correcao: 'Regresso é posterior à indenização à vítima (Q32).' },
+    ],
+  },
+  'direito-constitucional': {
+    disciplina: 'Direito Constitucional',
+    detalhe: 'Objetivos da República, direitos fundamentais, segurança pública e intervenção, com pegadinhas reais Q37–Q42',
+    paginas: 3,
+    download: 'resumo-relampago-direito-constitucional-pc-mg.pdf',
+    revisao: [
+      { afirmacao: 'Reduzir desigualdades regionais é fundamento do art. 1º da Constituição.', certo: false, correcao: 'É objetivo fundamental do art. 3º (Q37).' },
+      { afirmacao: 'Escusa de consciência dispensa qualquer prestação alternativa.', certo: false, correcao: 'Recusar obrigação e prestação alternativa pode privar direitos (Q38).' },
+      { afirmacao: 'Intervenção federal é o instrumento normal da União contra Município.', certo: false, correcao: 'Federal é em Estado/DF; Município, em regra, estadual (Q40).' },
+      { afirmacao: 'Polícia penal integra os órgãos de segurança pública do art. 144.', certo: true, correcao: 'Polícias penais federal, estaduais e distrital (Q41).' },
+      { afirmacao: 'O preso pode permanecer calado ao ser informado de seus direitos.', certo: true, correcao: 'Direito ao silêncio é garantia expressa (Q42).' },
+      { afirmacao: 'Prova ilícita pode ser usada se for muito importante para condenar.', certo: false, correcao: 'Prova ilícita é inadmissível no processo (Q42).' },
+      { afirmacao: 'Dignidade da pessoa humana é fundamento da República.', certo: true, correcao: 'Art. 1º, não confundir com objetivos do art. 3º (Q37).' },
+      { afirmacao: 'Eficiência administrativa autoriza atropelar garantia constitucional.', certo: false, correcao: 'Fim expansivo sem limite é pegadinha (Q39).' },
+    ],
+  },
+  'direito-processual-penal': {
+    disciplina: 'Direito Processual Penal',
+    detalhe: 'Flagrante, inquérito, ação penal e prova, com pegadinhas reais Q48–Q52',
+    paginas: 3,
+    download: 'resumo-relampago-direito-processual-penal-pc-mg.pdf',
+    revisao: [
+      { afirmacao: 'A nota de culpa deve ser entregue ao preso em até 24 horas após a prisão em flagrante.', certo: true, correcao: 'Prazo do auto e da nota de culpa (Q48).' },
+      { afirmacao: 'Autoridade policial pode arquivar o inquérito por decisão própria.', certo: false, correcao: 'Arquivamento segue rito legal, não é ato policial (Q50).' },
+      { afirmacao: 'Preservar o local do crime é providência da autoridade policial.', certo: true, correcao: 'Vestígio preservado protege a prova (Q49).' },
+      { afirmacao: 'Representação, depois de oferecida a denúncia, é em regra irretratável.', certo: true, correcao: 'É condição na ação pública condicionada (Q51).' },
+      { afirmacao: 'Livre apreciação da prova autoriza usar prova ilícita.', certo: false, correcao: 'Prova ilícita é inadmissível e desentranhada (Q52).' },
+      { afirmacao: 'Inquérito policial é processo judicial com contraditório pleno.', certo: false, correcao: 'É procedimento investigativo preparatório (Q50).' },
+      { afirmacao: 'Qualquer pessoa pode prender quem for encontrado em flagrante delito.', certo: true, correcao: 'Autoridades policiais e agentes devem prender (Q48).' },
+      { afirmacao: 'Indiciamento equivale a condenação do investigado.', certo: false, correcao: 'Indiciamento é ato fundamentado por indícios (Q50).' },
+    ],
+  },
+  'legislacao-extravagante': {
+    disciplina: 'Legislação Extravagante',
+    detalhe: 'Maria da Penha, execução penal, drogas e organização criminosa, com pegadinhas reais Q53–Q56',
+    paginas: 3,
+    download: 'resumo-relampago-legislacao-extravagante-pc-mg.pdf',
+    revisao: [
+      { afirmacao: 'Na Lei Maria da Penha, a inquirição deve evitar revitimização da mulher.', certo: true, correcao: 'Integridade física, psíquica e emocional (Q53).' },
+      { afirmacao: 'Permissão de saída e saída temporária são o mesmo benefício da LEP.', certo: false, correcao: 'Permissão tem escolta e motivos próprios (Q54).' },
+      { afirmacao: 'Laudo de constatação basta para materialidade no flagrante de drogas.', certo: true, correcao: 'Sem dispensar laudo definitivo no processo (Q55).' },
+      { afirmacao: 'Droga apreendida pode ser destruída sem preservar amostra.', certo: false, correcao: 'Amostra para contraprova deve ser preservada (Q55).' },
+      { afirmacao: 'Infiltração de agentes depende de autorização judicial fundamentada.', certo: true, correcao: 'Não é autorização genérica para agir sem lei (Q56).' },
+      { afirmacao: 'Organização criminosa pode ter apenas duas pessoas sem estrutura.', certo: false, correcao: 'Exige 4 ou mais, estrutura e divisão de tarefas (Q56).' },
+      { afirmacao: 'Violência patrimonial é forma de violência doméstica contra a mulher.', certo: true, correcao: 'Ao lado de física, psicológica, sexual e moral (Q53).' },
+      { afirmacao: 'Quantidade de droga, sozinha, define usuário ou traficante.', certo: false, correcao: 'A lei manda analisar várias circunstâncias (Q55).' },
+    ],
+  },
+  'direitos-humanos': {
+    disciplina: 'Direitos Humanos',
+    detalhe: 'Características, sistema interamericano, ONU e tratados, com pegadinhas reais Q57–Q60 e Q59 anulada',
+    paginas: 3,
+    download: 'resumo-relampago-direitos-humanos-pc-mg.pdf',
+    revisao: [
+      { afirmacao: 'Direitos humanos são favor concedido pelo Estado a quem se comporta.', certo: false, correcao: 'São universais e ligados à dignidade (Q57).' },
+      { afirmacao: 'Comissão e Corte Interamericana são o mesmo órgão.', certo: false, correcao: 'São órgãos distintos do sistema interamericano (Q58).' },
+      { afirmacao: 'A Q59 da FGV 2024 foi anulada e vale ponto para todos no simulado.', certo: true, correcao: 'Anulada no gabarito definitivo, fora da correção (Q59).' },
+      { afirmacao: 'Todo tratado de direitos humanos vira emenda constitucional automaticamente.', certo: false, correcao: 'Equivalência exige rito qualificado da EC 45/2004 (Q60).' },
+      { afirmacao: 'Direitos civis e sociais são indivisíveis e interdependentes.', certo: true, correcao: 'Um reforça o outro, sem hierarquia simples (Q57).' },
+      { afirmacao: 'Peticionar no sistema interamericano dispensa, como regra, esgotar recursos internos.', certo: false, correcao: 'Esgotamento é regra, com exceções previstas (Q58).' },
+      { afirmacao: 'Tratado de direitos humanos por rito comum pode ter status supralegal.', certo: true, correcao: 'Acima da lei ordinária, abaixo da Constituição (Q60).' },
+      { afirmacao: 'Devemos inventar o motivo da anulação da Q59 para estudar melhor.', certo: false, correcao: 'Gabarito não informou motivo; nada inventado (Q59).' },
+    ],
+  },
+  'criminologia': {
+    disciplina: 'Criminologia',
+    detalhe: 'Cifras da criminalidade, escolas, políticas criminais e prevenção, com pegadinhas reais Q66–Q70',
+    paginas: 3,
+    download: 'resumo-relampago-criminologia-pc-mg.pdf',
+    revisao: [
+      { afirmacao: 'Estatística policial mede toda a criminalidade real.', certo: false, correcao: 'Há cifra oculta não registrada (Q66).' },
+      { afirmacao: 'Escola Clássica enfatiza livre-arbítrio e proporcionalidade da pena.', certo: true, correcao: 'Positiva desloca foco para o delinquente (Q67).' },
+      { afirmacao: 'Tolerância Zero, Direito Penal do Inimigo e modelo atuarial são sinônimos.', certo: false, correcao: 'São modelos diferentes de política criminal (Q68).' },
+      { afirmacao: 'Prevenção primária atua nas causas sociais amplas do delito.', certo: true, correcao: 'Terciária busca evitar reincidência (Q69).' },
+      { afirmacao: 'Criminologia é saber normativo que define crime e pena no código.', certo: false, correcao: 'Criminologia é empírica e interdisciplinar (Q70).' },
+      { afirmacao: 'Aumento de registro pode refletir mais denúncia, não só mais crime.', certo: true, correcao: 'Registro mede também atuação institucional (Q66).' },
+      { afirmacao: 'Vitimologia transfere a culpa do autor para a vítima.', certo: false, correcao: 'Estuda vítima e reparação sem culpar quem sofreu (Q70).' },
+      { afirmacao: 'Prevenção situacional reduz oportunidade de cometer o delito.', certo: true, correcao: 'Iluminação e controle de acesso são exemplos (Q69).' },
+    ],
+  },
+
 };
 
-const EM_PRODUCAO = [
-  'Direito Administrativo',
-  'Direito Constitucional',
-  'Direito Processual Penal',
-  'Legislação Extravagante',
-  'Direitos Humanos',
-  'Criminologia',
-];
 
 const PdfPage: React.FC<{ pdf: any; pageNumber: number; zoom: number; titulo: string }> = ({
   pdf,
@@ -239,6 +334,18 @@ const ResumoReader: React.FC<{ resumo: ResumoId; onClose: () => void }> = ({ res
             import('../assets/resumo-relampago/informatica-basica-pc-mg.pdf.b64.txt?raw'),
           'raciocinio-logico-matematico': () =>
             import('../assets/resumo-relampago/raciocinio-logico-matematico-pc-mg.pdf.b64.txt?raw'),
+          'direito-administrativo': () =>
+            import('../assets/resumo-relampago/direito-administrativo-pc-mg.pdf.b64.txt?raw'),
+          'direito-constitucional': () =>
+            import('../assets/resumo-relampago/direito-constitucional-pc-mg.pdf.b64.txt?raw'),
+          'direito-processual-penal': () =>
+            import('../assets/resumo-relampago/direito-processual-penal-pc-mg.pdf.b64.txt?raw'),
+          'legislacao-extravagante': () =>
+            import('../assets/resumo-relampago/legislacao-extravagante-pc-mg.pdf.b64.txt?raw'),
+          'direitos-humanos': () =>
+            import('../assets/resumo-relampago/direitos-humanos-pc-mg.pdf.b64.txt?raw'),
+          'criminologia': () =>
+            import('../assets/resumo-relampago/criminologia-pc-mg.pdf.b64.txt?raw'),
         };
         const mod = await loaders[resumo]();
         const b64 = (mod.default as string).replace(/\s/g, '');
@@ -402,7 +509,7 @@ export const ResumoRelampagoView: React.FC<ResumoRelampagoViewProps> = ({
         </p>
         {isPcMgPreview && (
           <p className="mt-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-            6 de 12 disciplinas prontas · 6 em produção
+            12 de 12 disciplinas prontas
           </p>
         )}
       </div>
@@ -521,15 +628,6 @@ export const ResumoRelampagoView: React.FC<ResumoRelampagoViewProps> = ({
             );
           })}
 
-          <article className="syn-empty min-w-0 p-4 sm:p-6">
-            <h4 className="text-sm font-bold text-slate-800 dark:text-white">
-              Em produção (6 disciplinas)
-            </h4>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              {EM_PRODUCAO.join(' · ')}. Entram em lotes conferidos, no mesmo padrão, sem cartão de
-              exemplo fingindo resumo pronto.
-            </p>
-          </article>
         </>
       ) : (
         <div className="syn-empty min-w-0 p-6 text-center sm:p-8">

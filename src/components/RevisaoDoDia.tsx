@@ -31,6 +31,15 @@ const RESUMOS_PRONTOS = [
   { id: 'direito-penal', disciplina: 'Direito Penal', paginas: 5 },
   { id: 'lei-organica', disciplina: 'Lei Orgânica da PCMG', paginas: 4 },
   { id: 'medicina-legal', disciplina: 'Medicina Legal', paginas: 5 },
+  { id: 'lingua-portuguesa', disciplina: 'Língua Portuguesa', paginas: 4 },
+  { id: 'informatica-basica', disciplina: 'Informática Básica', paginas: 4 },
+  { id: 'raciocinio-logico-matematico', disciplina: 'Raciocínio Lógico-Matemático', paginas: 4 },
+  { id: 'direito-administrativo', disciplina: 'Direito Administrativo', paginas: 3 },
+  { id: 'direito-constitucional', disciplina: 'Direito Constitucional', paginas: 3 },
+  { id: 'direito-processual-penal', disciplina: 'Direito Processual Penal', paginas: 3 },
+  { id: 'legislacao-extravagante', disciplina: 'Legislação Extravagante', paginas: 3 },
+  { id: 'direitos-humanos', disciplina: 'Direitos Humanos', paginas: 3 },
+  { id: 'criminologia', disciplina: 'Criminologia', paginas: 3 },
 ] as const;
 
 function hojeLocal(): { iso: string; dayIndex: number } {

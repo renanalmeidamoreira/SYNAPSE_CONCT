@@ -1422,6 +1422,12 @@ Retorne APENAS um array JSON de objetos com as vagas encontradas nas fontes. Nã
     'lingua-portuguesa': 'lingua-portuguesa-pc-mg.pdf.b64.txt',
     'informatica-basica': 'informatica-basica-pc-mg.pdf.b64.txt',
     'raciocinio-logico-matematico': 'raciocinio-logico-matematico-pc-mg.pdf.b64.txt',
+    'direito-administrativo': 'direito-administrativo-pc-mg.pdf.b64.txt',
+    'direito-constitucional': 'direito-constitucional-pc-mg.pdf.b64.txt',
+    'direito-processual-penal': 'direito-processual-penal-pc-mg.pdf.b64.txt',
+    'legislacao-extravagante': 'legislacao-extravagante-pc-mg.pdf.b64.txt',
+    'direitos-humanos': 'direitos-humanos-pc-mg.pdf.b64.txt',
+    'criminologia': 'criminologia-pc-mg.pdf.b64.txt',
   };
   app.get('/resumo-relampago/:slug.pdf', (req, res) => {
     const asset = RESUMO_RELAMPAGO_ASSETS[req.params.slug];
