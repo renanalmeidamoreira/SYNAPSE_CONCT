@@ -18,6 +18,8 @@ import { SynapseShield } from './SynapseShield';
 import { countDueFlashcards } from '../utils/flashcardFsrs';
 import { goToDestination } from '../utils/navigationFeedback';
 
+const CommunityChat = React.lazy(() => import('./CommunityChat').then((m) => ({ default: m.CommunityChat })));
+
 const TAB_LABELS: Record<StationCreationTab, string> = {
   grade: 'Grade & Mídias',
   edital: 'Edital Verticalizado',
@@ -29,6 +31,7 @@ const TAB_LABELS: Record<StationCreationTab, string> = {
   caderno: 'Caderno de Notas',
   taf: 'Calculadora TAF',
   pomodoro: 'Pomodoro',
+  comunidade: 'Comunidade',
 };
 import {
   ArrowLeft,
@@ -45,6 +48,7 @@ import {
   BarChart3,
   Sparkles,
   Search,
+  MessagesSquare,
 } from 'lucide-react';
 
 interface CourseViewProps {
@@ -61,6 +65,7 @@ interface CourseViewProps {
   isGuest?: boolean;
   isSuperAdmin?: boolean;
   currentUserId?: string;
+  userRole?: 'admin' | 'student' | 'guest';
   /** Pedido vindo do material aberto: criar mapa/flashcards com contexto. */
   creationRequest?: { kind: StudyCreationKind; context: StudyCreationContext; nonce: number } | null;
   /** Pedido vindo do Início (Revisão do Dia): abrir direto na aba certa. */
@@ -81,6 +86,7 @@ export const CourseView: React.FC<CourseViewProps> = ({
   isGuest = false,
   isSuperAdmin = false,
   currentUserId,
+  userRole = 'guest',
   creationRequest = null,
   tabRequest = null,
 }) => {
@@ -118,6 +124,34 @@ export const CourseView: React.FC<CourseViewProps> = ({
   const [gradeDisciplineRequest, setGradeDisciplineRequest] = useState<{ discipline: string; nonce: number } | null>(null);
   const lastRequestNonce = useRef(0);
   const lastTabNonce = useRef(0);
+  const [chatUnread, setChatUnread] = useState(0);
+
+  // Selo discreto de não lidas: conferência leve (últimas 10) ao abrir
+  // a estação, sem escuta global. Sem regras publicadas, fica em zero.
+  useEffect(() => {
+    if (isGuest || !currentUserId || (userRole === 'guest' && !isSuperAdmin)) return;
+    let alive = true;
+    (async () => {
+      try {
+        const [{ collection, getDocs, limit, orderBy, query }, { db }, { chatLastReadKey }] = await Promise.all([
+          import('firebase/firestore'), import('../lib/firebase'), import('./CommunityChat'),
+        ]);
+        const lastRead = Number(localStorage.getItem(chatLastReadKey(course.id, currentUserId)) || 0);
+        if (!lastRead) return;
+        const snap = await getDocs(query(
+          collection(db, 'stations', course.id, 'chatMessages'),
+          orderBy('createdAt', 'desc'), limit(10)
+        ));
+        const count = snap.docs.filter((d) => {
+          const ts = d.data().createdAt;
+          const ms = ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0;
+          return ms > lastRead && d.data().authorId !== currentUserId && d.data().status === 'visible';
+        }).length;
+        if (alive) setChatUnread(count);
+      } catch { /* gate de regras: sem selo */ }
+    })();
+    return () => { alive = false; };
+  }, [course.id, currentUserId, isGuest, isSuperAdmin, userRole]);
 
   // Feedback de navegação (30/12/2026): a Questão do Dia fica acima do
   // conteúdo da aba, então trocar de aba sem rolar escondia a ação.
@@ -400,6 +434,24 @@ export const CourseView: React.FC<CourseViewProps> = ({
             <Timer className="w-4 h-4" />
             <span>Pomodoro</span>
           </button>
+
+          <span className="syn-tab-group-label shrink-0 self-center">Comunidade</span>
+          <button
+            onClick={() => { setChatUnread(0); selectTab('comunidade'); }}
+            className={`relative flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
+              activeTab === 'comunidade'
+                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
+            }`}
+          >
+            <MessagesSquare className="w-4 h-4" />
+            <span>Comunidade</span>
+            {chatUnread > 0 && (
+              <span aria-label={`${chatUnread} mensagens não lidas`} className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950">
+                {chatUnread > 9 ? '9+' : chatUnread}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
@@ -502,6 +554,20 @@ export const CourseView: React.FC<CourseViewProps> = ({
 
       {activeTab === 'pomodoro' && (
         <div className="syn-pomodoro min-w-0"><PomodoroTimer onDailyTimeUpdated={onDailyTimeUpdated} /></div>
+      )}
+
+      {activeTab === 'comunidade' && (
+        <React.Suspense fallback={<div className="syn-empty p-8 text-center text-sm">Carregando comunidade…</div>}>
+          <CommunityChat
+            stationId={course.id}
+            stationTitle={course.title}
+            subjects={stationSubjects.map((d) => d.name)}
+            isGuest={isGuest}
+            isSuperAdmin={isSuperAdmin}
+            currentUserId={currentUserId}
+            userRole={userRole}
+          />
+        </React.Suspense>
       )}
       </div>
       </div>

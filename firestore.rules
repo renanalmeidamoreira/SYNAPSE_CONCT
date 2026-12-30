@@ -187,6 +187,47 @@ service cloud.firestore {
       }
     }
 
+
+    // Chat interno por estação (piloto 30/12/2026, desenho aprovado):
+    // só aluno liberado (whitelist ativa student/admin) ou super admin.
+    // Visitante e conta sem liberação não leem nem enviam. Sem privada.
+    function isLiberatedStudent() {
+      return isSuperAdmin()
+        || (hasActiveWhitelistEntry()
+            && get(ownWhitelistPath()).data.role in ['student', 'admin']);
+    }
+
+    function isChatMuted() {
+      return exists(/databases/$(database)/documents/chatMutes/$(request.auth.uid))
+        && get(/databases/$(database)/documents/chatMutes/$(request.auth.uid)).data.mutedUntil > request.time;
+    }
+
+    function chatProfilePath() {
+      return /databases/$(database)/documents/chatProfiles/$(request.auth.uid);
+    }
+
+    function isValidChatMessageCreate(stationId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'stationId', 'authorId', 'authorNickname', 'authorBadge',
+          'topic', 'text', 'status', 'createdAt', 'editedAt'
+        ])
+        && d.keys().hasAll([
+          'stationId', 'authorId', 'authorNickname', 'authorBadge',
+          'topic', 'text', 'status', 'createdAt', 'editedAt'
+        ])
+        && d.stationId == stationId
+        && d.authorId == request.auth.uid
+        && exists(chatProfilePath())
+        && d.authorNickname == get(chatProfilePath()).data.nickname
+        && d.authorBadge == (isSuperAdmin() ? 'admin' : 'student')
+        && isShortString(d.topic, 80) && d.topic.size() >= 1
+        && d.text is string && d.text.size() >= 1 && d.text.size() <= 500
+        && d.status == 'visible'
+        && d.createdAt == request.time
+        && d.editedAt == null;
+    }
+
     function isValidStationWrite() {
       let d = request.resource.data;
       return d.keys().hasOnly([
@@ -256,6 +297,37 @@ service cloud.firestore {
 
       allow delete: if isSuperAdmin()
         || (isSelf(resource.data.authorId) && resource.data.status != 'published');
+
+      // Chat da estação: últimas mensagens só para liberado.
+      match /chatMessages/{messageId} {
+        allow get, list: if isLiberatedStudent();
+        allow create: if isLiberatedStudent()
+          && !isChatMuted()
+          && isValidChatMessageCreate(stationId);
+        // Autor edita a própria em até 10 min ou apaga (lógico);
+        // super admin oculta/restaura/apaga. Autor/estação/selo imutáveis.
+        allow update: if isLiberatedStudent()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['text', 'editedAt', 'status', 'deletedAt', 'deletedBy'])
+          && (
+            isSuperAdmin()
+            || (
+              isSelf(resource.data.authorId)
+              && (
+                (request.resource.data.status == 'visible'
+                  && resource.data.status == 'visible'
+                  && request.time < resource.data.createdAt + duration.value(10, 'm')
+                  && request.resource.data.text is string
+                  && request.resource.data.text.size() >= 1
+                  && request.resource.data.text.size() <= 500
+                  && request.resource.data.editedAt == request.time)
+                || (request.resource.data.status == 'deleted'
+                  && request.resource.data.text == resource.data.text)
+              )
+            )
+          );
+        allow delete: if isSuperAdmin();
+      }
     }
 
 
@@ -295,6 +367,58 @@ service cloud.firestore {
         && isShortString(request.resource.data.mensagem, 4000)
         && request.resource.data.createdAt is number;
       allow update, delete: if isSuperAdmin();
+    }
+
+
+    // Perfil público do chat: apelido único, sem e-mail/foto.
+    match /chatProfiles/{userId} {
+      allow get: if isSelf(userId) || isSuperAdmin();
+      allow list: if false;
+      allow create: if isSelf(userId) && isLiberatedStudent()
+        && request.resource.data.keys().hasOnly(
+             ['uid', 'nickname', 'nicknameLower', 'avatarInitials', 'rulesAcceptedAt', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() >= 3
+        && request.resource.data.nickname.size() <= 24
+        && request.resource.data.nicknameLower == request.resource.data.nickname.lower()
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if isSuperAdmin();
+    }
+
+    match /chatNicknames/{nicknameLower} {
+      allow get: if isLiberatedStudent();
+      allow list: if false;
+      allow create: if isLiberatedStudent()
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if isSuperAdmin();
+    }
+
+    // Denúncia privada: só super admin lê a fila.
+    match /chatReports/{reportId} {
+      allow get, list: if isSuperAdmin() || isSelf(resource.data.reporterId);
+      allow create: if isLiberatedStudent()
+        && request.resource.data.keys().hasOnly([
+             'stationId', 'messageId', 'messageAuthorId', 'reporterId',
+             'reason', 'status', 'snapshotText', 'snapshotNickname', 'createdAt'])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && isShortString(request.resource.data.stationId, 128)
+        && isShortString(request.resource.data.messageId, 128)
+        && isShortString(request.resource.data.reason, 80)
+        && isShortString(request.resource.data.snapshotText, 500)
+        && isShortString(request.resource.data.snapshotNickname, 24)
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if isSuperAdmin();
+    }
+
+    // Silenciamento vale na regra, não só na tela.
+    match /chatMutes/{userId} {
+      allow get: if isSelf(userId) || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create, update, delete: if isSuperAdmin();
     }
 
     // Qualquer outra coleção/documento (inclui o antigo test/connection):

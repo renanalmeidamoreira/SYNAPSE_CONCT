@@ -1086,6 +1086,7 @@ export default function App() {
                     isGuest={isGuest}
                     isSuperAdmin={isSuperAdmin}
                     currentUserId={user?.uid}
+                    userRole={role}
                     creationRequest={creationRequest}
                     tabRequest={stationTabRequest}
                   />

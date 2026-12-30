@@ -23,7 +23,8 @@ export type StationCreationTab =
   | 'flashcards'
   | 'caderno'
   | 'taf'
-  | 'pomodoro';
+  | 'pomodoro'
+  | 'comunidade';
 
 /**
  * Sistema de criação da estação (28/12/2026).
