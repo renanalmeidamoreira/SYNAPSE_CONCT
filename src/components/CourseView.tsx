@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CourseData, MaterialItem, SimuladoItem, Flashcard } from '../types';
 import { EditalView } from './EditalView';
 import { GradeView } from './GradeView';
@@ -73,6 +73,30 @@ export const CourseView: React.FC<CourseViewProps> = ({
   // Editar conteúdo: só autor da estação ou super admin designado.
   // Aluno em estação publicada e visitante na prévia só estudam.
   const canEditContent = !isGuest && (isSuperAdmin || (Boolean(course.authorId) && course.authorId === currentUserId));
+  // Matérias incluídas na estação: mesma lógica da trilha — só entra
+  // matéria com material cadastrado, na ordem cadastrada da estação.
+  const stationSubjects = useMemo(() => {
+    const normalize = (value: string) => value.trim().toLocaleLowerCase('pt-BR');
+    const map = new Map<string, { name: string; order: number; materials: { title: string; excerpt?: string }[] }>();
+    (course.disciplines || []).forEach((disc, index) => {
+      const name = disc.name?.trim();
+      if (name) map.set(normalize(name), { name, order: index, materials: [] });
+    });
+    (course.materials || []).forEach((m, index) => {
+      const rawName = m.category?.trim() || 'Sem disciplina';
+      const key = normalize(rawName);
+      const entry = map.get(key) || { name: rawName, order: 10000 + index, materials: [] };
+      entry.materials.push({
+        title: m.title,
+        excerpt: m.type === 'text' && m.data?.trim() ? m.data.trim().slice(0, 4000) : undefined,
+      });
+      map.set(key, entry);
+    });
+    return [...map.values()]
+      .filter((d) => d.materials.length > 0)
+      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'pt-BR'))
+      .map((d) => ({ name: d.name, materialCount: d.materials.length, materials: d.materials.slice(0, 60) }));
+  }, [course.disciplines, course.materials]);
   const [globalSearch, setGlobalSearch] = useState('');
   const [activeTab, setActiveTab] = useState<StationCreationTab>('edital');
   const [creationContext, setCreationContext] = useState<StudyCreationContext | null>(null);
@@ -428,6 +452,9 @@ export const CourseView: React.FC<CourseViewProps> = ({
           creationContext={creationContext}
           creationNonce={creationNonce}
           onClearCreationContext={() => setCreationContext(null)}
+          stationSubjects={stationSubjects}
+          stationTitle={course.title}
+          stationBanca={course.banca}
         />
       )}
 

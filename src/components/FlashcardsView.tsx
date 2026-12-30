@@ -30,6 +30,12 @@ import {
 } from 'lucide-react';
 import { CreationFallback, CreationOriginNote, StudyContextBanner, hasStudyBase, publicStudySearchUrl, type StudyCreationContext } from './StationCreationSystem';
 
+export interface StationSubjectOption {
+  name: string;
+  materialCount: number;
+  materials: { title: string; excerpt?: string }[];
+}
+
 interface FlashcardsViewProps {
   flashcards: Flashcard[];
   onUpdateFlashcards: (cards: Flashcard[]) => void;
@@ -39,6 +45,10 @@ interface FlashcardsViewProps {
   creationNonce?: number;
   onClearCreationContext?: () => void;
   onOpenMedia?: (item: MaterialItem) => void;
+  /** Matérias incluídas na estação (só com material cadastrado). */
+  stationSubjects?: StationSubjectOption[];
+  stationTitle?: string;
+  stationBanca?: string;
 }
 
 export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
@@ -49,6 +59,9 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   creationNonce = 0,
   onClearCreationContext,
   onOpenMedia,
+  stationSubjects = [],
+  stationTitle,
+  stationBanca,
 }) => {
   // View mode: 'multi-grid' or 'slideshow'
   const [viewMode, setViewMode] = useState<'multi-grid' | 'slideshow'>('multi-grid');
@@ -72,7 +85,9 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
 
   // AI Modal
   const [showAiModal, setShowAiModal] = useState(false);
-  const [aiTopic, setAiTopic] = useState('Direito Penal / Crimes Públicos');
+  const [aiSubject, setAiSubject] = useState('');
+  // Tema livre é só complementar, dentro da matéria selecionada.
+  const [aiTopic, setAiTopic] = useState('');
   const [aiNumCards, setAiNumCards] = useState(5);
   const [loadingAi, setLoadingAi] = useState(false);
   const [aiError, setAiError] = useState('');
@@ -89,6 +104,14 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
 
   const dueCount = countDueFlashcards(flashcards);
 
+  // Matéria da IA sempre vem da lista da estação; sem matéria incluída,
+  // não há geração (nada de tema solto fora do material de estudos).
+  useEffect(() => {
+    setAiSubject((prev) =>
+      prev && stationSubjects.some((d) => d.name === prev) ? prev : stationSubjects[0]?.name || ''
+    );
+  }, [stationSubjects]);
+
   // Veio da matéria/material em estudo: filtro, manual e IA já no contexto.
   useEffect(() => {
     if (!creationContext || creationNonce === 0) return;
@@ -96,11 +119,11 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
       materias.includes(creationContext.discipline) ? creationContext.discipline : 'all'
     );
     setMateria(creationContext.discipline);
-    setAiTopic(
-      creationContext.materialTitle
-        ? `${creationContext.discipline} — ${creationContext.materialTitle}`
-        : creationContext.discipline
+    const matchedSubject = stationSubjects.find(
+      (d) => d.name.toLocaleLowerCase('pt-BR') === creationContext.discipline.trim().toLocaleLowerCase('pt-BR')
     );
+    if (matchedSubject) setAiSubject(matchedSubject.name);
+    setAiTopic(creationContext.materialTitle || '');
     setAiPreview(null);
     setSavedNotice('');
     setFallbackReason('');
@@ -214,31 +237,66 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   };
 
   const handleGenerateAiCards = async (topicOverride?: string) => {
+    if (isGuest) {
+      setAiError('Gerar flashcards com IA é da IA completa, só para cadastrado. Criar manual segue aberto.');
+      return;
+    }
+    const subject =
+      stationSubjects.find((d) => d.name === aiSubject) ||
+      stationSubjects.find(
+        (d) =>
+          creationContext &&
+          d.name.toLocaleLowerCase('pt-BR') === creationContext.discipline.trim().toLocaleLowerCase('pt-BR')
+      ) ||
+      stationSubjects[0];
+    if (!subject) {
+      setAiError(
+        'Esta estação ainda não tem matéria com material cadastrado para a IA usar como base. Cadastre material na matéria ou crie o cartão manualmente.'
+      );
+      return;
+    }
+    setAiSubject(subject.name);
     setLoadingAi(true);
     setAiError('');
     setFallbackReason('');
+    setAiPreview(null);
 
     try {
-      const contextLines = creationContext
-        ? [
-            `Disciplina da estação: "${creationContext.discipline}".`,
-            creationContext.materialTitle
-              ? `Material em estudo: "${creationContext.materialTitle}". Você NÃO leu o conteúdo interno dele; trabalhe só com o que o título e a disciplina dizem, sem inventar artigo, inciso, número ou detalhe que o título não sustente.`
-              : '',
-            creationContext.materialExcerpt
-              ? `Trecho real do material em texto:\n${creationContext.materialExcerpt}`
-              : '',
-            creationContext.sourceMaterials?.length
-              ? `Materiais reais da estação nesta matéria (títulos e trechos cadastrados):\n${creationContext.sourceMaterials
-                  .slice(0, 20)
-                  .map((m) => `- ${m.title}${m.excerpt ? `\n  Trecho: ${m.excerpt.slice(0, 1200)}` : ''}`)
-                  .join('\n')}`
-              : '',
-          ].filter(Boolean).join('\n')
-        : '';
-      const prompt = `Gere ${aiNumCards} flashcards de memorização em formato de pergunta (frente) e resposta explicativa objetiva (verso) sobre o tema: "${topicOverride || aiTopic}" para concursos públicos.
-${contextLines}
-Não invente fundamento que a origem não sustente; se o tema for amplo, faça perguntas de conceito nomeado no tema e respostas curtas para conferir no material.
+      const complementaryTopic = (topicOverride || aiTopic).trim();
+      const stationLine = [stationTitle || creationContext?.stationTitle, stationBanca || creationContext?.banca]
+        .filter(Boolean)
+        .join(' · ');
+      const materialLines = subject.materials
+        .slice(0, 20)
+        .map((m) => `- ${m.title}${m.excerpt ? `\n  Trecho real cadastrado: ${m.excerpt.slice(0, 1200)}` : ''}`)
+        .join('\n');
+      const contextMaterial =
+        creationContext &&
+        creationContext.discipline.trim().toLocaleLowerCase('pt-BR') ===
+          subject.name.trim().toLocaleLowerCase('pt-BR')
+          ? [
+              creationContext.materialTitle
+                ? `Material em estudo dentro desta matéria: "${creationContext.materialTitle}". Você NÃO leu o conteúdo interno dele além dos trechos cadastrados abaixo; não invente artigo, inciso, número ou detalhe que o título/trecho não sustente.`
+                : '',
+              creationContext.materialExcerpt
+                ? `Trecho real do material em texto:\n${creationContext.materialExcerpt.slice(0, 4000)}`
+                : '',
+            ]
+              .filter(Boolean)
+              .join('\n')
+          : '';
+      const prompt = `Gere ${aiNumCards} flashcards de memorização em formato de pergunta (frente) e resposta explicativa objetiva (verso) para concursos públicos.
+Matéria obrigatória selecionada da estação: "${subject.name}"${stationLine ? ` (${stationLine})` : ''}.
+${complementaryTopic ? `Tema complementar pedido pelo aluno: "${complementaryTopic}". Use esse tema SOMENTE se ele estiver dentro da matéria "${subject.name}"; se estiver fora, ignore o tema complementar e gere só da matéria selecionada.` : 'Sem tema complementar: gere dos tópicos nomeados nos materiais cadastrados desta matéria.'}
+Materiais reais cadastrados nesta matéria (títulos e trechos; é a base que manda):
+${materialLines || '- (sem títulos listados)'}
+${contextMaterial}
+
+Regras para não sair do material de estudos:
+- Fique dentro da matéria "${subject.name}" e dos tópicos que os materiais cadastrados nomeiam. Nada de outra disciplina.
+- Você pode verificar informação pública legítima na internet (lei seca em planalto.gov.br, órgão oficial gov.br, banca oficial, edu.br) para conferir o conceito antes de escrever o cartão, sem copiar texto de terceiro, curso pago ou material protegido: escreva com suas palavras, curto e conferível.
+- Não invente artigo, inciso, prazo, número ou fundamento que a base cadastrada ou a fonte pública oficial não sustente. Se não der para conferir, faça pergunta de conceito nomeado no material e resposta curta para o aluno conferir no material.
+- Não cite fonte que você não verificou; não inclua link inventado.
 
 Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
 [
@@ -247,7 +305,10 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
 
       const result = await callGeminiAPI(
         prompt,
-        'Você é um especialista em técnicas de repetição espaçada e memorização para concursos. Responda apenas com JSON válido.'
+        'Você é um especialista em técnicas de repetição espaçada e memorização para concursos. Gere só dentro da matéria selecionada e da base cadastrada, conferindo em fonte pública oficial quando precisar. Responda apenas com JSON válido.',
+        undefined,
+        undefined,
+        { useSearchGrounding: true }
       );
 
       const jsonStart = result.indexOf('[');
@@ -263,7 +324,8 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
               frente: String(item.frente || '').trim(),
               verso: String(item.verso || '').trim(),
             }))
-            .filter((c) => c.frente && c.verso);
+            .filter((c) => c.frente && c.verso)
+            .slice(0, Math.max(1, Math.min(10, aiNumCards || 5)));
           if (!previewCards.length) throw new Error('A IA não retornou cartões conferíveis.');
           setAiPreview(previewCards);
         } else {
@@ -277,7 +339,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
       setAiError(message);
       if (creationContext?.autoCreate) {
         setFallbackReason(
-          `A geração automática não concluiu nesta prévia (${message}). Na prévia, a IA pode estar limitada pelas chaves não copiadas da produção.`
+          `A geração automática não concluiu (${message}). Você pode buscar uma fonte pública da matéria ou criar manualmente agora.`
         );
       }
     } finally {
@@ -287,7 +349,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
 
   const saveAiPreview = () => {
     if (!aiPreview || aiPreview.length === 0) return;
-    const materiaLabel = creationContext?.discipline || aiTopic;
+    const materiaLabel = aiSubject || creationContext?.discipline || 'Geral';
     const newCards: Flashcard[] = aiPreview.map((item, idx) => ({
       id: `ai-fc-${Date.now()}-${idx}`,
       frente: item.frente,
@@ -340,10 +402,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
       );
       return;
     }
-    const topic = creationContext.materialTitle
-      ? `${creationContext.discipline} — ${creationContext.materialTitle}`
-      : creationContext.discipline;
-    void handleGenerateAiCards(topic);
+    void handleGenerateAiCards(creationContext.materialTitle || '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [creationNonce]);
 
@@ -813,17 +872,38 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
               Gerar Flashcards com IA
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 mb-4">
-              Defina o tema e a quantidade para o Gemini criar cartões otimizados.
+              Escolha uma matéria incluída na estação: a IA gera só dela, a partir dos materiais cadastrados, podendo conferir fonte pública oficial sem copiar terceiro. Confira a prévia antes de salvar na fila.
             </p>
 
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-300 mb-1">Assunto/Tema *</label>
+                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-300 mb-1">Matéria da estação *</label>
+                {stationSubjects.length > 0 ? (
+                  <select
+                    value={aiSubject}
+                    onChange={(e) => { setAiSubject(e.target.value); setAiPreview(null); setAiError(''); }}
+                    className="min-h-11 w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 dark:text-white"
+                  >
+                    {stationSubjects.map((d) => (
+                      <option key={d.name} value={d.name}>
+                        {d.name} ({d.materialCount} {d.materialCount === 1 ? 'material' : 'materiais'})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-100">
+                    Nenhuma matéria com material cadastrado nesta estação ainda. Cadastre material na matéria ou crie o cartão manualmente — a IA não gera de tema solto fora do material de estudos.
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-300 mb-1">Tema complementar (opcional, dentro da matéria)</label>
                 <input
                   type="text"
                   value={aiTopic}
                   onChange={(e) => setAiTopic(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-white"
+                  placeholder="Ex.: um tópico do material em estudo"
+                  className="min-h-11 w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-white"
                 />
               </div>
               <div>
@@ -890,8 +970,8 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                   Cancelar
                 </button>
                 <button
-                  disabled={loadingAi || !aiTopic.trim() || isGuest}
-                  onClick={handleGenerateAiCards}
+                  disabled={loadingAi || !aiSubject || stationSubjects.length === 0 || isGuest}
+                  onClick={() => void handleGenerateAiCards()}
                   className="flex items-center gap-2 bg-indigo-600 dark:bg-indigo-600 hover:bg-indigo-500 dark:hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg"
                 >
                   {loadingAi ? (
