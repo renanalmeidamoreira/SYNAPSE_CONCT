@@ -5,6 +5,7 @@ import { GradeView } from './GradeView';
 import { ProvasView } from './ProvasView';
 import { ProvaComentadaView } from './ProvaComentadaView';
 import { ResumoRelampagoView } from './ResumoRelampagoView';
+import { RedacaoView } from './RedacaoView';
 import { MindMapView } from './MindMapView';
 import { StationProgress } from './StationProgress';
 import { QuestaoDoDia } from './QuestaoDoDia';
@@ -26,6 +27,7 @@ const TAB_LABELS: Record<StationCreationTab, string> = {
   provas: 'Provas & Simulados',
   'prova-comentada': 'Prova Comentada',
   'resumo-relampago': 'Resumo Relâmpago',
+  redacao: 'Redação',
   mapa: 'Mapa Mental',
   flashcards: 'Flashcards',
   caderno: 'Caderno de Notas',
@@ -47,6 +49,7 @@ import {
   Timer,
   BarChart3,
   Sparkles,
+  PenLine,
   Search,
   MessagesSquare,
 } from 'lucide-react';
@@ -375,6 +378,18 @@ export const CourseView: React.FC<CourseViewProps> = ({
           </button>
 
           <button
+            onClick={() => selectTab('redacao')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
+              activeTab === 'redacao'
+                ? 'bg-indigo-600 dark:bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+                : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-white border border-slate-200 dark:border-slate-800'
+            }`}
+          >
+            <PenLine className="w-4 h-4" />
+            <span>Redação</span>
+          </button>
+
+          <button
             onClick={() => selectTab('mapa')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
               activeTab === 'mapa'
@@ -510,6 +525,16 @@ export const CourseView: React.FC<CourseViewProps> = ({
           flashcards={flashcards}
           onUpdateFlashcards={onUpdateFlashcards}
           isGuest={isGuest}
+        />
+      )}
+
+      {activeTab === 'redacao' && (
+        <RedacaoView
+          course={course}
+          flashcards={flashcards}
+          onUpdateFlashcards={onUpdateFlashcards}
+          isGuest={isGuest}
+          currentUserId={currentUserId}
         />
       )}
 

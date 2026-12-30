@@ -7,6 +7,7 @@ import {
   Layers,
   Network,
   PlaySquare,
+  PenLine,
   Search,
   ShieldCheck,
   X,
@@ -19,6 +20,7 @@ export type StationCreationTab =
   | 'provas'
   | 'prova-comentada'
   | 'resumo-relampago'
+  | 'redacao'
   | 'mapa'
   | 'flashcards'
   | 'caderno'
@@ -124,6 +126,17 @@ export const StationCreationTrail: React.FC<{
       state: isPreview ? 'Lotes conferidos na prévia' : 'Produção por disciplina conferida',
       action: 'Ler e revisar',
       icon: <Zap className="h-5 w-5" />,
+      ready: true,
+    },
+    {
+      tab: 'redacao',
+      title: 'Redação',
+      origin: 'Temas de provas anteriores identificados',
+      state: isPreview
+        ? 'Prévia 2024 sem discursiva; treino PRF/PF'
+        : 'Quesitos da banca e nota estimada',
+      action: 'Escrever e corrigir',
+      icon: <PenLine className="h-5 w-5" />,
       ready: true,
     },
     {
