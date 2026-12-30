@@ -24,7 +24,7 @@ interface ProvasViewProps {
   course: CourseData;
   simulados: SimuladoItem[];
   onUpdateSimulados: (updated: SimuladoItem[]) => void;
-  /** Abre a aba Prova Comentada da estação (comentário completo Q1–Q50). */
+  /** Abre a aba Prova Comentada da estação (comentário completo Q1–Q60). */
   onOpenProvaComentada?: () => void;
 }
 
@@ -351,7 +351,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
 
   // Resultado comentado (só depois do envio): acertos por disciplina e
   // filtros da correção. Gabarito é o já cadastrado (oficial no FGV
-  // 2024); comentário completo só existe para Q1–Q50.
+  // 2024); comentário completo só existe para Q1–Q60 (inclui a Q59 anulada).
   const resultByDiscipline: Record<string, { correct: number; total: number }> = {};
   if (activeExam && examSubmitted) {
     activeCorrigiveis.forEach((q) => {
@@ -563,7 +563,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                   <p className="text-[11px] text-slate-600 dark:text-slate-400">
                     Correção questão a questão abaixo: sua resposta × gabarito.
                     {activeExam.id === SIMULADO_FGV2024_ID &&
-                      ' Comentário completo disponível para Q1–Q50 na Prova Comentada; Q51–Q70 em produção.'}
+                      ' Comentário completo disponível para Q1–Q60 na Prova Comentada (Q59 anulada — ponto para todos); Q61–Q70 em produção.'}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     {(['todas', 'erros'] as const).map((f) => (
@@ -718,8 +718,8 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                           </p>
                         )}
                         <MarkdownText text={q.explicacao} className="text-slate-600 dark:text-slate-400" />
-                        {activeExam.id === SIMULADO_FGV2024_ID && !isAnulada && (
-                          idx < 50 ? (
+                        {activeExam.id === SIMULADO_FGV2024_ID && (
+                          idx < 60 ? (
                             onOpenProvaComentada && (
                               <button
                                 onClick={() => {
@@ -729,7 +729,7 @@ Retorne ESTRITAMENTE em formato JSON com o seguinte schema:
                                 className="mt-1 inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] px-3 py-1.5 rounded-full transition-all"
                               >
                                 <BookOpen className="w-3.5 h-3.5" />
-                                Comentário completo na Prova Comentada (Q1–Q50)
+                                Comentário completo na Prova Comentada (Q1–Q60)
                               </button>
                             )
                           ) : (
