@@ -28,37 +28,37 @@ type LoteId = 'q1-q10' | 'q11-q20' | 'q21-q30' | 'q31-q40' | 'q41-q50' | 'q51-q6
 const LOTES: Record<LoteId, { titulo: string; rotulo: string; download: string }> = {
   'q1-q10': {
     titulo: 'Prova Comentada · FGV 2024 · Q1–Q10',
-    rotulo: 'Piloto Q1–Q10',
+    rotulo: 'Q1–Q10',
     download: 'prova-comentada-fgv-2024-q1-q10.pdf',
   },
   'q11-q20': {
     titulo: 'Prova Comentada · FGV 2024 · Q11–Q20',
-    rotulo: 'Lote Q11–Q20',
+    rotulo: 'Q11–Q20',
     download: 'prova-comentada-fgv-2024-q11-q20.pdf',
   },
   'q21-q30': {
     titulo: 'Prova Comentada · FGV 2024 · Q21–Q30',
-    rotulo: 'Lote Q21–Q30',
+    rotulo: 'Q21–Q30',
     download: 'prova-comentada-fgv-2024-q21-q30.pdf',
   },
   'q31-q40': {
     titulo: 'Prova Comentada · FGV 2024 · Q31–Q40',
-    rotulo: 'Lote Q31–Q40',
+    rotulo: 'Q31–Q40',
     download: 'prova-comentada-fgv-2024-q31-q40.pdf',
   },
   'q41-q50': {
     titulo: 'Prova Comentada · FGV 2024 · Q41–Q50',
-    rotulo: 'Lote Q41–Q50',
+    rotulo: 'Q41–Q50',
     download: 'prova-comentada-fgv-2024-q41-q50.pdf',
   },
   'q51-q60': {
     titulo: 'Prova Comentada · FGV 2024 · Q51–Q60',
-    rotulo: 'Lote Q51–Q60',
+    rotulo: 'Q51–Q60',
     download: 'prova-comentada-fgv-2024-q51-q60.pdf',
   },
   'q61-q70': {
     titulo: 'Prova Comentada · FGV 2024 · Q61–Q70',
-    rotulo: 'Lote Q61–Q70',
+    rotulo: 'Q61–Q70',
     download: 'prova-comentada-fgv-2024-q61-q70.pdf',
   },
 };
@@ -328,20 +328,25 @@ export const ProvaComentadaView: React.FC<ProvaComentadaViewProps> = ({ course }
               Prova completa: os sete lotes cobrem da Q1 à Q70.
             </p>
 
-            <div className="mt-4 flex min-w-0 flex-wrap gap-2">
+            {/* Grade uniforme (print 30/12): nada de flex-1 espremendo os
+                sete lotes numa linha com texto vertical no celular. */}
+            <div className="mt-4 grid min-w-0 grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
               {(Object.keys(LOTES) as LoteId[]).map((lote) => (
                 <button
                   key={lote}
                   type="button"
                   onClick={() => setReading((v) => (v === lote ? null : lote))}
                   aria-expanded={reading === lote}
-                  className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-500/20 transition-all hover:bg-indigo-500 sm:flex-none"
+                  aria-label={`${reading === lote ? 'Fechar' : 'Ler'} lote ${LOTES[lote].rotulo} da prova comentada`}
+                  className={`flex min-h-[52px] w-full min-w-0 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-bold text-white shadow-lg transition-all ${
+                    reading === lote
+                      ? 'bg-cyan-600 shadow-cyan-500/25 ring-2 ring-cyan-300/70 hover:bg-cyan-500'
+                      : 'bg-indigo-600 shadow-indigo-500/20 hover:bg-indigo-500'
+                  }`}
                 >
                   <FileText className="h-4 w-4 shrink-0" />
-                  <span className="min-w-0 break-words">
-                    {reading === lote
-                      ? `Fechar ${LOTES[lote].rotulo.toLowerCase()}`
-                      : `Ler ${LOTES[lote].rotulo.toLowerCase()} aqui`}
+                  <span className="whitespace-nowrap">
+                    {reading === lote ? `Fechar ${LOTES[lote].rotulo}` : `Ler ${LOTES[lote].rotulo}`}
                   </span>
                 </button>
               ))}
